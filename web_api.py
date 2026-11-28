@@ -2044,6 +2044,21 @@ def admin_logout(request: Request):
     return resp
 
 
+def _promo_view() -> dict:
+    """Промокоды для формы: настройки (дни, лимит, срок, статус) + аналитика «пришло / оплатили / выручка»."""
+    stats = {s["code"]: s for s in accounts.promo_stats()}
+    out = {}
+    for code, p in plans.promo_codes().items():
+        row = dict(p)
+        s = stats.get(code) or {}
+        row["used"] = s.get("used", 0)
+        row["paid_users"] = s.get("paid_users", 0)
+        row["rub"] = s.get("rub", 0)
+        row["stars"] = s.get("stars", 0)
+        out[code] = row
+    return out
+
+
 def _settings_view(role: str = "owner") -> dict:
     """Текущие настройки тарифов в удобном для формы виде (что можно менять — и кем).
 
@@ -2066,7 +2081,7 @@ def _settings_view(role: str = "owner") -> dict:
         "testers": sorted(plans.testers()) if owner else [],
         "trial_days": int(plans.cfg("TRIAL_DAYS") or 0),
         "offers": plans.offers(),
-        "promo": plans.promo_codes() if owner else {},
+        "promo": _promo_view() if owner else {},
         "daily_cap": int(plans.cfg("DAILY_GEN_CAP")),
         "anon_cap": int(plans.cfg("DAILY_GEN_CAP_ANON")),
         "ip_cap": int(plans.cfg("WEB_IP_DAILY_GENS")),
@@ -2118,6 +2133,8 @@ async def admin_settings(request: Request):
     except (ValueError, AssertionError):
         raise HTTPException(400, "Неверный запрос")
     new: dict = {}
+    promo_changed = False
+    promo_rows: list = []
     try:
         if "stars_auto" in body:
             new["STARS_AUTO"] = bool(body["stars_auto"])
@@ -2150,13 +2167,32 @@ async def admin_settings(request: Request):
                     rows.append(f"{key}={days}:{rub}:{stars}")
             new["PREMIUM_PLANS"] = stars_rate.on_admin_save(",".join(rows))
         if "promo" in body:
-            rows = []
+            promo_rows = []
+            existing = plans.promo_codes()
             for code, v in (body["promo"] or {}).items():
                 code = re.sub(r"[^A-Za-z0-9_-]", "", str(code)).upper()[:32]
-                days, max_uses = (v, 0) if isinstance(v, (int, float, str)) else (list(v) + [0, 0])[:2]
-                if code and 0 < int(days) <= 365:
-                    rows.append(f"{code}={int(days)}:{max(0, min(int(max_uses), 100000))}")
-            new["PROMO_CODES"] = ",".join(rows)
+                keep_valid = (existing.get(code) or {}).get("valid_days", 0)
+                if isinstance(v, dict):
+                    days, max_uses = v.get("days", 0), v.get("max", 0)
+                    valid_days = v.get("valid_days", keep_valid)
+                elif isinstance(v, (list, tuple)):
+                    vals = list(v) + [0, 0]
+                    days, max_uses = vals[0], vals[1]
+                    # старая страница присылает 2 поля — не стираем уже настроенный срок
+                    valid_days = vals[2] if len(v) > 2 else keep_valid
+                else:
+                    days, max_uses, valid_days = v, 0, keep_valid   # старый формат: CODE=ДНИ
+                try:
+                    days, max_uses, valid_days = int(days), int(max_uses), int(valid_days)
+                except (TypeError, ValueError):
+                    continue
+                if code and 1 <= days <= 365:
+                    promo_rows.append((code, days, max(0, min(max_uses, 100000)), max(0, min(valid_days, 3650))))
+            before_promo = {c: (p["days"], p["max"], p["valid_days"]) for c, p in existing.items()}
+            after_promo = {c: (d, m, vd) for c, d, m, vd in promo_rows}
+            if before_promo != after_promo:
+                accounts.promo_save(promo_rows, role)
+                promo_changed = True
     except (TypeError, ValueError, AttributeError):
         raise HTTPException(400, "Проверьте значения — где-то не число")
     before = {k: plans.cfg(k) for k in new}
@@ -2165,7 +2201,11 @@ async def admin_settings(request: Request):
         accounts.settings_set(diff, role)
         accounts.admin_log(role, "настройки", "; ".join(f"{k}: {before[k]} → {v}" for k, v in diff.items()))
     plans.reload()
-    return {"ok": True, "changed": list(diff), "settings": _settings_view()}
+    changed = list(diff)
+    if promo_changed:
+        accounts.admin_log(role, "промокоды", f"кодов: {len(promo_rows)}")
+        changed.append("PROMO_CODES")
+    return {"ok": True, "changed": changed, "settings": _settings_view()}
 
 
 class GrantIn(BaseModel):

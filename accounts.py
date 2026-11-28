@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS payments(charge_id TEXT PRIMARY KEY, uid TEXT, amount
   days INTEGER, plan TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS payments_uid ON payments(uid, ts);
 CREATE TABLE IF NOT EXISTS promo_used(uid TEXT, code TEXT, ts REAL, PRIMARY KEY(uid, code));
+CREATE TABLE IF NOT EXISTS promo_codes(code TEXT PRIMARY KEY, days INTEGER DEFAULT 7, max_uses INTEGER DEFAULT 1,
+  valid_days INTEGER DEFAULT 0, created_at REAL, created_by TEXT);
 CREATE TABLE IF NOT EXISTS refs(uid TEXT PRIMARY KEY, ref TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS friend_codes(code TEXT PRIMARY KEY, uid TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS friend_codes_uid ON friend_codes(uid);
@@ -515,6 +517,64 @@ def refund_payment(op: str) -> dict | None:
             c.close()
 
 
+def _promo_row(r) -> dict:
+    return {"code": r[0], "days": int(r[1] or 0), "max": int(r[2] or 0), "valid_days": int(r[3] or 0),
+            "created_at": float(r[4] or 0), "created_by": r[5] or ""}
+
+
+def promo_codes_all() -> list[dict]:
+    """Все промокоды из таблицы promo_codes — она теперь источник правды (строку PROMO_CODES не читаем)."""
+    rows = _q("SELECT code, days, max_uses, valid_days, created_at, created_by FROM promo_codes ORDER BY code", all_=True)
+    return [_promo_row(r) for r in rows]
+
+
+def promo_get(code: str) -> dict | None:
+    code = (code or "").strip().upper()
+    r = _q("SELECT code, days, max_uses, valid_days, created_at, created_by FROM promo_codes WHERE code=?", (code,), one=True)
+    return _promo_row(r) if r else None
+
+
+def promo_save(rows, who: str) -> None:
+    """Заменить список промокодов целиком (как раньше строку PROMO_CODES), сохранив created_at.
+
+    rows: [(code, days, max_uses, valid_days)]. Коды, которых нет в rows, удаляются; история погашений
+    (promo_used) остаётся, поэтому аналитика по удалённому коду не пропадает.
+
+    created_at не сбрасывается при правке дней/лимита, но ставится заново, когда у кода впервые
+    появляется срок (valid_days 0 → >0): иначе старый код оказался бы «просрочен» в момент включения.
+    """
+    now = time.time()
+    clean = {}
+    for code, days, max_uses, valid_days in rows:
+        code = re.sub(r"[^A-Za-z0-9_-]", "", str(code).strip().upper())[:32]
+        if code:
+            clean[code] = (int(days), int(max_uses), int(valid_days))
+    with _lock:
+        c = _conn()
+        try:
+            with c:
+                _immediate(c)
+                old = {r[0]: (r[1], r[2], r[3], r[4]) for r in c.execute(
+                    "SELECT code, days, max_uses, valid_days, created_at FROM promo_codes")}
+                for code, (days, max_uses, valid_days) in clean.items():
+                    prev = old.get(code)
+                    created = float(prev[3] or 0) if prev else now
+                    if not created:
+                        created = now
+                    if prev and int(prev[2] or 0) <= 0 and valid_days > 0:
+                        created = now
+                    c.execute("INSERT INTO promo_codes(code, days, max_uses, valid_days, created_at, created_by) "
+                              "VALUES(?,?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET days=excluded.days, "
+                              "max_uses=excluded.max_uses, valid_days=excluded.valid_days, "
+                              "created_at=excluded.created_at, created_by=excluded.created_by",
+                              (code, days, max_uses, valid_days, created, who))
+                gone = [k for k in old if k not in clean]
+                if gone:
+                    c.executemany("DELETE FROM promo_codes WHERE code=?", [(k,) for k in gone])
+        finally:
+            c.close()
+
+
 def use_promo(uid, code: str) -> bool:
     try:
         _q("INSERT INTO promo_used(uid, code, ts) VALUES(?,?,?)", (str(uid), code.upper(), time.time()))
@@ -817,8 +877,19 @@ def money_stats() -> dict:
 
 
 def promo_stats() -> list[dict]:
-    rows = _q("SELECT code, COUNT(*) FROM promo_used GROUP BY code ORDER BY 2 DESC", all_=True)
-    return [{"code": r[0], "used": r[1]} for r in rows]
+    """Для админки: по каждому коду — сколько активировали, сколько оплатили ПОСЛЕ активации и выручка.
+
+    Считаем от promo_used, а не от subs.source: grant_days сохраняет source='payment' человеку,
+    у которого уже была оплата, поэтому «оплатившие по промокоду» по источнику подписки неверны.
+    Тестовые и возвращённые платежи, а также оплаты ДО активации кода не считаются."""
+    rows = _q(f"SELECT u.code, COUNT(DISTINCT u.uid), COUNT(DISTINCT p.uid), "
+              f"COALESCE(SUM(CASE WHEN p.currency='RUB' THEN {RUB_SQL} ELSE 0 END), 0), "
+              f"COALESCE(SUM(CASE WHEN p.currency='XTR' THEN p.amount ELSE 0 END), 0) "
+              f"FROM promo_used u LEFT JOIN payments p ON p.uid=u.uid AND p.ts>=u.ts "
+              f"AND p.currency NOT IN ('RUBTEST', 'RUBREFUND', 'XTRREFUND') "
+              f"GROUP BY u.code ORDER BY 2 DESC, u.code", all_=True)
+    return [{"code": r[0], "used": r[1], "paid_users": r[2], "rub": round(r[3] or 0, 2), "stars": int(r[4] or 0)}
+            for r in rows]
 
 
 # ---------- данные профиля: только с согласием человека ----------

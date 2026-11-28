@@ -181,7 +181,7 @@ until = accounts.grant_days(U2, 30, "payment")
 check("оплата: подписка на 30 дней", abs(until - time.time() - 30 * 86400) < 5 and plans.has_feature(U2, "memory"))
 check("оплата: повторная доставка платежа не продлевает дважды",
       accounts.record_payment("ch1", U2, 150, "XTR", 30, "month") and not accounts.record_payment("ch1", U2, 150, "XTR", 30, "month"))
-config.PROMO_CODES = "BLOGGER=14"
+accounts.promo_save([("BLOGGER", 14, 0, 0)], "test")
 check("промокод: дни по коду, регистр не важен", plans.promo_days("blogger") == 14 and plans.promo_days("x") == 0)
 check("промокод: один раз на аккаунт", accounts.use_promo(U2, "blogger") and not accounts.use_promo(U2, "BLOGGER"))
 # Windows: time.time() имеет разрешение ~15 мс, оплата и привязка ref могут получить одинаковый ts.
