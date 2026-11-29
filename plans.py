@@ -35,7 +35,6 @@ EDITABLE = {
     "TRIAL_DAYS": ("owner", int),
     "PREMIUM_PLANS": ("owner", str),
     "STARS_AUTO": ("owner", bool),
-    "PROMO_CODES": ("owner", str),
     "FEATURE_ROLLOUT": ("owner", dict),
     "TESTER_IDS": ("owner", list),
 }

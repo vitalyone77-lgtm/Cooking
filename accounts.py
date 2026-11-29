@@ -542,7 +542,7 @@ def promo_get(code: str) -> dict | None:
 
 
 def promo_save(codes, who: str) -> None:
-    """Заменить список промокодов целиком (как раньше строку PROMO_CODES), сохранив created_at.
+    """Заменить список промокодов целиком (раньше они лежали строкой в настройках), сохранив created_at.
 
     codes: список dict {"code", "days", "max_uses", "valid_days"} (для совместимости принимаем и
     кортежи (code, days, max_uses, valid_days)). Коды, которых нет в списке, удаляются; история

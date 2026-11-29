@@ -2201,17 +2201,23 @@ async def admin_settings(request: Request):
                 if not code or code in seen:
                     continue
                 seen.add(code)
-                keep_valid = (existing.get(code) or {}).get("valid_days", 0)
+                prev = existing.get(code) or {}
+                keep_max = prev.get("max_uses", 1)
+                keep_valid = prev.get("valid_days", 0)
                 if isinstance(v, dict):
-                    days, max_uses = v.get("days", 0), v.get("max_uses", 1)
+                    days = v.get("days", 0)
+                    max_uses = v.get("max_uses", keep_max)
                     valid_days = v.get("valid_days", keep_valid)
                 elif isinstance(v, (list, tuple)):
-                    vals = list(v) + [1, 0]
-                    days, max_uses = vals[0], vals[1]
-                    # старая страница присылает 2 поля — не стираем уже настроенный срок
-                    valid_days = vals[2] if len(v) > 2 else keep_valid
-                else:
-                    days, max_uses, valid_days = v, 1, keep_valid   # старый формат: CODE=ДНИ
+                    vals = list(v)
+                    days = vals[0] if vals else 0
+                    if len(vals) >= 3:      # новая форма: дни, лимит, срок
+                        max_uses, valid_days = vals[1], vals[2]
+                    else:                   # старый формат (1–2 поля): меняем только дни
+                        max_uses, valid_days = keep_max, keep_valid
+                else:                       # старый формат: CODE=ДНИ
+                    days = v
+                    max_uses, valid_days = keep_max, keep_valid
                 try:
                     days, max_uses, valid_days = int(days), int(max_uses), int(valid_days)
                 except (TypeError, ValueError):
@@ -2236,7 +2242,7 @@ async def admin_settings(request: Request):
     changed = list(diff)
     if promo_changed:
         accounts.admin_log(role, "промокоды", f"кодов: {len(promo_rows)}")
-        changed.append("PROMO_CODES")
+        changed.append("PROMO")
     return {"ok": True, "changed": changed, "settings": _settings_view()}
 
 

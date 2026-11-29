@@ -133,7 +133,7 @@ check("владелец входит в админку", r.status_code == 200, r
 
 r = cl.post("/admin/api/settings", json={"promo": {"web10": [10, 1, 0]}})
 check("админка сохраняет код с тремя полями",
-      r.status_code == 200 and "PROMO_CODES" in r.json().get("changed", []), r.text[:200])
+      r.status_code == 200 and "PROMO" in r.json().get("changed", []), r.text[:200])
 p = accounts.promo_get("web10") or {}
 check("код из админки действует: 10 дней, 1 использование, бессрочный",
       plans.promo_days("WEB10") == 10 and p.get("max_uses") == 1 and p.get("valid_days") == 0, str(p))
@@ -151,12 +151,24 @@ check("старый формат (число) — одноразовый, без
       r.status_code == 200 and plans.promo_days("LEGACY") == 5 and plans.promo_max("LEGACY") == 1)
 cl.post("/admin/api/settings", json={"promo": {"keepvalid": [7, 1, 10]}})
 cl.post("/admin/api/settings", json={"promo": {"keepvalid": 7}})
-check("старый формат не стирает уже настроенный срок",
-      (accounts.promo_get("keepvalid") or {}).get("valid_days") == 10, str(accounts.promo_get("keepvalid")))
-cl.post("/admin/api/settings", json={"promo": {"keepvalid": [7, 2]}})
 p = accounts.promo_get("keepvalid") or {}
-check("два поля (старая страница) сохраняют срок и меняют лимит",
-      p.get("valid_days") == 10 and p.get("max_uses") == 2, str(p))
+check("старый формат не стирает уже настроенный срок и лимит",
+      p.get("valid_days") == 10 and p.get("max_uses") == 1, str(p))
+
+# Legacy-защита: для УЖЕ существующего кода старый формат (число / 2 поля) меняет ТОЛЬКО дни.
+accounts.promo_save([{"code": "legacy5", "days": 7, "max_uses": 5, "valid_days": 30}], "owner")
+cl.post("/admin/api/settings", json={"promo": {"legacy5": 10}})
+p = accounts.promo_get("legacy5") or {}
+check("legacy-число у существующего кода: дни меняются, лимит 5 и срок 30 сохранены",
+      p.get("days") == 10 and p.get("max_uses") == 5 and p.get("valid_days") == 30, str(p))
+cl.post("/admin/api/settings", json={"promo": {"legacy5": [12, 2]}})
+p = accounts.promo_get("legacy5") or {}
+check("legacy-два поля у существующего кода: тоже меняются только дни",
+      p.get("days") == 12 and p.get("max_uses") == 5 and p.get("valid_days") == 30, str(p))
+cl.post("/admin/api/settings", json={"promo": {"freshnum": 9}})
+p = accounts.promo_get("freshnum") or {}
+check("legacy-число для нового кода: дефолты лимит 1, срок 0",
+      p.get("days") == 9 and p.get("max_uses") == 1 and p.get("valid_days") == 0, str(p))
 
 cl.post("/admin/api/settings", json={"promo": {"clamp": [10, -5, 99999]}})
 p = accounts.promo_get("clamp") or {}
