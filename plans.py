@@ -264,13 +264,27 @@ def pay_offers_for(uid) -> list[dict]:
     return out
 
 
-def promo_expired(p: dict, now: float | None = None) -> bool:
+def _promo_expired_row(p: dict, now: float | None = None) -> bool:
     """Истёк ли код. valid_days=0 — бессрочно; created_at=0 (код без даты) истёкшим не считаем."""
     valid = int(p.get("valid_days") or 0)
     created = float(p.get("created_at") or 0)
     if valid <= 0 or created <= 0:
         return False
     return (now if now is not None else time.time()) - created > valid * 86400
+
+
+def promo_expired(code, now: float | None = None) -> bool:
+    """Промокод существует, но истёк. Принимает код или строку из accounts.promo_codes_all()."""
+    if isinstance(code, dict):
+        return _promo_expired_row(code, now)
+    code = (str(code) or "").strip().upper()
+    try:
+        row = accounts._q("SELECT valid_days, created_at FROM promo_codes WHERE code=?", (code,), one=True)
+    except Exception:  # noqa: BLE001 — базы нет: нечего истекать
+        return False
+    if not row:
+        return False
+    return _promo_expired_row({"valid_days": row[0], "created_at": row[1]}, now)
 
 
 def _promo_days_left(p: dict, now: float) -> int | None:
@@ -282,52 +296,43 @@ def _promo_days_left(p: dict, now: float) -> int | None:
     return max(0, int((left + 86399) // 86400))     # ceil: «осталось 1 день» пока не истёк
 
 
-def promo_codes() -> dict[str, dict]:
-    """{код: {"days", "max", "valid_days", "created_at", "created_by", "expired", "days_left"}}.
+def promo_status(p: dict, now: float | None = None) -> dict:
+    """Статус для админки: истёк ли и сколько дней осталось (None — бессрочно)."""
+    now = now if now is not None else time.time()
+    return {"expired": _promo_expired_row(p, now), "days_left": _promo_days_left(p, now)}
 
-    Источник правды — таблица promo_codes (accounts.promo_codes_all); строка PROMO_CODES из настроек
-    больше не читается. Так у кода есть дата создания, автор и срок, а миграции со старого формата нет:
-    в проде активных промокодов не было (решение владельца 2026-11-28)."""
+
+def promo_codes() -> dict:
+    """code -> (days, max_uses, valid_days, created_at). Читает accounts.promo_codes_all()."""
     out = {}
-    now = time.time()
     try:
         rows = accounts.promo_codes_all()
     except Exception:  # noqa: BLE001 — база недоступна: промокодов просто нет
         return out
-    for r in rows:
-        p = dict(r)
-        p["expired"] = promo_expired(p, now)
-        p["days_left"] = _promo_days_left(p, now)
-        out[p["code"]] = p
+    for p in rows:
+        out[p["code"]] = (p["days"], p["max_uses"], p["valid_days"], p["created_at"])
     return out
 
 
-def promo_info(code: str, now: float | None = None) -> dict | None:
-    """Всё о коде, включая истёк ли он. None — такого кода нет."""
-    code = (code or "").strip().upper()
-    if not code:
-        return None
+def promo_info(code: str) -> dict | None:
+    """Полная информация о действующем промокоде. None — нет такого или истёк."""
     try:
-        p = accounts.promo_get(code)
+        return accounts.promo_get(code)
     except Exception:  # noqa: BLE001 — база недоступна: считаем, что кода нет
         return None
-    if not p:
-        return None
-    p = dict(p)
-    p["expired"] = promo_expired(p, now)
-    p["days_left"] = _promo_days_left(p, now if now is not None else time.time())
-    return p
 
 
 def promo_days(code: str, now: float | None = None) -> int:
     """Сколько дней даёт код; 0 — нет такого кода или он истёк."""
-    p = promo_info(code, now)
-    return 0 if not p or p["expired"] else p["days"]
+    p = promo_info(code)
+    if not p or _promo_expired_row(p, now):
+        return 0
+    return p["days"]
 
 
 def promo_max(code: str) -> int:
     p = promo_info(code)
-    return p["max"] if p else 0
+    return p["max_uses"] if p else 0
 
 
 def maybe_start_trial(uid) -> float | None:

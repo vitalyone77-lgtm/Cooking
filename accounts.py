@@ -518,34 +518,48 @@ def refund_payment(op: str) -> dict | None:
 
 
 def _promo_row(r) -> dict:
-    return {"code": r[0], "days": int(r[1] or 0), "max": int(r[2] or 0), "valid_days": int(r[3] or 0),
+    return {"code": r[0], "days": int(r[1] or 0), "max_uses": int(r[2] or 0), "valid_days": int(r[3] or 0),
             "created_at": float(r[4] or 0), "created_by": r[5] or ""}
 
 
 def promo_codes_all() -> list[dict]:
-    """Все промокоды из таблицы promo_codes — она теперь источник правды (строку PROMO_CODES не читаем)."""
-    rows = _q("SELECT code, days, max_uses, valid_days, created_at, created_by FROM promo_codes ORDER BY code", all_=True)
+    """Все промокоды для админки (включая истёкшие): таблица promo_codes — источник правды."""
+    rows = _q("SELECT code, days, max_uses, valid_days, created_at, created_by FROM promo_codes "
+              "ORDER BY created_at DESC", all_=True)
     return [_promo_row(r) for r in rows]
 
 
 def promo_get(code: str) -> dict | None:
+    """Один действующий промокод. None — нет такого ИЛИ истёк (для «истёк» есть plans.promo_expired)."""
     code = (code or "").strip().upper()
     r = _q("SELECT code, days, max_uses, valid_days, created_at, created_by FROM promo_codes WHERE code=?", (code,), one=True)
-    return _promo_row(r) if r else None
+    if not r:
+        return None
+    p = _promo_row(r)
+    if p["valid_days"] > 0 and p["created_at"] > 0 and time.time() - p["created_at"] > p["valid_days"] * 86400:
+        return None
+    return p
 
 
-def promo_save(rows, who: str) -> None:
+def promo_save(codes, who: str) -> None:
     """Заменить список промокодов целиком (как раньше строку PROMO_CODES), сохранив created_at.
 
-    rows: [(code, days, max_uses, valid_days)]. Коды, которых нет в rows, удаляются; история погашений
-    (promo_used) остаётся, поэтому аналитика по удалённому коду не пропадает.
+    codes: список dict {"code", "days", "max_uses", "valid_days"} (для совместимости принимаем и
+    кортежи (code, days, max_uses, valid_days)). Коды, которых нет в списке, удаляются; история
+    погашений (promo_used) остаётся, поэтому аналитика по удалённому коду не пропадает.
 
     created_at не сбрасывается при правке дней/лимита, но ставится заново, когда у кода впервые
     появляется срок (valid_days 0 → >0): иначе старый код оказался бы «просрочен» в момент включения.
     """
     now = time.time()
     clean = {}
-    for code, days, max_uses, valid_days in rows:
+    for item in codes:
+        if isinstance(item, dict):
+            code, days = item.get("code", ""), item.get("days", 7)
+            max_uses = item.get("max_uses", 1)
+            valid_days = item.get("valid_days", 0)
+        else:
+            code, days, max_uses, valid_days = item
         code = re.sub(r"[^A-Za-z0-9_-]", "", str(code).strip().upper())[:32]
         if code:
             clean[code] = (int(days), int(max_uses), int(valid_days))
@@ -876,20 +890,29 @@ def money_stats() -> dict:
     }
 
 
-def promo_stats() -> list[dict]:
+def promo_stats_detailed() -> list[dict]:
     """Для админки: по каждому коду — сколько активировали, сколько оплатили ПОСЛЕ активации и выручка.
 
     Считаем от promo_used, а не от subs.source: grant_days сохраняет source='payment' человеку,
     у которого уже была оплата, поэтому «оплатившие по промокоду» по источнику подписки неверны.
-    Тестовые и возвращённые платежи, а также оплаты ДО активации кода не считаются."""
+    Тестовые и возвращённые платежи, а также оплаты ДО активации кода не считаются.
+
+    revenue_stars — сумма звёзд (p.amount), а не число заплативших: в ТЗ этапа 1 там стоял COUNT,
+    из-за чего «выручка в звёздах» совпадала бы с числом людей."""
     rows = _q(f"SELECT u.code, COUNT(DISTINCT u.uid), COUNT(DISTINCT p.uid), "
               f"COALESCE(SUM(CASE WHEN p.currency='RUB' THEN {RUB_SQL} ELSE 0 END), 0), "
               f"COALESCE(SUM(CASE WHEN p.currency='XTR' THEN p.amount ELSE 0 END), 0) "
               f"FROM promo_used u LEFT JOIN payments p ON p.uid=u.uid AND p.ts>=u.ts "
               f"AND p.currency NOT IN ('RUBTEST', 'RUBREFUND', 'XTRREFUND') "
               f"GROUP BY u.code ORDER BY 2 DESC, u.code", all_=True)
-    return [{"code": r[0], "used": r[1], "paid_users": r[2], "rub": round(r[3] or 0, 2), "stars": int(r[4] or 0)}
+    return [{"code": r[0], "used": r[1], "paid_users": r[2],
+             "revenue_rub": round(r[3] or 0, 2), "revenue_stars": int(r[4] or 0)}
             for r in rows]
+
+
+def promo_stats() -> list[dict]:
+    """Старое имя promo_stats_detailed (совместимость)."""
+    return promo_stats_detailed()
 
 
 # ---------- данные профиля: только с согласием человека ----------
