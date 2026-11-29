@@ -2044,6 +2044,40 @@ def admin_logout(request: Request):
     return resp
 
 
+def _promo_view() -> list[dict]:
+    """Промокоды для формы: настройки (дни, лимит, срок, статус) + аналитика «пришло / оплатили / выручка»."""
+    stats = {s["code"]: s for s in accounts.promo_stats_detailed()}
+    out = []
+    for p in accounts.promo_codes_all():
+        row = dict(p)
+        s = stats.get(p["code"]) or {}
+        row["used"] = s.get("used", 0)
+        row["paid_users"] = s.get("paid_users", 0)
+        row["revenue_rub"] = s.get("revenue_rub", 0)
+        row["revenue_stars"] = s.get("revenue_stars", 0)
+        row.update(plans.promo_status(p))
+        out.append(row)
+    return out
+
+
+def _promo_stats_view() -> list[dict]:
+    """Аналитика по кодам + настройки кода, если он ещё существует (удалённые остаются в истории)."""
+    cfg = {p["code"]: p for p in accounts.promo_codes_all()}
+    out = []
+    for s in accounts.promo_stats_detailed():
+        row = dict(s)
+        p = cfg.get(s["code"])
+        if p:
+            row.update({"days": p["days"], "max_uses": p["max_uses"], "valid_days": p["valid_days"],
+                        "created_at": p["created_at"], "created_by": p["created_by"]})
+            row.update(plans.promo_status(p))
+        else:
+            row.update({"days": None, "max_uses": None, "valid_days": None, "created_at": None,
+                        "created_by": "", "expired": False, "days_left": None})
+        out.append(row)
+    return out
+
+
 def _settings_view(role: str = "owner") -> dict:
     """Текущие настройки тарифов в удобном для формы виде (что можно менять — и кем).
 
@@ -2066,7 +2100,7 @@ def _settings_view(role: str = "owner") -> dict:
         "testers": sorted(plans.testers()) if owner else [],
         "trial_days": int(plans.cfg("TRIAL_DAYS") or 0),
         "offers": plans.offers(),
-        "promo": plans.promo_codes() if owner else {},
+        "promo": _promo_view() if owner else [],
         "daily_cap": int(plans.cfg("DAILY_GEN_CAP")),
         "anon_cap": int(plans.cfg("DAILY_GEN_CAP_ANON")),
         "ip_cap": int(plans.cfg("WEB_IP_DAILY_GENS")),
@@ -2090,12 +2124,19 @@ async def admin_stats(request: Request):
     out["money"] = accounts.money_stats()
     out["accounts"] = accounts.account_stats()
     out["refs"] = accounts.ref_stats()
-    out["promos"] = accounts.promo_stats() if role == "owner" else []
+    out["promos"] = _promo_stats_view() if role == "owner" else []
     out["settings"] = _settings_view(role)
     out["bot"] = config.BOT_USERNAME
     import alerts
     out["deepseek_balance_usd"] = await alerts.deepseek_balance()
     return out
+
+
+@app.get("/admin/api/promo-stats")
+def admin_promo_stats(request: Request):
+    """Детальная аналитика по промокодам: пришло / оплатили / выручка (только владелец)."""
+    _need_admin(request, owner=True)
+    return {"items": accounts.promo_stats_detailed()}
 
 
 def _limits_spec(d: dict) -> str:
@@ -2118,6 +2159,8 @@ async def admin_settings(request: Request):
     except (ValueError, AssertionError):
         raise HTTPException(400, "Неверный запрос")
     new: dict = {}
+    promo_changed = False
+    promo_rows: list = []
     try:
         if "stars_auto" in body:
             new["STARS_AUTO"] = bool(body["stars_auto"])
@@ -2150,13 +2193,44 @@ async def admin_settings(request: Request):
                     rows.append(f"{key}={days}:{rub}:{stars}")
             new["PREMIUM_PLANS"] = stars_rate.on_admin_save(",".join(rows))
         if "promo" in body:
-            rows = []
+            promo_rows = []
+            seen = set()
+            existing = {p["code"]: p for p in accounts.promo_codes_all()}
             for code, v in (body["promo"] or {}).items():
                 code = re.sub(r"[^A-Za-z0-9_-]", "", str(code)).upper()[:32]
-                days, max_uses = (v, 0) if isinstance(v, (int, float, str)) else (list(v) + [0, 0])[:2]
-                if code and 0 < int(days) <= 365:
-                    rows.append(f"{code}={int(days)}:{max(0, min(int(max_uses), 100000))}")
-            new["PROMO_CODES"] = ",".join(rows)
+                if not code or code in seen:
+                    continue
+                seen.add(code)
+                prev = existing.get(code) or {}
+                keep_max = prev.get("max_uses", 1)
+                keep_valid = prev.get("valid_days", 0)
+                if isinstance(v, dict):
+                    days = v.get("days", 0)
+                    max_uses = v.get("max_uses", keep_max)
+                    valid_days = v.get("valid_days", keep_valid)
+                elif isinstance(v, (list, tuple)):
+                    vals = list(v)
+                    days = vals[0] if vals else 0
+                    if len(vals) >= 3:      # новая форма: дни, лимит, срок
+                        max_uses, valid_days = vals[1], vals[2]
+                    else:                   # старый формат (1–2 поля): меняем только дни
+                        max_uses, valid_days = keep_max, keep_valid
+                else:                       # старый формат: CODE=ДНИ
+                    days = v
+                    max_uses, valid_days = keep_max, keep_valid
+                try:
+                    days, max_uses, valid_days = int(days), int(max_uses), int(valid_days)
+                except (TypeError, ValueError):
+                    continue
+                if 0 < days <= 365:
+                    promo_rows.append({"code": code, "days": days,
+                                       "max_uses": max(0, min(max_uses, 100000)),
+                                       "valid_days": max(0, min(valid_days, 3650))})
+            before_promo = {c: (p["days"], p["max_uses"], p["valid_days"]) for c, p in existing.items()}
+            after_promo = {c["code"]: (c["days"], c["max_uses"], c["valid_days"]) for c in promo_rows}
+            if before_promo != after_promo:
+                accounts.promo_save(promo_rows, role)
+                promo_changed = True
     except (TypeError, ValueError, AttributeError):
         raise HTTPException(400, "Проверьте значения — где-то не число")
     before = {k: plans.cfg(k) for k in new}
@@ -2165,7 +2239,11 @@ async def admin_settings(request: Request):
         accounts.settings_set(diff, role)
         accounts.admin_log(role, "настройки", "; ".join(f"{k}: {before[k]} → {v}" for k, v in diff.items()))
     plans.reload()
-    return {"ok": True, "changed": list(diff), "settings": _settings_view()}
+    changed = list(diff)
+    if promo_changed:
+        accounts.admin_log(role, "промокоды", f"кодов: {len(promo_rows)}")
+        changed.append("PROMO")
+    return {"ok": True, "changed": changed, "settings": _settings_view()}
 
 
 class GrantIn(BaseModel):

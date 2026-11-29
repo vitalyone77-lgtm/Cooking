@@ -1005,7 +1005,8 @@ async def promo_enter(message: Message, state: FSMContext):
     await ui.drop(message)
     await state.clear()
     if not days:
-        note = "😔 Такого промокода нет."
+        # Отдельное сообщение для истёкшего кода
+        note = "😔 Этот промокод истёк." if plans.promo_expired(code) else "😔 Такого промокода нет."
     else:
         result = accounts.use_promo_capped(message.chat.id, code, plans.promo_max(code))
         if result == "used":

@@ -35,7 +35,6 @@ EDITABLE = {
     "TRIAL_DAYS": ("owner", int),
     "PREMIUM_PLANS": ("owner", str),
     "STARS_AUTO": ("owner", bool),
-    "PROMO_CODES": ("owner", str),
     "FEATURE_ROLLOUT": ("owner", dict),
     "TESTER_IDS": ("owner", list),
 }
@@ -264,31 +263,75 @@ def pay_offers_for(uid) -> list[dict]:
     return out
 
 
-def promo_codes() -> dict[str, dict]:
-    """{код: {"days": дней подписки, "max": лимит погашений, 0 = без лимита}}.
-    Формат значения: "ДНИ" (старый, без лимита) или "ДНИ:ЛИМИТ" (добавлено 2026-11-11 — промокод без лимита
-    и срока, разошедшийся публично, давал бесконечно бесплатных дней)."""
+def _promo_expired_row(p: dict, now: float | None = None) -> bool:
+    """Истёк ли код. valid_days=0 — бессрочно; created_at=0 (код без даты) истёкшим не считаем."""
+    valid = int(p.get("valid_days") or 0)
+    created = float(p.get("created_at") or 0)
+    if valid <= 0 or created <= 0:
+        return False
+    return (now if now is not None else time.time()) - created > valid * 86400
+
+
+def promo_expired(code, now: float | None = None) -> bool:
+    """Промокод существует, но истёк. Принимает код или строку из accounts.promo_codes_all()."""
+    if isinstance(code, dict):
+        return _promo_expired_row(code, now)
+    code = (str(code) or "").strip().upper()
+    try:
+        row = accounts._q("SELECT valid_days, created_at FROM promo_codes WHERE code=?", (code,), one=True)
+    except Exception:  # noqa: BLE001 — базы нет: нечего истекать
+        return False
+    if not row:
+        return False
+    return _promo_expired_row({"valid_days": row[0], "created_at": row[1]}, now)
+
+
+def _promo_days_left(p: dict, now: float) -> int | None:
+    valid = int(p.get("valid_days") or 0)
+    created = float(p.get("created_at") or 0)
+    if valid <= 0 or created <= 0:
+        return None
+    left = valid * 86400 - (now - created)
+    return max(0, int((left + 86399) // 86400))     # ceil: «осталось 1 день» пока не истёк
+
+
+def promo_status(p: dict, now: float | None = None) -> dict:
+    """Статус для админки: истёк ли и сколько дней осталось (None — бессрочно)."""
+    now = now if now is not None else time.time()
+    return {"expired": _promo_expired_row(p, now), "days_left": _promo_days_left(p, now)}
+
+
+def promo_codes() -> dict:
+    """code -> (days, max_uses, valid_days, created_at). Читает accounts.promo_codes_all()."""
     out = {}
-    for part in (cfg("PROMO_CODES") or "").split(","):
-        if "=" not in part:
-            continue
-        k, v = part.split("=", 1)
-        bits = v.split(":", 1)
-        try:
-            days = max(0, int(bits[0]))
-            max_uses = max(0, int(bits[1])) if len(bits) > 1 else 0
-        except ValueError:
-            continue
-        out[k.strip().upper()] = {"days": days, "max": max_uses}
+    try:
+        rows = accounts.promo_codes_all()
+    except Exception:  # noqa: BLE001 — база недоступна: промокодов просто нет
+        return out
+    for p in rows:
+        out[p["code"]] = (p["days"], p["max_uses"], p["valid_days"], p["created_at"])
     return out
 
 
-def promo_days(code: str) -> int:
-    return promo_codes().get(code.strip().upper(), {}).get("days", 0)
+def promo_info(code: str) -> dict | None:
+    """Полная информация о действующем промокоде. None — нет такого или истёк."""
+    try:
+        return accounts.promo_get(code)
+    except Exception:  # noqa: BLE001 — база недоступна: считаем, что кода нет
+        return None
+
+
+def promo_days(code: str, now: float | None = None) -> int:
+    """Сколько дней даёт код; 0 — нет такого кода или он истёк."""
+    p = promo_info(code)
+    if not p or _promo_expired_row(p, now):
+        return 0
+    return p["days"]
 
 
 def promo_max(code: str) -> int:
-    return promo_codes().get(code.strip().upper(), {}).get("max", 0)
+    p = promo_info(code)
+    return p["max_uses"] if p else 0
 
 
 def maybe_start_trial(uid) -> float | None:

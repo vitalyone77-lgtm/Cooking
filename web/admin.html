@@ -55,7 +55,7 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
     <p class="note">Своя ссылка для каждого блогера или площадки: впишите метку латиницей (например <code>anna</code>), нажмите «Создать» и скопируйте. Люди, пришедшие по ней, появятся в таблице ниже вместе с оплатами. Заводить метку заранее не нужно.</p>
     <div class="row" style="margin-bottom:8px"><input id="ref-name" placeholder="метка: anna" style="width:200px" maxlength="32"> <button id="ref-make">Создать ссылку</button> <span id="ref-out"></span></div>
     <div class="tbl"><table><thead><tr><th>Метка</th><th>Пришли</th><th>Оплатили</th><th>Выручка</th><th></th></tr></thead><tbody id="m-refs"></tbody></table></div>
-    <h2>Промокоды — сколько раз использовали</h2><div class="tbl"><table><thead><tr><th>Код</th><th>Использовали</th></tr></thead><tbody id="m-promos"></tbody></table></div>
+    <h2>Промокоды — детальная аналитика</h2><div class="tbl"><table><thead><tr><th>Код</th><th>Дней</th><th>Лимит</th><th>Срок</th><th>Статус</th><th>Пришло</th><th>Оплатили</th><th>Выручка</th></tr></thead><tbody id="m-promos"></tbody></table></div>
     <h2>Выдать подписку вручную</h2>
     <form class="f" id="gf"><div class="row"><input name="uid" type="number" placeholder="id в Telegram" style="width:180px" required><input name="days" type="number" value="30" min="1" max="365"> дней <button class="pri">Выдать</button></div><div id="ge" class="note"></div></form>
   </section>
@@ -91,7 +91,8 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
     <div class="tbl"><table><thead><tr><th>Код</th><th>Дней</th><th>₽</th><th>⭐ звёзд</th><th></th></tr></thead><tbody id="s-offers"></tbody></table></div>
     <div class="row" style="margin-top:8px"><button id="add-offer">+ тариф</button><span class="note">Пробный период: <input type="number" id="s-trial" min="0" max="60"> дней (включается сам при первом упоре в лимит, 0 — без пробного)</span></div>
     <h2>Промокоды</h2>
-    <div class="tbl"><table><thead><tr><th>Код</th><th>Дней подписки</th><th>Лимит погашений (0 = ∞)</th><th></th></tr></thead><tbody id="s-promo"></tbody></table></div>
+    <p class="note">Новый код одноразовый (лимит 1). Срок 0 — бессрочно. «Пришло» — активировали код, «Оплатили» — оплатили после активации.</p>
+    <div class="tbl"><table><thead><tr><th>Код</th><th>Дней подписки</th><th>Лимит (0 = ∞)</th><th>Срок, дней (0 = ∞)</th><th>Статус</th><th>Пришло</th><th>Оплатили</th><th>Выручка</th><th></th></tr></thead><tbody id="s-promo"></tbody></table></div>
     <div class="row" style="margin-top:8px"><button id="add-promo">+ промокод</button></div>
     <h2>Защита и расходы <span class="note">(меняет владелец)</span></h2>
     <div class="box">
@@ -172,7 +173,7 @@ function render(){
   $("m-recent").innerHTML=m.recent.length?m.recent.map(function(p){return '<tr><td>'+dt(p.ts)+'</td><td>'+esc(p.uid)+'</td><td>'+num(p.amount)+' '+(p.currency==="XTR"?"⭐":esc(p.currency))+'</td><td>'+esc(p.plan)+'</td></tr>';}).join(""):'<tr><td colspan="4">Оплат пока нет</td></tr>';
   $("ref-example").textContent="https://t.me/"+s.bot+"?start=ref_blogger";
   $("m-refs").innerHTML=s.refs.length?s.refs.map(function(r){return '<tr><td><code>ref_'+esc(r.ref)+'</code></td><td>'+r.users+'</td><td>'+r.paid_users+'</td><td>'+num(r.amount)+'</td><td><button data-copy="'+esc(refLink(r.ref))+'">Копировать ссылку</button></td></tr>';}).join(""):'<tr><td colspan="5">Пока никто не пришёл по ссылкам</td></tr>';
-  $("m-promos").innerHTML=s.promos.length?s.promos.map(function(p){return '<tr><td><code>'+esc(p.code)+'</code></td><td>'+p.used+'</td></tr>';}).join(""):'<tr><td colspan="2">Промокоды пока не использовали</td></tr>';
+  $("m-promos").innerHTML=s.promos.length?s.promos.map(function(p){return '<tr><td><code>'+esc(p.code)+'</code></td><td>'+(p.days==null?"—":p.days)+'</td><td>'+(p.max_uses==null?"—":(p.max_uses||"∞"))+'</td><td>'+(p.valid_days?p.valid_days+" дн.":"∞")+'</td><td>'+promoStatus(p)+'</td><td>'+p.used+'</td><td>'+p.paid_users+'</td><td>'+promoMoney(p)+'</td></tr>';}).join(""):'<tr><td colspan="8">Промокоды пока не использовали</td></tr>';
   $("u-cards").innerHTML=[card(a.shelf_users,"Ведут полку"),card(a.favorites,"Рецептов в избранном"),
     card(a.fav_users,"Людей с избранным"),card(a.linked_devices,"Устройств сайта привязано к Telegram"),
     card(Object.keys(u.gens_today_by_src).map(function(k){return ({bot:"бот",web:"сайт",reminder:"напомин."}[k]||k)+" "+u.gens_today_by_src[k];}).join(" · ")||"0","Подборы сегодня: откуда")].join("");
@@ -199,7 +200,7 @@ function renderSettings(st){
   $("s-testers").value=(st.testers||[]).join(", ");
   $("s-offers").innerHTML=st.offers.map(offerRow).join("");
   $("s-trial").value=st.trial_days;
-  $("s-promo").innerHTML=Object.keys(st.promo).map(function(c){return promoRow(c,st.promo[c]);}).join("");
+  $("s-promo").innerHTML=(st.promo||[]).map(function(p){return promoRow(p.code,p);}).join("");
   $("s-cap").value=st.daily_cap;$("s-anon").value=st.anon_cap;$("s-ip").value=st.ip_cap;$("s-share").value=st.partner_share;
   ["s-cap","s-anon","s-ip","s-share"].forEach(function(i){$(i).disabled=!owner;});
   $("s-cap-rub").textContent=num(st.daily_cap*0.5);
@@ -237,12 +238,20 @@ document.addEventListener("click",function(e){
   else if(t.closest("[data-all-test]")){setAllRollout("testers");}
 });
 function offerRow(o){return '<tr data-offer><td><input data-o="key" value="'+esc(o.key)+'" style="width:100px"></td><td><input type="number" data-o="days" value="'+o.days+'"></td><td><input type="number" data-o="rub" value="'+o.rub+'"></td><td><input type="number" data-o="stars" value="'+o.stars+'"></td><td><button class="dng" data-rm>✕</button></td></tr>';}
-function promoRow(c,d){d=d||{};return '<tr data-promo><td><input data-p="code" value="'+esc(c)+'" style="width:160px"></td><td><input type="number" data-p="days" value="'+(d.days||0)+'"></td><td><input type="number" data-p="max" value="'+(d.max||0)+'" title="0 = без лимита" style="width:80px"></td><td><button class="dng" data-rm>✕</button></td></tr>';}
+function promoMoney(d){var r=+(d.revenue_rub||0),s=+(d.revenue_stars||0);if(!r&&!s)return "—";return (r?num(r)+" ₽":"")+(r&&s?" · ":"")+(s?s+" ⭐":"");}
+function promoLeft(p){if(p.days_left!=null)return p.days_left;if(!p.valid_days||!p.created_at)return null;return Math.max(0,Math.ceil(p.valid_days-(Date.now()/1000-p.created_at)/86400));}
+function promoStatus(p){if(p&&p.days==null)return "удалён";if(!p||!p.valid_days)return "бессрочно";if(p.expired)return '<span class="err">истёк</span>';var l=promoLeft(p);return (l==null?"":l+" дн.");}
+function promoRow(c,d){d=d||{};return '<tr data-promo><td><input data-p="code" value="'+esc(c)+'" style="width:140px"></td>'+
+  '<td><input type="number" data-p="days" value="'+(d.days||7)+'" min="1" max="365" style="width:70px"></td>'+
+  '<td><input type="number" data-p="max_uses" value="'+(d.max_uses!=null?d.max_uses:1)+'" min="0" title="0 = без лимита" style="width:70px"></td>'+
+  '<td><input type="number" data-p="valid_days" value="'+(d.valid_days||0)+'" min="0" max="3650" title="0 = бессрочно" style="width:70px"></td>'+
+  '<td>'+promoStatus(d)+'</td><td>'+(d.used||0)+'</td><td>'+(d.paid_users||0)+'</td><td>'+promoMoney(d)+'</td>'+
+  '<td><button class="dng" data-rm>✕</button></td></tr>';}
 function collect(){
   var limits={};Array.prototype.forEach.call(document.querySelectorAll("[data-lim]"),function(i){var p=i.getAttribute("data-lim").split(":");
     limits[p[0]]=limits[p[0]]||{};limits[p[0]][p[1]]=limits[p[0]][p[1]]||[0,1];limits[p[0]][p[1]][p[2]==="n"?0:1]=parseInt(i.value||"0",10);});
   var offers=Array.prototype.map.call(document.querySelectorAll("[data-offer]"),function(r){var o={};Array.prototype.forEach.call(r.querySelectorAll("[data-o]"),function(i){o[i.getAttribute("data-o")]=i.getAttribute("data-o")==="key"?i.value:parseInt(i.value||"0",10);});return o;});
-  var promo={};Array.prototype.forEach.call(document.querySelectorAll("[data-promo]"),function(r){var c=r.querySelector('[data-p="code"]').value.trim();if(c)promo[c]=[parseInt(r.querySelector('[data-p="days"]').value||"0",10),parseInt(r.querySelector('[data-p="max"]').value||"0",10)];});
+  var promo={};Array.prototype.forEach.call(document.querySelectorAll("[data-promo]"),function(r){var c=r.querySelector('[data-p="code"]').value.trim();if(c)promo[c]=[parseInt(r.querySelector('[data-p="days"]').value||"0",10),parseInt(r.querySelector('[data-p="max_uses"]').value||"0",10),parseInt(r.querySelector('[data-p="valid_days"]').value||"0",10)];});
   var rollout={};Array.prototype.forEach.call(document.querySelectorAll("[data-roll]"),function(s){rollout[s.getAttribute("data-roll")]=s.value;});
   var body={limits:limits,offers:offers,promo:promo,rollout:rollout,testers:$("s-testers").value,trial_days:parseInt($("s-trial").value||"0",10),
     features:Array.prototype.filter.call(document.querySelectorAll("[data-feat]"),function(i){return i.checked;}).map(function(i){return i.getAttribute("data-feat");})};
@@ -268,7 +277,7 @@ $("logout").onclick=function(){fetch("/admin/logout",{method:"POST"}).then(funct
 $("af").onsubmit=function(e){e.preventDefault();$("ae").textContent="";fetch("/admin/api/ads",{method:"POST",body:new FormData($("af"))}).then(function(r){if(!r.ok)return r.json().then(function(j){$("ae").textContent=j.detail||"Ошибка";});$("af").reset();load();});};
 $("gf").onsubmit=function(e){e.preventDefault();var f=new FormData($("gf"));fetch("/admin/api/grant",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uid:parseInt(f.get("uid"),10),days:parseInt(f.get("days"),10)})}).then(function(r){return r.json().then(function(j){$("ge").textContent=r.ok?"Готово: подписка до "+new Date(j.until*1000).toLocaleDateString("ru-RU"):(j.detail||"Ошибка");if(r.ok)loadLog();});});};
 $("add-offer").onclick=function(){$("s-offers").insertAdjacentHTML("beforeend",offerRow({key:"",days:30,rub:0,stars:0}));};
-$("add-promo").onclick=function(){$("s-promo").insertAdjacentHTML("beforeend",promoRow("",14));};
+$("add-promo").onclick=function(){$("s-promo").insertAdjacentHTML("beforeend",promoRow("",{days:7,max_uses:1,valid_days:0}));};
 $("save").onclick=function(){var b=$("save");b.disabled=true;$("s-msg").textContent="";
   fetch("/admin/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())}).then(function(r){return r.json().then(function(j){
     b.disabled=false;if(!r.ok){$("s-msg").innerHTML='<span class="err">'+esc(j.detail||"Ошибка")+'</span>';return;}

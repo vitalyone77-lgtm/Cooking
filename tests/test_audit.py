@@ -139,9 +139,9 @@ check("промокод: второй человек в лимите", accounts.
 check("промокод: третий — лимит исчерпан, запись не осталась", accounts.use_promo_capped(8003, "LIM2", 2) == "full"
       and not accounts._q("SELECT 1 FROM promo_used WHERE uid='8003'", one=True))
 check("промокод без лимита (0)", all(accounts.use_promo_capped(8100 + i, "FREE0", 0) == "ok" for i in range(5)))
-accounts.settings_set({"PROMO_CODES": "BLOG=14:100,OLD=7"}, "test")
+accounts.promo_save([("BLOG", 14, 100, 0), ("OLD", 7, 0, 0)], "test")
 plans.reload()
-check("формат промокодов: старый и новый", plans.promo_days("blog") == 14 and plans.promo_max("BLOG") == 100 and plans.promo_days("OLD") == 7 and plans.promo_max("OLD") == 0)
+check("таблица промокодов: лимит и безлимит", plans.promo_days("blog") == 14 and plans.promo_max("BLOG") == 100 and plans.promo_days("OLD") == 7 and plans.promo_max("OLD") == 0)
 partners.ensure("selfp")
 partners.set_owner("selfp", "8200")
 accounts.set_ref(8200, "selfp")

@@ -58,7 +58,7 @@ with TestClient(web_api.app) as cl:
     cl.cookies.clear()
     cl.post("/admin/login", json={"password": "owner-pass-1"})
     r = cl.post("/admin/api/settings", json=form)
-    check("владелец меняет цены, лимиты, промокоды", r.status_code == 200 and set(r.json()["changed"]) >= {"LIMITS_FREE", "PREMIUM_PLANS", "PROMO_CODES"}, r.text[:200])
+    check("владелец меняет цены, лимиты, промокоды", r.status_code == 200 and set(r.json()["changed"]) >= {"LIMITS_FREE", "PREMIUM_PLANS", "PROMO"}, r.text[:200])
     plans.reload()
     config.PAYWALL_ENABLED = True
     check("новые настройки сразу в тарифах", plans.limits_of("free")["recipe"] == (4, 1) and plans.offer("month")["rub"] == 249

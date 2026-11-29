@@ -142,8 +142,6 @@ VOICE_DAILY = _env_num("VOICE_DAILY", 30, int)                          # гол
 TRIAL_DAYS = _env_num("TRIAL_DAYS", 7, int)     # пробный полный доступ — включается сам при первом упоре в лимит
 # Тарифы: имя=дни:цена_в_рублях:цена_в_звёздах
 PREMIUM_PLANS = os.getenv("PREMIUM_PLANS", "month=30:290:220,year=365:2900:2200")
-# Промокоды: КОД=дней (для блогера и акций), регистр не важен
-PROMO_CODES = os.getenv("PROMO_CODES", "")
 # Оплата: Telegram Stars работают без договора; рубли — через платёжный сервис (данные пришлют позже):
 # PAYMENT_PROVIDER_TOKEN — токен из @BotFather → Payments (ЮKassa и др.) для счёта прямо в боте;
 PAYMENT_STARS_ENABLED = os.getenv("PAYMENT_STARS_ENABLED", "true").lower() == "true"
