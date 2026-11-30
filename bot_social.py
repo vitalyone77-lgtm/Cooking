@@ -221,7 +221,7 @@ async def cmd_testacc(message: Message):
 
 def _partner_text(p: dict) -> str:
     s, ln = partners.stats(p), partners.links(p)
-    return (f"🤝 Партнёр {p['code']}\n\nСсылка на сайт: {ln['site']}\nСсылка на бота: {ln['bot']}\nКабинет (личная ссылка): {ln['cabinet']}\n\n"
+    return (f"🤝 Партнёр {p['code']}\nПроцент: {p['share']:g}%\n\nСсылка на сайт: {ln['site']}\nСсылка на бота: {ln['bot']}\nКабинет (личная ссылка): {ln['cabinet']}\n\n"
             f"Переходов: {s['clicks']}, пришло людей: {s['users']}, оплатили: {s['buyers']}, оплаченных подписок сейчас: {s['active']}\n\n"
             f"С прошлой выплаты: {s['unpaid']:g} ₽, налог {p['tax']:g}%: {s['tax']:g} ₽, комиссия платёжного сервиса: {s['fee']:g} ₽\n"
             f"Доля {p['share']:g}%: {s['due']:g} ₽" + (" (можно выплачивать)" if s["ready"] else f" (меньше {partners.MIN_PAYOUT} ₽, переносится)") + f"\nВсего выплачено: {s['paid']:g} ₽\n"
@@ -232,19 +232,34 @@ def _partner_text(p: dict) -> str:
 async def cmd_partner(message: Message, command: CommandObject):
     """/partner код — создать партнёра или посмотреть его ссылки и итоги.
     /partner код tg_id — привязать партнёра к его Telegram id (один раз при подключении): без этого оплата
-    по своей же ссылке с левого аккаунта засчитывалась бы ему как привод (баг от 2026-11-11)."""
+    по своей же ссылке с левого аккаунта засчитывалась бы ему как привод (баг от 2026-11-11).
+    /partner код %70 — создать с процентом или сменить процент существующему (знак % обязателен:
+    голый номер остаётся tg_id)."""
     if not _is_admin(message.chat.id):
         return
     parts = (command.args or "").strip().split()
     code = parts[0] if parts else ""
+    pct = None
+    if len(parts) == 2 and parts[1].startswith("%"):
+        raw = parts[1][1:]
+        if not raw.isdigit() or not 0 <= int(raw) <= 100:
+            return await message.answer("Процент: /partner код %70 (от 0 до 100).", parse_mode=None)
+        pct = int(raw)
     try:
-        p = partners.ensure(code)
+        prev = partners.get(code)
+        p = partners.ensure(code, pct)
     except ValueError as e:
-        return await message.answer(f"Формат: /partner код [tg_id]. {e}", parse_mode=None)
+        return await message.answer(f"Формат: /partner код [tg_id|%процент]. {e}", parse_mode=None)
     note = ""
-    if len(parts) == 2:
+    if pct is not None:
+        old = prev["share"] if prev else p["share"]
+        if old != pct:
+            partners.set_share(code, pct)
+            accounts.admin_log("owner", "процент партнёра", f"{code}: {old:g} → {pct}")
+        p = partners.get(code)
+    elif len(parts) == 2:
         if not parts[1].isdigit():
-            return await message.answer("tg_id должен быть числом.", parse_mode=None)
+            return await message.answer("tg_id должен быть числом. Процент пишется со знаком %: %70.", parse_mode=None)
         partners.set_owner(code, parts[1])
         p = partners.get(code)
         note = f"\n\n🔒 Привязан к tg_id {parts[1]} — оплата с этого id по его же ссылке не даст ему комиссию."
