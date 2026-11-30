@@ -1542,12 +1542,61 @@ def partner_link(code: str):
     return RedirectResponse("/", status_code=302)
 
 
+_cab_fail: dict[str, list[float]] = {}
+
+
+def _cab_key() -> bytes:
+    """Ключ подписи: WEB_SECRET, а если он не задан — запасной, пароль всё равно входит в подпись."""
+    return (config.WEB_SECRET or "partner-cabinet").encode()
+
+
+def _cab_cookie(token: str) -> str:
+    """Подпись cookie кабинета: зависит от токена и пароля — смена пароля гасит все входы, чужой токен не подходит."""
+    sig = hmac.new(_cab_key(), f"cab:{token}:{config.PARTNER_PASSWORD}".encode(), hashlib.sha256).hexdigest()
+    return f"{token}.{sig}"
+
+
+def _cab_open(request: Request, token: str) -> bool:
+    """Кабинет открыт: пароль не задан (как раньше) или cookie подписана этим токеном и текущим паролем."""
+    if not config.PARTNER_PASSWORD:
+        return True
+    got = request.cookies.get("cab", "")
+    return bool(got) and hmac.compare_digest(got.encode(), _cab_cookie(token).encode())
+
+
 @app.get("/partner/{token}", response_class=HTMLResponse)
-def partner_cabinet(token: str):
+def partner_cabinet(token: str, request: Request):
     p = partners.by_token(token)
     if not p:
         raise HTTPException(404, "Страница не найдена")
-    return HTMLResponse(partners.page(p), headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+    headers = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
+    if not _cab_open(request, token):
+        return HTMLResponse(partners.login_page(token), headers=headers)
+    return HTMLResponse(partners.page(p), headers=headers)
+
+
+@app.post("/partner/{token}/login")
+async def partner_cabinet_login(token: str, request: Request):
+    """Вход в кабинет по паролю (config.PARTNER_PASSWORD). 5 неудач за 10 минут с одного IP — пауза."""
+    if not partners.by_token(token):
+        raise HTTPException(404, "Страница не найдена")
+    if not config.PARTNER_PASSWORD:
+        return RedirectResponse(f"/partner/{token}", status_code=303)
+    ip = _client_ip(request)
+    fails = [t for t in _cab_fail.get(ip, []) if time.time() - t < 600]
+    if len(fails) >= 5:
+        raise HTTPException(429, "Слишком много попыток, подождите 10 минут")
+    form = await request.form()
+    pw = str(form.get("password", ""))
+    if not hmac.compare_digest(pw.encode(), config.PARTNER_PASSWORD.encode()):
+        fails.append(time.time())
+        _cab_fail[ip] = fails
+        _prune(_cab_fail, 600)
+        raise HTTPException(401, "Неверный пароль")
+    resp = RedirectResponse(f"/partner/{token}", status_code=303)
+    resp.set_cookie("cab", _cab_cookie(token), httponly=True, samesite="lax",
+                    secure=request.headers.get("x-forwarded-proto") == "https", max_age=30 * 86400)
+    return resp
 
 
 # ---------- список покупок по ссылке ----------
@@ -2137,6 +2186,39 @@ def admin_promo_stats(request: Request):
     """Детальная аналитика по промокодам: пришло / оплатили / выручка (только владелец)."""
     _need_admin(request, owner=True)
     return {"items": accounts.promo_stats_detailed()}
+
+
+@app.get("/admin/api/partners")
+def admin_partners(request: Request):
+    """Партнёры с индивидуальным процентом. Только владелец: ссылки кабинетов и пароль — секрет."""
+    _need_admin(request, owner=True)
+    out = []
+    for p in partners.all_partners():
+        s = partners.stats(p)
+        out.append({"code": p["code"], "share": p["share"], "owner_tg": p["owner_tg"],
+                    "clicks": s["clicks"], "users": s["users"], "buyers": s["buyers"],
+                    "gross": s["gross"], "due": s["due"], "stars_due": s["stars_due"],
+                    "links": partners.links(p)})
+    return {"items": out, "cabinet_password": config.PARTNER_PASSWORD}
+
+
+@app.post("/admin/api/partner/{code}/share")
+async def admin_partner_share(code: str, request: Request):
+    """Сменить процент партнёра (только владелец). Новый процент считается по невыплаченному остатку."""
+    role = _need_admin(request, owner=True)
+    p = partners.get(code)
+    if not p:
+        raise HTTPException(404, "Партнёр не найден")
+    try:
+        body = await request.json()
+        share = int(body["share"])
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise HTTPException(400, "Процент от 0 до 100")
+    if not 0 <= share <= 100:
+        raise HTTPException(400, "Процент от 0 до 100")
+    partners.set_share(code, share)
+    accounts.admin_log(role, "процент партнёра", f"{code}: {p['share']:g} → {share}")
+    return {"ok": True, "share": share}
 
 
 def _limits_spec(d: dict) -> str:

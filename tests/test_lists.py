@@ -602,7 +602,10 @@ _sy = _pt.stats(_pt.get("testpartner"))
 check("партнёр: новая сумма считается заново и готова к выплате", _sy["unpaid"] == 2000 and _sy["ready"] is True and _sy["due"] == 1464, str(_sy)[:200])
 accounts.refund_payment("p9")
 check("партнёр: возврат до выплаты убирает сумму", _pt.stats(_pt.get("testpartner"))["unpaid"] == 0)
+_old_pw = config.PARTNER_PASSWORD
+config.PARTNER_PASSWORD = ""          # кабинет без пароля: проверяем содержимое, пароль — в test_partner_percent
 pg = cl.get("/partner/" + _p["token"])
+config.PARTNER_PASSWORD = _old_pw
 check("партнёр: кабинет по секретной ссылке, закрыт от поиска", pg.status_code == 200 and "732" in pg.text and "до 10 числа" in pg.text and "Комиссия платёжного сервиса" in pg.text and "Оплаченных подписок сейчас" in pg.text and "noindex" in pg.text, pg.text[:100])
 check("партнёр: без секрета кабинета нет", cl.get("/partner/testpartner").status_code == 404)
 
