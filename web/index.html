@@ -72,6 +72,7 @@ input[type=text]{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid
 .ad{display:block;margin:0 0 12px;text-align:center}.ad img{max-width:100%;border-radius:12px;display:block;margin:0 auto}.ad small{color:var(--muted);font-size:12px}
 .progress{padding:28px 16px;text-align:center}.spin{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--primary);border-radius:50%;margin:0 auto 12px;animation:rot 1s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}
 .toggle{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;color:var(--muted)}
+.k-wake-note{font-size:13px;flex-basis:100%;line-height:1.3}
 .scalebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:12px 0}.scalebar .chip{padding:0 14px}.cline{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.cline:first-of-type{border-top:0}.seg{display:flex;gap:6px;margin:0 0 14px}.seg .chip{flex:1;padding:0 6px}
 .install{display:flex;gap:12px;align-items:center;padding:14px 8px 14px 16px;background:var(--soft);border-color:transparent}
 .install .t{flex:1;font-size:15px;line-height:1.4}.install .t strong{display:block;font-size:16px}
@@ -445,51 +446,63 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     flush();return out.join("");
   }
   /*WAKE-START*/
-  var wake=null; var wakeOn=false;
+  var wake=null, wakeOn=false, wakeHad=false, wakeMsg="";
+  var WAKE_NOTE="Этот браузер не даёт держать экран включённым";
+  var wakeBlocked=!(typeof navigator!=="undefined"&&navigator.wakeLock&&navigator.wakeLock.request);
+  if(wakeBlocked)wakeMsg=WAKE_NOTE;
+  function wakeNote(msg){
+    wakeMsg=msg||"";
+    var ns=document.querySelectorAll(".k-wake-note");
+    for(var i=0;i<ns.length;i++){ns[i].textContent=wakeMsg;ns[i].hidden=!wakeMsg;}
+  }
   function wakePaint(){
-    var bs=document.querySelectorAll("[data-wake]");
-    for(var i=0;i<bs.length;i++){
-      bs[i].setAttribute("aria-pressed",wakeOn?"true":"false");
-      bs[i].textContent=wakeOn?"🔆 Экран не гаснет":"🔆 Не гасить экран";
-      if(wakeOn)bs[i].setAttribute("title","Гасить экран");else bs[i].removeAttribute("title");
-    }
+    var bs=document.querySelectorAll(".k-wake");
+    for(var i=0;i<bs.length;i++){bs[i].checked=wakeOn;bs[i].disabled=wakeBlocked;}
   }
   function wakeHold(sent){
     wake=sent;
     if(sent&&sent.addEventListener)sent.addEventListener("release",function(){wake=null;});
   }
-  function wakeFail(e){
-    wake=null;wakeOn=false;wakePaint();
-    toast(e&&e.name==="NotAllowedError"?"Браузер не разрешил держать экран включённым. Экран может гаснуть по таймеру.":"Этот браузер не умеет держать экран включённым. Экран может гаснуть по таймеру.");
+  function wakeDrop(){
+    var sent=wake;wake=null;
+    if(sent&&sent.release){var rel=sent.release();if(rel&&rel.catch)rel.catch(function(err){return err;});}
   }
-  function wakeToggle(){
-    if(wakeOn){
-      wakeOn=false;var sent=wake;wake=null;wakePaint();
-      if(sent&&sent.release){var rel=sent.release();if(rel&&rel.catch)rel.catch(function(err){return err;});}
-      toast("Экран снова может гаснуть");
-      return;
-    }
-    if(!(navigator.wakeLock&&navigator.wakeLock.request)){wakeFail({name:"NotSupported"});return;}
-    navigator.wakeLock.request("screen").then(function(sent){wakeOn=true;wakeHold(sent);wakePaint();toast("Экран не гаснет, пока готовите");},wakeFail);
+  function wakeRequest(quiet,retried){
+    navigator.wakeLock.request("screen").then(function(sent){
+      wakeOn=true;wakeHad=true;wakeBlocked=false;wakeHold(sent);wakePaint();wakeNote("");
+      if(!quiet)toast("Экран не гаснет, пока готовите");
+    },function(err){
+      if(!retried&&err&&err.name==="NotAllowedError"){wakeRequest(quiet,true);return;}
+      wakeOn=false;wakeDrop();wakePaint();
+      if(quiet){wakeNote("");return;}
+      wakeNote(WAKE_NOTE);
+    });
+  }
+  function wakeAsk(quiet){
+    if(!(navigator.wakeLock&&navigator.wakeLock.request)){wakeBlocked=true;wakeOn=false;wakePaint();if(!quiet)wakeNote(WAKE_NOTE);return;}
+    wakeRequest(quiet,false);
+  }
+  function wakeChange(on){
+    if(!on){wakeOn=false;wakeHad=false;wakeNote("");wakeDrop();wakePaint();return;}
+    if(wakeBlocked){wakePaint();wakeNote(WAKE_NOTE);return;}
+    wakeOn=true;wakeNote("");wakeAsk(false);wakePaint();
   }
   function wakeVisible(){
-    if(document.hidden){
-      if(wake&&wake.release){var rel=wake.release();if(rel&&rel.catch)rel.catch(function(err){return err;});}
-      wake=null;return;
-    }
-    if(!wakeOn)return;
-    if(!(navigator.wakeLock&&navigator.wakeLock.request)){wakeFail({name:"NotSupported"});return;}
-    navigator.wakeLock.request("screen").then(function(sent){wakeHold(sent);wakePaint();},wakeFail);
+    if(document.hidden){wakeDrop();return;}
+    if(!wakeOn||!wakeHad)return;
+    if(!(navigator.wakeLock&&navigator.wakeLock.request))return;
+    wakeRequest(true,false);
   }
   /*WAKE-END*/
   document.addEventListener("visibilitychange",function(){wakeVisible();});
+  document.addEventListener("change",function(ev){var t=ev.target;if(t&&t.classList&&t.classList.contains("k-wake"))wakeChange(t.checked);});
   window.__r={};
   function actions(title,text,noSave){
     var id="r"+Math.random().toString(36).slice(2,8); window.__r[id]={title:title,text:text};
     return (ME&&ME.diary_on&&!noSave?'<button class="btn ghost" data-dy-eat="'+id+'">🍽 Записать в дневник</button>':'')+'<div class="row">'+(isLocked("pdf")?'<button class="btn locked" data-gate="pdf">'+lockIc()+'Скачать PDF</button>':'<button class="btn" data-pdf="'+id+'">📄 Скачать PDF</button>')+(noSave?'':'<button class="btn ghost" data-save="'+id+'">⭐ Сохранить</button>')+'</div>'+
       '<button class="btn ghost" data-share-r="'+id+'">📤 Поделиться рецептом</button>'+
       '<button class="btn ghost" data-combo-add="'+id+'">🛒 В общий список покупок</button>'+
-      '<button class="btn ghost" data-wake="1" aria-pressed="'+(wakeOn?'true':'false')+'"'+(wakeOn?' title="Гасить экран"':'')+'>'+(wakeOn?'🔆 Экран не гаснет':'🔆 Не гасить экран')+'</button>';
+      '<label class="toggle"><input type="checkbox" class="k-wake"'+(wakeOn?' checked':'')+(wakeBlocked?' disabled':'')+'> Не гасить экран, пока готовлю<span class="k-wake-note"'+(wakeMsg?'':' hidden')+'>'+wakeMsg+'</span></label>';
   }
 
   // ---- PDF: настоящий файл с сервера (чтобы рецепт не потерялся); если сервер не смог — диалог печати ----
@@ -1438,7 +1451,6 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-del-all]")){if(confirm("Удалить исключённые продукты, цели, вес, дневник, полку и согласие? Избранное и подписка останутся."))call("DELETE","/api/profile/data").then(profileReload).catch(function(e){alert(e.message);});return;}
     if(b=t.closest(".acc-head")){var c=b.parentNode,o=c.classList.toggle("open");b.setAttribute("aria-expanded",o);return;}
     if(b=t.closest(".step")){b.classList.toggle("checked",b.querySelector("input").checked);return;}
-    if(b=t.closest("[data-wake]")){wakeToggle();return;}
     if(b=t.closest(".tab")){show(b.getAttribute("data-tab"));return;}
     if(b=t.closest("[data-open-favs]")){show("favs");return;}
     if(b=t.closest("[data-pay]")){b.disabled=true;call("POST","/api/pay/create",{plan:b.getAttribute("data-pay")}).then(function(j){location.href=j.url;}).catch(function(e){b.disabled=false;alert(e.message);});return;}
