@@ -633,6 +633,8 @@ def set_ref(uid, ref: str) -> None:
     владелец командой /partner код tg_id при подключении партнёра — без него проверка просто не сработает."""
     import usage
     ref = "".join(ch for ch in ref if ch.isalnum() or ch in "_-")[:32]
+    if ref.startswith("ref_"):
+        ref = ref[4:]
     if not ref or usage.is_old_user(uid):
         return
     owner = _q("SELECT owner_tg FROM partners WHERE code=?", (ref,), one=True)

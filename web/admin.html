@@ -57,7 +57,7 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
     <div class="row" style="margin-bottom:8px"><input id="ref-name" placeholder="метка: anna" style="width:200px" maxlength="32"> <button id="ref-make">Создать ссылку</button> <span id="ref-out"></span></div>
     <h2>Партнёры</h2>
     <p class="note">Индивидуальный процент с невыплаченного остатка; кабинет — личная ссылка под паролем.</p>
-    <div class="tbl"><table><thead><tr><th>Код</th><th>%</th><th>Пришли</th><th>Оплатили</th><th>Выручка</th><th>К выплате</th><th>Кабинет</th></tr></thead><tbody id="m-partners"></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Код</th><th>%</th><th>Переходы</th><th>Пришли</th><th>Оплатили</th><th>Выручка</th><th>К выплате</th><th>Кабинет</th></tr></thead><tbody id="m-partners"></tbody></table></div>
     <p class="note">Пароль кабинетов: <code id="cab-pass">—</code></p>
     <div class="tbl"><table><thead><tr><th>Метка</th><th>Пришли</th><th>Оплатили</th><th>Выручка</th><th></th></tr></thead><tbody id="m-refs"></tbody></table></div>
     <h2>Промокоды — детальная аналитика</h2><div class="tbl"><table><thead><tr><th>Код</th><th>Дней</th><th>Лимит</th><th>Срок</th><th>Статус</th><th>Пришло</th><th>Оплатили</th><th>Выручка</th></tr></thead><tbody id="m-promos"></tbody></table></div>
@@ -177,7 +177,7 @@ function render(){
   $("m-months").innerHTML=m.months.length?m.months.map(function(x){return '<tr><td>'+x.month+'</td><td>'+x.count+'</td><td>'+num(x.rub)+'</td><td>'+x.stars+'</td><td>'+num(x.rub*share/100)+' ₽ · '+Math.floor(x.stars*share/100)+' ⭐</td><td>'+num(x.rub*(100-share)/100)+' ₽ · '+Math.ceil(x.stars*(100-share)/100)+' ⭐</td></tr>';}).join(""):'<tr><td colspan="6">Оплат пока нет</td></tr>';
   $("m-recent").innerHTML=m.recent.length?m.recent.map(function(p){return '<tr><td>'+dt(p.ts)+'</td><td>'+esc(p.uid)+'</td><td>'+num(p.amount)+' '+(p.currency==="XTR"?"⭐":esc(p.currency))+'</td><td>'+esc(p.plan)+'</td></tr>';}).join(""):'<tr><td colspan="4">Оплат пока нет</td></tr>';
   $("ref-example").textContent="https://t.me/"+s.bot+"?start=ref_blogger";
-  $("m-refs").innerHTML=s.refs.length?s.refs.map(function(r){return '<tr><td><code>ref_'+esc(r.ref)+'</code></td><td>'+r.users+'</td><td>'+r.paid_users+'</td><td>'+num(r.amount)+'</td><td><button data-copy="'+esc(refLink(r.ref))+'">Копировать ссылку</button></td></tr>';}).join(""):'<tr><td colspan="5">Пока никто не пришёл по ссылкам</td></tr>';
+  $("m-refs").innerHTML=s.refs.length?s.refs.map(function(r){return '<tr><td><code>'+esc(r.ref)+'</code></td><td>'+r.users+'</td><td>'+r.paid_users+'</td><td>'+num(r.amount)+'</td><td>'+(r.ref==="Друзья"?'':'<button data-copy="'+esc(refLink(r.ref))+'">Копировать ссылку</button>')+'</td></tr>';}).join(""):'<tr><td colspan="5">Пока никто не пришёл по ссылкам</td></tr>';
   loadPartners();
   $("m-promos").innerHTML=s.promos.length?s.promos.map(function(p){return '<tr><td><code>'+esc(p.code)+'</code></td><td>'+(p.days==null?"—":p.days)+'</td><td>'+(p.max_uses==null?"—":(p.max_uses||"∞"))+'</td><td>'+(p.valid_days?p.valid_days+" дн.":"∞")+'</td><td>'+promoStatus(p)+'</td><td>'+p.used+'</td><td>'+p.paid_users+'</td><td>'+promoMoney(p)+'</td></tr>';}).join(""):'<tr><td colspan="8">Промокоды пока не использовали</td></tr>';
   $("u-cards").innerHTML=[card(a.shelf_users,"Ведут полку"),card(a.favorites,"Рецептов в избранном"),
@@ -256,13 +256,13 @@ function promoRow(c,d){d=d||{};return '<tr data-promo><td><input data-p="code" v
 function toast(t){var d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove();},2500);}
 function partnerRow(p){return '<tr data-partner="'+esc(p.code)+'"><td><code>'+esc(p.code)+'</code></td>'+
   '<td><input type="number" min="0" max="100" value="'+p.share+'" data-pc="'+esc(p.code)+'" style="width:70px"> <button data-psave="'+esc(p.code)+'">💾</button></td>'+
-  '<td>'+p.clicks+'</td><td>'+p.users+'</td><td>'+num(p.gross)+'</td><td>'+num(p.due)+'</td>'+
+  '<td>'+p.clicks+'</td><td>'+p.users+'</td><td>'+p.buyers+'</td><td>'+num(p.gross)+'</td><td>'+num(p.due)+'</td>'+
   '<td><button data-copy="'+esc(p.links.cabinet)+'">Копировать</button></td></tr>';}
 function loadPartners(){
-  if(ROLE!=="owner"){$("m-partners").innerHTML='<tr><td colspan="7">Только владелец</td></tr>';return;}
+  if(ROLE!=="owner"){$("m-partners").innerHTML='<tr><td colspan="8">Только владелец</td></tr>';return;}
   fetch("/admin/api/partners").then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j)return;
     $("cab-pass").textContent=j.cabinet_password||"не задан";
-    $("m-partners").innerHTML=j.items.length?j.items.map(partnerRow).join(""):'<tr><td colspan="7">Партнёров пока нет</td></tr>';
+    $("m-partners").innerHTML=j.items.length?j.items.map(partnerRow).join(""):'<tr><td colspan="8">Партнёров пока нет</td></tr>';
   }).catch(function(){});
 }
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-psave]");if(!b)return;
