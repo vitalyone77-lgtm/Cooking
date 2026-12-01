@@ -165,7 +165,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
 <p class="devnote" style="text-align:center;font-size:13px;color:var(--muted);margin:24px 16px 32px"><a href="/oplata" style="color:inherit">Оплата и возврат</a> · Сайт разработан <a href="https://dev.pump-um.ru/" target="_blank" rel="noopener" style="color:inherit">dev.pump-um.ru</a></p>
 <script>
 (function(){
-  var main=document.getElementById("main"), META=null, ME={}, dev="", cur="new", wake=null;
+  var main=document.getElementById("main"), META=null, ME={}, dev="", cur="new";
   function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
   function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
@@ -444,13 +444,52 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     String(text).split("\n").forEach(function(l){ if(/^\s*\d+[.)]\s+/.test(l)){flush();out.push('<label class="step"><input type="checkbox"><span>'+esc(l.trim())+'</span></label>'+stepTimers(l));} else plain.push(l);});
     flush();return out.join("");
   }
+  /*WAKE-START*/
+  var wake=null; var wakeOn=false;
+  function wakePaint(){
+    var bs=document.querySelectorAll("[data-wake]");
+    for(var i=0;i<bs.length;i++){
+      bs[i].setAttribute("aria-pressed",wakeOn?"true":"false");
+      bs[i].textContent=wakeOn?"🔆 Экран не гаснет":"🔆 Не гасить экран";
+      if(wakeOn)bs[i].setAttribute("title","Гасить экран");else bs[i].removeAttribute("title");
+    }
+  }
+  function wakeHold(sent){
+    wake=sent;
+    if(sent&&sent.addEventListener)sent.addEventListener("release",function(){wake=null;});
+  }
+  function wakeFail(e){
+    wake=null;wakeOn=false;wakePaint();
+    toast(e&&e.name==="NotAllowedError"?"Браузер не разрешил держать экран включённым. Экран может гаснуть по таймеру.":"Этот браузер не умеет держать экран включённым. Экран может гаснуть по таймеру.");
+  }
+  function wakeToggle(){
+    if(wakeOn){
+      wakeOn=false;var sent=wake;wake=null;wakePaint();
+      if(sent&&sent.release){var rel=sent.release();if(rel&&rel.catch)rel.catch(function(err){return err;});}
+      toast("Экран снова может гаснуть");
+      return;
+    }
+    if(!(navigator.wakeLock&&navigator.wakeLock.request)){wakeFail({name:"NotSupported"});return;}
+    navigator.wakeLock.request("screen").then(function(sent){wakeOn=true;wakeHold(sent);wakePaint();toast("Экран не гаснет, пока готовите");},wakeFail);
+  }
+  function wakeVisible(){
+    if(document.hidden){
+      if(wake&&wake.release){var rel=wake.release();if(rel&&rel.catch)rel.catch(function(err){return err;});}
+      wake=null;return;
+    }
+    if(!wakeOn)return;
+    if(!(navigator.wakeLock&&navigator.wakeLock.request)){wakeFail({name:"NotSupported"});return;}
+    navigator.wakeLock.request("screen").then(function(sent){wakeHold(sent);wakePaint();},wakeFail);
+  }
+  /*WAKE-END*/
+  document.addEventListener("visibilitychange",function(){wakeVisible();});
   window.__r={};
   function actions(title,text,noSave){
     var id="r"+Math.random().toString(36).slice(2,8); window.__r[id]={title:title,text:text};
     return (ME&&ME.diary_on&&!noSave?'<button class="btn ghost" data-dy-eat="'+id+'">🍽 Записать в дневник</button>':'')+'<div class="row">'+(isLocked("pdf")?'<button class="btn locked" data-gate="pdf">'+lockIc()+'Скачать PDF</button>':'<button class="btn" data-pdf="'+id+'">📄 Скачать PDF</button>')+(noSave?'':'<button class="btn ghost" data-save="'+id+'">⭐ Сохранить</button>')+'</div>'+
       '<button class="btn ghost" data-share-r="'+id+'">📤 Поделиться рецептом</button>'+
       '<button class="btn ghost" data-combo-add="'+id+'">🛒 В общий список покупок</button>'+
-      ('wakeLock' in navigator?'<label class="toggle"><input type="checkbox" class="k-wake"> Не гасить экран, пока готовлю</label>':'');
+      '<button class="btn ghost" data-wake="1" aria-pressed="'+(wakeOn?'true':'false')+'"'+(wakeOn?' title="Гасить экран"':'')+'>'+(wakeOn?'🔆 Экран не гаснет':'🔆 Не гасить экран')+'</button>';
   }
 
   // ---- PDF: настоящий файл с сервера (чтобы рецепт не потерялся); если сервер не смог — диалог печати ----
@@ -1399,7 +1438,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-del-all]")){if(confirm("Удалить исключённые продукты, цели, вес, дневник, полку и согласие? Избранное и подписка останутся."))call("DELETE","/api/profile/data").then(profileReload).catch(function(e){alert(e.message);});return;}
     if(b=t.closest(".acc-head")){var c=b.parentNode,o=c.classList.toggle("open");b.setAttribute("aria-expanded",o);return;}
     if(b=t.closest(".step")){b.classList.toggle("checked",b.querySelector("input").checked);return;}
-    if(b=t.closest(".k-wake")){ if(b.checked){navigator.wakeLock.request("screen").then(function(l){wake=l;}).catch(function(){b.checked=false;});} else if(wake){wake.release();wake=null;} return;}
+    if(b=t.closest("[data-wake]")){wakeToggle();return;}
     if(b=t.closest(".tab")){show(b.getAttribute("data-tab"));return;}
     if(b=t.closest("[data-open-favs]")){show("favs");return;}
     if(b=t.closest("[data-pay]")){b.disabled=true;call("POST","/api/pay/create",{plan:b.getAttribute("data-pay")}).then(function(j){location.href=j.url;}).catch(function(e){b.disabled=false;alert(e.message);});return;}
