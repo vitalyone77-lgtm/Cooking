@@ -28,8 +28,8 @@ def site() -> str:
 
 def ensure(code: str, share: int | None = None) -> dict:
     """Партнёр по коду; нет — создаём с новой секретной ссылкой. ValueError, если код или процент негодные."""
-    if not CODE_RE.match(code or "") or code.startswith("fr_"):      # fr_ занято личными ссылками пользователей
-        raise ValueError("Код: от 3 до 32 латинских букв, цифр, - или _, и не начинается с fr_")
+    if not CODE_RE.match(code or "") or code.startswith(("fr_", "ref_")):  # fr_ — личные ссылки, ref_ — URL-конвенция
+        raise ValueError("Код: от 3 до 32 латинских букв, цифр, - или _, и не начинается с fr_ или ref_")
     if share is None:
         share = DEFAULT_SHARE
     else:
