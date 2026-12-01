@@ -61,7 +61,7 @@ expect = "'<td>'+p.clicks+'</td><td>'+p.users+'</td><td>'+p.buyers+'</td><td>'+n
 check("админка: clicks → Переходы, buyers → Оплатили", expect in rowjs, rowjs[:300])
 check("админка: пустое состояние на 8 колонок", '<tr><td colspan="8">Партнёров пока нет' in idx)
 check("админка: метка без искусственного ref_", "ref_'+esc(r.ref)" not in idx)
-check("админка: у «Друзья» нет кнопки копирования", 'r.ref==="Друзья"?' in idx and "refLink(r.ref)" in idx)
+check("админка: у агрегата «друзья» нет кнопки копирования (по флагу)", "r.aggregate?'':" in idx and "refLink(r.ref)" in idx and 'r.ref==="Друзья"' not in idx)
 
 print("ИТОГО: упало", len(fails))
 sys.exit(1 if fails else 0)

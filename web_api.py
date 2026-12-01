@@ -2188,6 +2188,31 @@ def admin_promo_stats(request: Request):
     return {"items": accounts.promo_stats_detailed()}
 
 
+@app.get("/admin/api/links")
+def admin_links(request: Request, sort: str = "revenue", dir: str = "desc"):
+    """Единая read-only таблица: метки, партнёры, промокоды. Партнёр видит только метки."""
+    role = _need_admin(request)
+    items = []
+    for r in accounts.ref_stats():
+        items.append({"type": "ref", "code": r["ref"], "percent": 0, "clicks": None,
+                      "users": r["users"], "paid": r["paid_users"], "revenue": r["amount"],
+                      "aggregate": bool(r.get("aggregate"))})
+    if role == "owner":
+        for p in partners.all_partners():
+            s = partners.stats(p)
+            items.append({"type": "partner", "code": p["code"], "percent": p["share"],
+                          "clicks": s["clicks"], "users": s["users"], "paid": s["buyers"],
+                          "revenue": s["gross"], "due": s["due"]})
+        for s in accounts.promo_stats_detailed():
+            items.append({"type": "promo", "code": s["code"], "percent": 0, "clicks": None,
+                          "users": s["used"], "paid": s["paid_users"],
+                          "revenue": s["revenue_rub"], "stars": s["revenue_stars"]})
+    key = sort if sort in ("percent", "revenue", "paid", "users") else "revenue"
+    reverse = dir != "asc"
+    items.sort(key=lambda x: x.get(key) or 0, reverse=reverse)
+    return {"items": items, "sort": key, "dir": "desc" if reverse else "asc"}
+
+
 @app.get("/admin/api/partners")
 def admin_partners(request: Request):
     """Партнёры с индивидуальным процентом. Только владелец: ссылки кабинетов и пароль — секрет."""
