@@ -189,7 +189,7 @@ check("промокод: один раз на аккаунт", accounts.use_prom
 time.sleep(0.05)
 accounts.set_ref(U2, "blog_anna")
 accounts.set_ref(U2, "other")
-check("ref: запоминается первый источник; оплата ДО перехода по ссылке не засчитывается", accounts.ref_stats()[0] == {"ref": "blog_anna", "users": 1, "paid_users": 0, "amount": 0}, str(accounts.ref_stats()))
+check("ref: запоминается первый источник; оплата ДО перехода по ссылке не засчитывается", accounts.ref_stats()[0] == {"ref": "blog_anna", "aggregate": False, "users": 1, "paid_users": 0, "amount": 0}, str(accounts.ref_stats()))
 accounts.record_payment("ch_after_ref", U2, 150, "XTR", 30, "month")
 check("ref: оплата после перехода засчитывается", accounts.ref_stats()[0]["paid_users"] == 1, str(accounts.ref_stats()))
 

@@ -21,6 +21,7 @@ button{cursor:pointer}.pri{background:var(--p);color:#fff;border-color:var(--p);
 .bar{flex:1;background:var(--p);border-radius:4px 4px 0 0;min-height:2px;position:relative}.bar span{position:absolute;top:-18px;left:0;right:0;text-align:center;font-size:11px;color:var(--m)}
 .lab{display:flex;gap:4px;padding:0 12px;font-size:10px;color:var(--m)}.lab div{flex:1;text-align:center}
 .tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--s);border:1px solid var(--l);border-radius:14px;overflow:hidden}td,th{padding:8px 10px;border-bottom:1px solid var(--l);text-align:left;font-size:14px;vertical-align:middle}th{color:var(--m);font-weight:600}
+.th-sort{padding:0 4px;border:0;background:none;color:var(--m);font-size:12px;cursor:pointer}
 img.th{width:120px;max-height:60px;object-fit:cover;border-radius:6px}
 form.f,.box{display:grid;gap:8px;background:var(--s);border:1px solid var(--l);border-radius:14px;padding:14px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -52,6 +53,8 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
     <h2>Раздел выручки</h2><div class="c split" id="m-split"></div>
     <h2>По месяцам</h2><div class="tbl"><table><thead><tr><th>Месяц</th><th>Оплат</th><th>₽</th><th>⭐</th><th>Доля партнёра</th><th>Доля владельца</th></tr></thead><tbody id="m-months"></tbody></table></div>
     <h2>Последние оплаты</h2><div class="tbl"><table><thead><tr><th>Когда</th><th>Пользователь</th><th>Сумма</th><th>Тариф</th></tr></thead><tbody id="m-recent"></tbody></table></div>
+    <h2>Ссылки и промокоды</h2>
+    <div class="tbl"><table><thead><tr><th>Метка/Код</th><th>Тип</th><th>% <button class="th-sort" data-lsort="percent" title="Сортировать по проценту">↕</button></th><th>Переходы</th><th>Пришли <button class="th-sort" data-lsort="users" title="Сортировать по пришедшим">↕</button></th><th>Оплатили <button class="th-sort" data-lsort="paid" title="Сортировать по оплатившим">↕</button></th><th>Выручка <button class="th-sort" data-lsort="revenue" title="Сортировать по выручке">↕</button></th><th>⭐</th></tr></thead><tbody id="m-links"></tbody></table></div>
     <h2>Ссылки для продвижения</h2><p class="note">Ссылка вида <code id="ref-example"></code> — все, кто пришёл по ней, видны здесь. Метку придумай любую (латиница, цифры, _ и -).</p>
     <p class="note">Своя ссылка для каждого блогера или площадки: впишите метку латиницей (например <code>anna</code>), нажмите «Создать» и скопируйте. Люди, пришедшие по ней, появятся в таблице ниже вместе с оплатами. Заводить метку заранее не нужно.</p>
     <div class="row" style="margin-bottom:8px"><input id="ref-name" placeholder="метка: anna" style="width:200px" maxlength="32"> <button id="ref-make">Создать ссылку</button> <span id="ref-out"></span></div>
@@ -177,8 +180,9 @@ function render(){
   $("m-months").innerHTML=m.months.length?m.months.map(function(x){return '<tr><td>'+x.month+'</td><td>'+x.count+'</td><td>'+num(x.rub)+'</td><td>'+x.stars+'</td><td>'+num(x.rub*share/100)+' ₽ · '+Math.floor(x.stars*share/100)+' ⭐</td><td>'+num(x.rub*(100-share)/100)+' ₽ · '+Math.ceil(x.stars*(100-share)/100)+' ⭐</td></tr>';}).join(""):'<tr><td colspan="6">Оплат пока нет</td></tr>';
   $("m-recent").innerHTML=m.recent.length?m.recent.map(function(p){return '<tr><td>'+dt(p.ts)+'</td><td>'+esc(p.uid)+'</td><td>'+num(p.amount)+' '+(p.currency==="XTR"?"⭐":esc(p.currency))+'</td><td>'+esc(p.plan)+'</td></tr>';}).join(""):'<tr><td colspan="4">Оплат пока нет</td></tr>';
   $("ref-example").textContent="https://t.me/"+s.bot+"?start=ref_blogger";
-  $("m-refs").innerHTML=s.refs.length?s.refs.map(function(r){return '<tr><td><code>'+esc(r.ref)+'</code></td><td>'+r.users+'</td><td>'+r.paid_users+'</td><td>'+num(r.amount)+'</td><td>'+(r.ref==="Друзья"?'':'<button data-copy="'+esc(refLink(r.ref))+'">Копировать ссылку</button>')+'</td></tr>';}).join(""):'<tr><td colspan="5">Пока никто не пришёл по ссылкам</td></tr>';
+  $("m-refs").innerHTML=s.refs.length?s.refs.map(function(r){return '<tr><td><code>'+esc(r.ref)+'</code></td><td>'+r.users+'</td><td>'+r.paid_users+'</td><td>'+num(r.amount)+'</td><td>'+(r.aggregate?'':'<button data-copy="'+esc(refLink(r.ref))+'">Копировать ссылку</button>')+'</td></tr>';}).join(""):'<tr><td colspan="5">Пока никто не пришёл по ссылкам</td></tr>';
   loadPartners();
+  loadLinks();
   $("m-promos").innerHTML=s.promos.length?s.promos.map(function(p){return '<tr><td><code>'+esc(p.code)+'</code></td><td>'+(p.days==null?"—":p.days)+'</td><td>'+(p.max_uses==null?"—":(p.max_uses||"∞"))+'</td><td>'+(p.valid_days?p.valid_days+" дн.":"∞")+'</td><td>'+promoStatus(p)+'</td><td>'+p.used+'</td><td>'+p.paid_users+'</td><td>'+promoMoney(p)+'</td></tr>';}).join(""):'<tr><td colspan="8">Промокоды пока не использовали</td></tr>';
   $("u-cards").innerHTML=[card(a.shelf_users,"Ведут полку"),card(a.favorites,"Рецептов в избранном"),
     card(a.fav_users,"Людей с избранным"),card(a.linked_devices,"Устройств сайта привязано к Telegram"),
@@ -265,6 +269,25 @@ function loadPartners(){
     $("m-partners").innerHTML=j.items.length?j.items.map(partnerRow).join(""):'<tr><td colspan="8">Партнёров пока нет</td></tr>';
   }).catch(function(){});
 }
+var LINK_SORT={key:"revenue",dir:"desc"};
+function loadLinks(){
+  var url="/admin/api/links?sort="+encodeURIComponent(LINK_SORT.key)+"&dir="+LINK_SORT.dir;
+  fetch(url).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j)return;
+    var T={ref:"метка",partner:"партнёр",promo:"промокод"};
+    $("m-links").innerHTML=j.items.length?j.items.map(function(x){
+      return '<tr><td><code>'+esc(x.code)+'</code></td><td>'+esc(T[x.type]||x.type)+'</td><td>'+(x.percent?x.percent+'%':'—')+'</td>'+
+        '<td>'+(x.clicks==null?'—':x.clicks)+'</td><td>'+x.users+'</td><td>'+x.paid+'</td>'+
+        '<td>'+(x.revenue?num(x.revenue)+' ₽':'—')+'</td><td>'+(x.stars?x.stars+' ⭐':'—')+'</td></tr>';
+    }).join(""):'<tr><td colspan="8">Пока нет ссылок и промокодов</td></tr>';
+  }).catch(function(){});
+}
+document.addEventListener("click",function(e){
+  var b=e.target.closest&&e.target.closest("[data-lsort]");if(!b)return;
+  var k=b.getAttribute("data-lsort");
+  if(LINK_SORT.key===k)LINK_SORT.dir=LINK_SORT.dir==="desc"?"asc":"desc";
+  else{LINK_SORT.key=k;LINK_SORT.dir="desc";}
+  loadLinks();
+});
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-psave]");if(!b)return;
   var code=b.getAttribute("data-psave"),inp=document.querySelector('[data-pc="'+code+'"]');
   fetch("/admin/api/partner/"+encodeURIComponent(code)+"/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({share:parseInt(inp.value,10)})})

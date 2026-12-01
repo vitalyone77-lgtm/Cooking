@@ -646,9 +646,10 @@ def set_ref(uid, ref: str) -> None:
 def ref_stats() -> list[dict]:
     """Для админки: сколько людей пришло по каждой ссылке и сколько из них оплатили."""
     label = "CASE WHEN r.ref LIKE 'fr!_%' ESCAPE '!' THEN 'друзья' ELSE r.ref END"          # личные ссылки пользователей одной строкой
-    rows = _q(f"SELECT {label}, COUNT(DISTINCT r.uid), COUNT(DISTINCT p.uid), COALESCE(SUM(CASE WHEN p.currency = 'RUB' THEN {RUB_SQL} ELSE 0 END), 0) FROM refs r "
-              f"LEFT JOIN payments p ON p.uid = r.uid AND p.ts >= r.ts AND p.currency NOT IN ('RUBTEST', 'RUBREFUND', 'XTRREFUND') GROUP BY {label} ORDER BY 2 DESC", all_=True)
-    return [{"ref": r[0], "users": r[1], "paid_users": r[2], "amount": r[3]} for r in rows]
+    agg = "CASE WHEN r.ref LIKE 'fr!_%' ESCAPE '!' THEN 1 ELSE 0 END"                        # флаг: строка «друзья» — агрегат, а не метка
+    rows = _q(f"SELECT {label}, {agg}, COUNT(DISTINCT r.uid), COUNT(DISTINCT p.uid), COALESCE(SUM(CASE WHEN p.currency = 'RUB' THEN {RUB_SQL} ELSE 0 END), 0) FROM refs r "
+              f"LEFT JOIN payments p ON p.uid = r.uid AND p.ts >= r.ts AND p.currency NOT IN ('RUBTEST', 'RUBREFUND', 'XTRREFUND') GROUP BY {label}, {agg} ORDER BY 3 DESC", all_=True)
+    return [{"ref": r[0], "aggregate": bool(r[1]), "users": r[2], "paid_users": r[3], "amount": r[4]} for r in rows]
 
 
 def sub_stats() -> dict:
