@@ -46,6 +46,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .btn[disabled]{opacity:.6}
 .row{display:flex;gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
+.share-line{display:flex;gap:6px;align-items:center;margin:8px 0}.share-line input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text)}
 .chip:disabled,.btn:disabled{opacity:.55}
 #splash{display:none}.js #splash{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:62vh;text-align:center}.js #seo{display:none}
 #splash img{border-radius:22px}#splash strong{font-size:22px}#splash span{color:var(--muted);font-size:15px;max-width:280px}
@@ -243,10 +244,37 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(ctl){o.signal=ctl.signal;tm=setTimeout(function(){ctl.abort();},25000);}
     return fetch(path,o).catch(function(e){clearTimeout(tm);if(e&&e.name==="AbortError")throw new TypeError("Связь очень медленная. Попробуйте ещё раз");throw e;}).then(function(r){clearTimeout(tm);
       if(r.status===401&&!retry) return ensureDevice(true).then(function(){ocClear();return call0(method,path,body,true);});
-      if(!r.ok) return r.json().catch(function(){return {};}).then(function(j){var e=new Error(typeof j.detail==="string"&&j.detail!=="device"?j.detail:("Ошибка "+r.status));e.status=r.status;throw e;});
+      if(!r.ok) return r.json().catch(function(){return {};}).then(function(j){var d=j.detail,m=(d&&d.length&&d[0]&&(d[0].msg||d[0].message))||"";var e=new Error(typeof d==="string"&&d!=="device"?d:(m||("Ошибка "+r.status)));e.status=r.status;throw e;});
       return r.json();
     });
   }
+  /*SHARE-HELPERS-START*/
+  function shareLine(url,anchorEl){
+    var html='<span class="share-line"><input readonly value="'+esc(url)+'"> <button type="button" class="chip mini" data-copy-url="'+esc(url)+'">Копировать</button></span>';
+    var nx=anchorEl&&anchorEl.nextElementSibling;
+    if(nx&&nx.className&&String(nx.className).indexOf("share-line")>=0&&nx.parentNode)nx.parentNode.removeChild(nx);
+    if(anchorEl&&anchorEl.insertAdjacentHTML)anchorEl.insertAdjacentHTML("afterend",html);
+  }
+  function copyLink(url){
+    if(!(navigator.clipboard&&navigator.clipboard.writeText))return;
+    navigator.clipboard.writeText(url).then(function(){toast("Ссылка скопирована");},function(){/* строка со ссылкой уже видна */});
+  }
+  function legacyCopy(url,inp){
+    try{if(inp){inp.focus();inp.select();}if(document.execCommand&&document.execCommand("copy")){toast("Ссылка скопирована");return true;}}catch(e){}
+    return false;
+  }
+  function shareLink(url,title,anchorEl){
+    shareLine(url,anchorEl);
+    if(navigator.share&&(!navigator.canShare||navigator.canShare({url:url}))){
+      navigator.share({title:title||"Рецепт",url:url}).then(function(){},function(e){
+        if(e&&e.name==="AbortError")return;
+        copyLink(url);
+      });
+      return;
+    }
+    copyLink(url);
+  }
+  /*SHARE-HELPERS-END*/
   // Запущенная генерация запоминается в браузере: перезагрузили страницу или вернулись в свёрнутый браузер — результат
   // не теряется (попытка уже списана). Сорвавшийся на мобильной связи опрос просто повторяется, а не показывает ошибку.
   var JOB_MAX=360000;
@@ -465,9 +493,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     b.disabled=true;
     call("POST","/api/list",{title:title,items:items,done:done}).then(function(j){
       b.disabled=false;
-      if(navigator.share){navigator.share({title:title,url:j.url}).catch(function(){});return;}
-      if(navigator.clipboard){navigator.clipboard.writeText(j.url).then(function(){toast("Ссылка на список скопирована");}).catch(function(){prompt("Ссылка на список",j.url);});return;}
-      prompt("Ссылка на список",j.url);
+      shareLink(j.url,title,b);
     }).catch(function(e){b.disabled=false;alert(e.message);});
   }
   function loadCart(el){
@@ -633,11 +659,9 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
         '<div class="card pcard"><p style="margin:0">Пришло друзей: <b>'+s.friends+'</b>, оплатили: <b>'+s.paid+'</b>, начислено дней: <b>'+s.days+'</b>.</p><p class="sub" style="margin:4px 0 0">Недель можно получить ещё: '+s.weeks_left+'.</p></div>';
     });
   }
-  function friendsShare(){
+  function friendsShare(btn){
     var d=window.__fr;if(!d)return;
-    if(navigator.share){navigator.share({title:"Кухонный помощник",text:d.share_text,url:d.links.site}).catch(function(){});return;}
-    if(navigator.clipboard){navigator.clipboard.writeText(d.share_text+" "+d.links.site).then(function(){toast("Ссылка скопирована");}).catch(function(){prompt("Ссылка",d.links.site);});return;}
-    prompt("Ссылка",d.links.site);
+    shareLink(d.links.site,"Кухонный помощник",btn);
   }
   // полка по фото: продукты с фото отмечаем галочками, на полку добавляем обычным запросом
   document.addEventListener("change",function(ev){
@@ -1325,6 +1349,10 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   document.addEventListener("click",function(ev){
     var t=ev.target; if(!t.closest) return; var b;
     if(t.id==="gate"){closeGate();return;}
+    if(b=t.closest("[data-copy-url]")){var cu=b.getAttribute("data-copy-url"),ci=b.parentNode&&b.parentNode.querySelector?b.parentNode.querySelector("input"):null;
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(cu).then(function(){toast("Ссылка скопирована");},function(){legacyCopy(cu,ci);});}
+      else legacyCopy(cu,ci);
+      return;}
     if(b=t.closest("[data-fb-send]")){var ft=val("fb-text");if(ft.length<3){alert("Напишите хотя бы несколько слов");return;}b.disabled=true;
       call("POST","/api/feedback",{kind:val("fb-kind"),text:ft,contact:val("fb-contact")}).then(function(){toast("Спасибо! Сообщение отправлено");document.getElementById("fb-text").value="";b.disabled=false;}).catch(function(e){b.disabled=false;alert(e.message);});return;}
     if(b=t.closest("[data-gate-close]")){closeGate();return;}
@@ -1439,12 +1467,9 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-install]")){doInstall(b.getAttribute("data-install"));return;}
     if(b=t.closest("[data-install-close]")){ls("pwa_x",String(Date.now()));fillInstall();return;}
     if(b=t.closest("[data-done]")){b.disabled=true;call("POST","/api/week/done/"+b.getAttribute("data-done")).then(function(){show("menus");}).catch(fail);return;}
-    if(b=t.closest("[data-fr-share]")){friendsShare();return;}
+    if(b=t.closest("[data-fr-share]")){friendsShare(b);return;}
     if(b=t.closest("[data-share-r]")){var sr=window.__r[b.getAttribute("data-share-r")];if(!sr||b.disabled)return;b.disabled=true;var sw=b.textContent;b.textContent="⏳ Готовлю ссылку…";
-      call("POST","/api/share-recipe",{title:sr.title||"",text:sr.text}).then(function(j){b.disabled=false;b.textContent=sw;
-        if(navigator.share){navigator.share({title:sr.title||"Рецепт",url:j.url}).catch(function(){});return;}
-        if(navigator.clipboard){navigator.clipboard.writeText(j.url).then(function(){toast("Ссылка на рецепт скопирована");}).catch(function(){prompt("Ссылка на рецепт",j.url);});return;}
-        prompt("Ссылка на рецепт",j.url);}).catch(function(e){b.disabled=false;b.textContent=sw;alert(e.message);});return;}
+      call("POST","/api/share-recipe",{title:sr.title||"",text:sr.text}).then(function(j){b.disabled=false;b.textContent=sw;shareLink(j.url,sr.title,b);}).catch(function(e){b.disabled=false;b.textContent=sw;alert(e.message);});return;}
     if(b=t.closest("[data-shop-load]")){shopLoad(b);return;}
     if(b=t.closest("[data-shelf-photo-add]")){shelfPhotoAdd(b);return;}
     if(b=t.closest("[data-shelf-photo]")){var spi=document.getElementById("shelf-photo-in");if(spi)spi.click();return;}

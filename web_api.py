@@ -1634,7 +1634,7 @@ def favorites_list(body: ComboIn, x_device: str | None = Header(default=None)):
 
 class ShareRecipeIn(BaseModel):
     title: str = Field("", max_length=120)
-    text: str = Field(min_length=20, max_length=12000)
+    text: str = Field(min_length=1, max_length=20000)
 
 
 class RcSaveIn(BaseModel):
