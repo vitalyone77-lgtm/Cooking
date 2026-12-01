@@ -249,11 +249,13 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     });
   }
   /*SHARE-HELPERS-START*/
+  var SHARE_URLS={};
   function shareLine(url,anchorEl){
     var html='<span class="share-line"><input readonly value="'+esc(url)+'"> <button type="button" class="chip mini" data-copy-url="'+esc(url)+'">Копировать</button></span>';
     var nx=anchorEl&&anchorEl.nextElementSibling;
     if(nx&&nx.className&&String(nx.className).indexOf("share-line")>=0&&nx.parentNode)nx.parentNode.removeChild(nx);
     if(anchorEl&&anchorEl.insertAdjacentHTML)anchorEl.insertAdjacentHTML("afterend",html);
+    return anchorEl&&anchorEl.nextElementSibling;
   }
   function copyLink(url){
     if(!(navigator.clipboard&&navigator.clipboard.writeText))return;
@@ -263,16 +265,39 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     try{if(inp){inp.focus();inp.select();}if(document.execCommand&&document.execCommand("copy")){toast("Ссылка скопирована");return true;}}catch(e){}
     return false;
   }
-  function shareLink(url,title,anchorEl){
-    shareLine(url,anchorEl);
-    if(navigator.share&&(!navigator.canShare||navigator.canShare({url:url}))){
-      navigator.share({title:title||"Рецепт",url:url}).then(function(){},function(e){
+  // запасной путь: кнопка с готовой ссылкой — её нажатие снова даёт свежий жест для системного листа
+  function offerSend(url,payload,lineEl){
+    if(!navigator.share||!lineEl)return;
+    if(lineEl.querySelector&&lineEl.querySelector("[data-share-send]"))return;
+    var html=' <button type="button" class="chip mini" data-share-send="'+esc(url)+'" data-share-title="'+esc(payload.title||"")+'" data-share-text="'+esc(payload.text||"")+'">📤 Отправить в мессенджер</button>';
+    if(lineEl.insertAdjacentHTML)lineEl.insertAdjacentHTML("beforeend",html);
+  }
+  function shareSend(btn){
+    var url=btn.getAttribute("data-share-send"),title=btn.getAttribute("data-share-title")||"",text=btn.getAttribute("data-share-text")||"";
+    var payload={title:title||"Рецепт",url:url};if(text)payload.text=text;
+    if(!navigator.share){copyLink(url);return;}
+    navigator.share(payload).then(function(){},function(e){
+      if(e&&e.name==="AbortError")return;
+      copyLink(url);
+    });
+  }
+  function shareFromCache(key,anchorEl){
+    var c=SHARE_URLS[key];
+    if(!c)return false;
+    shareLink(c.url,c.title,anchorEl,c.text);
+    return true;
+  }
+  function shareLink(url,title,anchorEl,text){
+    var payload={title:title||"Рецепт",url:url};if(text)payload.text=text;
+    var line=shareLine(url,anchorEl);
+    if(navigator.share&&(!navigator.canShare||navigator.canShare(payload))){
+      navigator.share(payload).then(function(){},function(e){
         if(e&&e.name==="AbortError")return;
-        copyLink(url);
+        copyLink(url);offerSend(url,payload,line);
       });
       return;
     }
-    copyLink(url);
+    copyLink(url);offerSend(url,payload,line);
   }
   /*SHARE-HELPERS-END*/
   // Запущенная генерация запоминается в браузере: перезагрузили страницу или вернулись в свёрнутый браузер — результат
@@ -490,9 +515,12 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     try{items=JSON.parse(cart.getAttribute("data-items")||"[]");}catch(e){}
     var st=buyState(),done=[];items.forEach(function(it,i){if(st[buyKey(it.name)])done.push(i);});
     var h1=main.querySelector("h1"),title=(h1&&h1.textContent)||"Список покупок";
+    var key="list:"+title+"|"+JSON.stringify(items)+"|"+JSON.stringify(done);
+    if(shareFromCache(key,b))return;
     b.disabled=true;
     call("POST","/api/list",{title:title,items:items,done:done}).then(function(j){
       b.disabled=false;
+      SHARE_URLS[key]={url:j.url,title:title};
       shareLink(j.url,title,b);
     }).catch(function(e){b.disabled=false;alert(e.message);});
   }
@@ -661,7 +689,9 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
   function friendsShare(btn){
     var d=window.__fr;if(!d)return;
-    shareLink(d.links.site,"Кухонный помощник",btn);
+    var c=SHARE_URLS["friends"];
+    if(!c){c={url:d.links.site,title:"Кухонный помощник",text:d.share_text||""};SHARE_URLS["friends"]=c;}
+    shareLink(c.url,c.title,btn,c.text);
   }
   // полка по фото: продукты с фото отмечаем галочками, на полку добавляем обычным запросом
   document.addEventListener("change",function(ev){
@@ -1353,6 +1383,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(cu).then(function(){toast("Ссылка скопирована");},function(){legacyCopy(cu,ci);});}
       else legacyCopy(cu,ci);
       return;}
+    if(b=t.closest("[data-share-send]")){shareSend(b);return;}
     if(b=t.closest("[data-fb-send]")){var ft=val("fb-text");if(ft.length<3){alert("Напишите хотя бы несколько слов");return;}b.disabled=true;
       call("POST","/api/feedback",{kind:val("fb-kind"),text:ft,contact:val("fb-contact")}).then(function(){toast("Спасибо! Сообщение отправлено");document.getElementById("fb-text").value="";b.disabled=false;}).catch(function(e){b.disabled=false;alert(e.message);});return;}
     if(b=t.closest("[data-gate-close]")){closeGate();return;}
@@ -1468,8 +1499,10 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-install-close]")){ls("pwa_x",String(Date.now()));fillInstall();return;}
     if(b=t.closest("[data-done]")){b.disabled=true;call("POST","/api/week/done/"+b.getAttribute("data-done")).then(function(){show("menus");}).catch(fail);return;}
     if(b=t.closest("[data-fr-share]")){friendsShare(b);return;}
-    if(b=t.closest("[data-share-r]")){var sr=window.__r[b.getAttribute("data-share-r")];if(!sr||b.disabled)return;b.disabled=true;var sw=b.textContent;b.textContent="⏳ Готовлю ссылку…";
-      call("POST","/api/share-recipe",{title:sr.title||"",text:sr.text}).then(function(j){b.disabled=false;b.textContent=sw;shareLink(j.url,sr.title,b);}).catch(function(e){b.disabled=false;b.textContent=sw;alert(e.message);});return;}
+    if(b=t.closest("[data-share-r]")){var sk=b.getAttribute("data-share-r"),sr=window.__r[sk];if(!sr||b.disabled)return;
+      if(shareFromCache(sk,b))return;
+      b.disabled=true;var sw=b.textContent;b.textContent="⏳ Готовлю ссылку…";
+      call("POST","/api/share-recipe",{title:sr.title||"",text:sr.text}).then(function(j){b.disabled=false;b.textContent=sw;SHARE_URLS[sk]={url:j.url,title:sr.title||""};shareLink(j.url,sr.title||"",b);}).catch(function(e){b.disabled=false;b.textContent=sw;alert(e.message);});return;}
     if(b=t.closest("[data-shop-load]")){shopLoad(b);return;}
     if(b=t.closest("[data-shelf-photo-add]")){shelfPhotoAdd(b);return;}
     if(b=t.closest("[data-shelf-photo]")){var spi=document.getElementById("shelf-photo-in");if(spi)spi.click();return;}

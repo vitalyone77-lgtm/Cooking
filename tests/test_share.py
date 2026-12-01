@@ -152,6 +152,14 @@ check("фолбэк: три копии заменены на shareLink", idx.cou
       and "navigator.share({title:sr.title" not in idx and "navigator.share({title:title,url:j.url})" not in idx)
 check("фолбэк: обработчик data-copy-url в общем click", 't.closest("[data-copy-url]")' in idx and "execCommand" in idx)
 
+i_cache = idx.find("SHARE_URLS[")
+i_call = idx.find('call("POST","/api/share-recipe"')
+check("лист: кэш в data-share-r проверяется до запроса", "var SHARE_URLS={}" in block and i_cache >= 0 and i_call > i_cache, f"{i_cache}/{i_call}")
+check("лист: ветка data-share-send в общем click", 't.closest("[data-share-send]")' in idx and "function shareSend" in block)
+check("лист: offerSend создаёт кнопку «Отправить»", "function offerSend" in block and "data-share-send" in block
+      and "data-share-title" in block and "Отправить в мессенджер" in block)
+check("лист: друзьям возвращён share_text", "shareLink(c.url,c.title,btn,c.text)" in idx and "d.share_text" in idx)
+
 if node:
     js = ("var __copied=[];"
           "var nav={share:function(){var e=new Error('no');e.name='NotAllowedError';return Promise.reject(e);},"
@@ -168,6 +176,48 @@ if node:
     r = subprocess.run([node, f.name], capture_output=True, text=True)
     os.unlink(f.name)
     check("фолбэк: Node — отказ share ведёт к копированию", r.returncode == 0 and "PASS" in r.stdout, (r.stdout + r.stderr)[:300])
+
+if node:
+    js2 = ("function El(h){this.className='share-line';this.innerHTML=h||'';this.parentNode=null;}"
+           "El.prototype.insertAdjacentHTML=function(p,h){this.innerHTML+=h;};"
+           "El.prototype.querySelector=function(sel){var k=String(sel).replace(/^\\[|\\]$/g,'');return this.innerHTML.indexOf(k)>=0?{found:true}:null;};"
+           "function mk(mode){var st={copied:[],sent:0,last:null};"
+           "var nav={canShare:function(){return true;},clipboard:{writeText:function(u){st.copied.push(u);return Promise.resolve();}},"
+           "share:function(p){st.sent++;st.last=p;"
+           "if(mode==='reject'){var e=new Error('no');e.name='NotAllowedError';return Promise.reject(e);}"
+           "if(mode==='abort'){var a=new Error('abort');a.name='AbortError';return Promise.reject(a);}"
+           "return Promise.resolve();}};"
+           "var anchor={nextElementSibling:null,insertAdjacentHTML:function(pos,h){var el=new El(h);el.parentNode=anchor;anchor.nextElementSibling=el;}};"
+           "var esc=function(s){return String(s);};var toast=function(){};"
+           "var api=new Function('navigator','esc','toast'," + json.dumps(block + "\nreturn {shareLink:shareLink,shareSend:shareSend,shareFromCache:shareFromCache,SHARE_URLS:SHARE_URLS};") + ")(nav,esc,toast);"
+           "st.anchor=anchor;st.api=api;st.nav=nav;return st;}"
+           "var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};"
+           "var fails=[];function ck(n,c,x){console.log((c?'PASS ':'FAIL ')+n+(c?'':' ['+x+']'));if(!c)fails.push(n);}"
+           "(async function(){"
+           "var A=mk('reject');A.api.shareLink('https://menu.ymayaka.ru/rc/test123','Тест',A.anchor);await sleep(30);"
+           "var lineA=A.anchor.nextElementSibling;"
+           "ck('лист: отказ share показывает строку и кнопку «Отправить»',!!lineA&&lineA.innerHTML.indexOf('input readonly')>0&&lineA.innerHTML.indexOf('data-share-send')>0&&lineA.innerHTML.indexOf('Отправить в мессенджер')>0,lineA?lineA.innerHTML:'no line');"
+           "ck('лист: отказ share копирует ссылку',A.copied.length===1&&A.copied[0].indexOf('/rc/test123')>0,JSON.stringify(A.copied));"
+           "var B=mk('ok');"
+           "var btn={getAttribute:function(k){return {'data-share-send':'https://menu.ymayaka.ru/rc/test123','data-share-title':'Тест','data-share-text':'Текст'}[k]||'';}};"
+           "B.api.shareSend(btn);"
+           "ck('лист: клик «Отправить» — share синхронно',B.sent===1&&B.last&&B.last.url.indexOf('/rc/test123')>0&&B.last.text==='Текст',JSON.stringify(B.last));"
+           "var C=mk('ok');var fetched=0;global.fetch=function(){fetched++;return Promise.reject(new Error('no'));};"
+           "C.api.SHARE_URLS['r1']={url:'https://menu.ymayaka.ru/rc/cached',title:'Из кэша'};"
+           "var hit=C.api.shareFromCache('r1',C.anchor);var miss=C.api.shareFromCache('nope',C.anchor);"
+           "ck('лист: кэш — повтор без запроса',hit===true&&miss===false&&C.sent===1&&fetched===0,'hit='+hit+' miss='+miss+' sent='+C.sent+' fetch='+fetched);"
+           "var D=mk('abort');D.api.shareLink('https://menu.ymayaka.ru/rc/abort','Тест',D.anchor);await sleep(30);"
+           "var lineD=D.anchor.nextElementSibling;"
+           "ck('лист: AbortError — без копирования и кнопки',D.copied.length===0&&!!lineD&&lineD.innerHTML.indexOf('data-share-send')<0,'copied='+D.copied.length);"
+           "process.exit(fails.length?1:0);})();")
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+        f.write(js2)
+    r = subprocess.run([node, f.name], capture_output=True, text=True)
+    os.unlink(f.name)
+    ok2 = sum(1 for ln in r.stdout.splitlines() if ln.startswith("PASS"))
+    check("лист: Node — кнопка «Отправить», синхронный клик, кэш, AbortError",
+          r.returncode == 0 and not any(ln.startswith("FAIL") for ln in r.stdout.splitlines()) and ok2 == 5,
+          f"rc={r.returncode} n={ok2} " + (r.stdout + r.stderr)[:500])
 
 
 check("ссылка живёт 30 дней", rs.TTL == 30 * 86400)
