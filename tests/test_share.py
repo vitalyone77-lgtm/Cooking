@@ -31,6 +31,7 @@ import accounts
 import bot as botmod
 import recipe_share as rs
 import web_api
+import web_db
 
 fails = []
 
@@ -122,6 +123,51 @@ if node:
     r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
     os.unlink(f.name)
     check("скрипт страницы без синтаксических ошибок", r.returncode == 0, r.stderr[:300])
+
+# ---------- фолбэк шаринга и валидация текста ----------
+r = cl.post("/api/share-recipe", json={"title": "x", "text": "аб"}, headers={"X-Device": dev})
+check("сайт: короткий текст — 400 с человеческим текстом", r.status_code == 400 and isinstance(r.json().get("detail"), str)
+      and "рецепт" in r.json()["detail"].lower(), r.text[:200])
+
+LONG = R + "\n" + ("а" * 13000)
+r = cl.post("/api/share-recipe", json={"title": "Длинный", "text": LONG}, headers={"X-Device": dev})
+rid_long = r.json()["url"].split("/rc/")[1] if r.status_code == 200 else ""
+check("сайт: текст 12001+ принимается и обрезан до 12000", r.status_code == 200 and rid_long and len(rs.get(rid_long)["text"]) == 12000, r.text[:200])
+
+dev_acc = cl.post("/api/device").json()["device"]
+accounts.link_device_vk(web_db.device_id(dev_acc), 777002)
+r = cl.post("/api/share-recipe", json={"title": "Куриный суп", "text": R}, headers={"X-Device": dev_acc})
+rid_acc = r.json()["url"].split("/rc/")[1] if r.status_code == 200 else ""
+check("сайт: вошедшее устройство — 200, страница и картинка", r.status_code == 200 and rid_acc
+      and cl.get(f"/rc/{rid_acc}").status_code == 200 and cl.get(f"/rc/{rid_acc}.png").status_code == 200, r.text[:200])
+check("сайт: гость — страница и картинка", cl.get(f"/rc/{rid3}").status_code == 200 and cl.get(f"/rc/{rid3}.png").status_code == 200)
+
+idx = open("web/index.html", encoding="utf-8").read()
+mt = re.search(r"/\*SHARE-HELPERS-START\*/(.*?)/\*SHARE-HELPERS-END\*/", idx, re.S)
+block = mt.group(1) if mt else ""
+check("фолбэк: помощник между маркерами", bool(block) and "function shareLink" in block and "function copyLink" in block)
+check("фолбэк: canShare, inline-строка и копирование", "canShare" in block and "data-copy-url" in block and "input readonly" in block.lower())
+check("фолбэк: пустых catch в помощнике нет", ".catch(function(){})" not in block)
+check("фолбэк: три копии заменены на shareLink", idx.count("shareLink(") >= 3
+      and "navigator.share({title:sr.title" not in idx and "navigator.share({title:title,url:j.url})" not in idx)
+check("фолбэк: обработчик data-copy-url в общем click", 't.closest("[data-copy-url]")' in idx and "execCommand" in idx)
+
+if node:
+    js = ("var __copied=[];"
+          "var nav={share:function(){var e=new Error('no');e.name='NotAllowedError';return Promise.reject(e);},"
+          "canShare:function(){return true;},clipboard:{writeText:function(u){__copied.push(u);return Promise.resolve();}}};"
+          "var __html='';var anchor={insertAdjacentHTML:function(p,h){__html+=h;}};"
+          "var esc=function(s){return String(s).replace(/[&<>\"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c];});};"
+          "var toast=function(){};"
+          "var shareLink=new Function('navigator','esc','toast'," + json.dumps(block + "\nreturn shareLink;") + ")(nav,esc,toast);"
+          "shareLink('https://menu.ymayaka.ru/rc/test123','Тест',anchor);"
+          "setTimeout(function(){var ok=__copied.length===1&&__copied[0].indexOf('/rc/test123')>0&&__html.indexOf('data-copy-url')>0;"
+          "console.log((ok?'PASS':'FAIL')+' фолбэк: при отказе share ссылка скопирована и видна');process.exit(ok?0:1);},30);")
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+        f.write(js)
+    r = subprocess.run([node, f.name], capture_output=True, text=True)
+    os.unlink(f.name)
+    check("фолбэк: Node — отказ share ведёт к копированию", r.returncode == 0 and "PASS" in r.stdout, (r.stdout + r.stderr)[:300])
 
 
 check("ссылка живёт 30 дней", rs.TTL == 30 * 86400)
