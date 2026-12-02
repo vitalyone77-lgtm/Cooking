@@ -77,13 +77,17 @@ def parse(raw: str, query: str) -> dict | None:
 _ALCOHOL = re.compile(r"пиво|вино|водка|коньяк|виски|алкоголь", re.I)
 
 
-def _suspect(d: dict, query: str) -> int:
-    """Калории не сходятся с БЖУ (4/9/4) — оценку стоит проверить руками. У алкоголя формула не работает."""
-    if _ALCOHOL.search(query or ""):
+def suspect_flag(kcal100, p100, f100, c100, text: str = "") -> int:
+    """Калории не сходятся с БЖУ по Атуотеру — оценку стоит проверить руками. У алкоголя формула не работает."""
+    if _ALCOHOL.search(text or ""):
         return 0
-    kcal = float(d["kcal100"])
-    calc = 4 * float(d["p100"]) + 9 * float(d["f100"]) + 4 * float(d["c100"])
+    kcal = float(kcal100)
+    calc = 4 * float(p100) + 9 * float(f100) + 4 * float(c100)
     return 1 if abs(kcal - calc) > max(30, 0.35 * kcal) else 0
+
+
+def _suspect(d: dict, query: str) -> int:
+    return suspect_flag(d["kcal100"], d["p100"], d["f100"], d["c100"], query)
 
 
 def _used_key(uid) -> str:

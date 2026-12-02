@@ -285,6 +285,18 @@ check("11. админка: фильтр «подозрительные» и по
       bool(sus["items"]) and all(x["suspect"] == 1 for x in sus["items"])
       and all("пицц" in x["name"].lower() or "домаш" in x["key"].lower() for x in sus["items"]),
       str(sus)[:400])
+# старая запись из прошлой версии: колонку suspect тогда не заполняли, невязку видно только по формуле
+accounts._q("INSERT INTO ai_foods(key, name, grams, kcal100, p100, f100, c100, label, source, verified, suspect, ts) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("старый_тест", "Старая запеканка", 200, 400, 2, 1, 2, "порция 200 г", "ai", 0, 0, 0))
+old_id = accounts._q("SELECT id FROM ai_foods WHERE key=?", ("старый_тест",), one=True)[0]
+sus_old = cl.get("/admin/api/kbju", params={"suspect": 1, "q": "Старая"}).json()
+check("11. старая запись с невязкой сама попала в «подозрительные»",
+      any(x["id"] == old_id and x["suspect"] == 1 for x in sus_old["items"]), str(sus_old)[:300])
+ok_row = accounts._q("SELECT id FROM ai_foods WHERE key=?", ("старый_тест",), one=True)[0]
+cl.post(f"/admin/api/kbju/{ok_row}", json={"kcal100": 25})
+sus_after = cl.get("/admin/api/kbju", params={"suspect": 1, "q": "Старая"}).json()
+check("11. после ручной проверки запись из фильтра уходит", not sus_after["items"], str(sus_after)[:200])
 pid = sus["items"][0]["id"]
 edited = cl.post(f"/admin/api/kbju/{pid}", json={"name": "Пицца проверенная", "grams": 260, "kcal100": 240,
                                                  "p100": 10, "f100": 9, "c100": 30, "label": "кусок 260 г"})
