@@ -30,10 +30,13 @@ def _key(query: str) -> str:
 
 
 def _row(r) -> dict:
-    return {"id": f"a{r[0]}", "name": r[1], "grams": r[2], "kcal100": r[3], "p100": r[4], "f100": r[5], "c100": r[6], "label": r[7], "ai": True}
+    verified = int(r[9] or 0)
+    return {"id": f"a{r[0]}", "name": r[1], "grams": r[2], "kcal100": r[3], "p100": r[4], "f100": r[5],
+            "c100": r[6], "label": r[7], "source": r[8] or "ai", "verified": verified,
+            "suspect": 0 if verified else int(r[10] or 0), "ai": True}
 
 
-_COLS = "id, name, grams, kcal100, p100, f100, c100, label"
+_COLS = "id, name, grams, kcal100, p100, f100, c100, label, source, verified, suspect"
 
 
 def lookup(fid: str) -> dict | None:
@@ -69,6 +72,22 @@ def parse(raw: str, query: str) -> dict | None:
         name = re.sub(r"\s+", " ", query).strip()[:60]
     label = re.sub(r"[^\w\s,.()-]", "", str(d.get("label") or ""), flags=re.U).strip()[:40] or f"порция, {int(grams)} г"
     return {"name": name, "grams": grams, "kcal100": kcal, "p100": p, "f100": f, "c100": c, "label": label}
+
+
+_ALCOHOL = re.compile(r"пиво|вино|водка|коньяк|виски|алкоголь", re.I)
+
+
+def suspect_flag(kcal100, p100, f100, c100, text: str = "") -> int:
+    """Калории не сходятся с БЖУ по Атуотеру — оценку стоит проверить руками. У алкоголя формула не работает."""
+    if _ALCOHOL.search(text or ""):
+        return 0
+    kcal = float(kcal100)
+    calc = 4 * float(p100) + 9 * float(f100) + 4 * float(c100)
+    return 1 if abs(kcal - calc) > max(30, 0.35 * kcal) else 0
+
+
+def _suspect(d: dict, query: str) -> int:
+    return suspect_flag(d["kcal100"], d["p100"], d["f100"], d["c100"], query)
 
 
 def _used_key(uid) -> str:
@@ -113,6 +132,8 @@ async def estimate(uid, query: str) -> tuple[dict | None, str]:
     d = parse(raw, query)
     if not d:
         return None, "ИИ не смог оценить такое блюдо. Попробуйте написать проще или запишите сразу с калориями: «домашняя пицца 450»."
-    accounts._q("INSERT OR IGNORE INTO ai_foods(key, name, grams, kcal100, p100, f100, c100, label, ts) VALUES(?,?,?,?,?,?,?,?,?)",
-                (key, d["name"], d["grams"], d["kcal100"], d["p100"], d["f100"], d["c100"], d["label"], time.time()))
+    accounts._q("INSERT OR IGNORE INTO ai_foods(key, name, grams, kcal100, p100, f100, c100, label, ts, source, verified, suspect) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (key, d["name"], d["grams"], d["kcal100"], d["p100"], d["f100"], d["c100"], d["label"], time.time(),
+                 "ai", 0, _suspect(d, query)))
     return cached(query), ""

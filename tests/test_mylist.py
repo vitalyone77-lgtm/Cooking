@@ -101,7 +101,9 @@ async def main():
     accounts.goals_set(PRO, feats=["diary"])
     t, kb, _ = bot_profile._profile_main(PRO, 30)
     rows = [[x.callback_data for x in r] for r in kb.inline_keyboard]
-    check("профиль: «Свой список» рядом с «Составом», ниже — Настройки и Справка", ["ml:o", "lb:o"] in rows and rows[-1] == ["pf:set", "help:open"], str(rows))
+    # между ними теперь «📊 КБЖУ»: функция добавлена в ту же строку, «Состав» не переезжал
+    check("профиль: «Свой список», «КБЖУ» и «Состав» одной строкой, ниже — Настройки и Справка",
+          ["ml:o", "kb:o", "lb:o"] in rows and rows[-1] == ["pf:set", "help:open"], str(rows))
     t, kb = bot_profile._profile_view(PRO) if hasattr(bot_profile, "_profile_view") else (None, None)
 
     await botmod.dp.feed_update(b, upd(FREE, "ml:o"))

@@ -864,6 +864,7 @@ def me(x_device: str | None = Header(default=None)):
     shelf_on = bool(tg) and plans.shelf_on(uid)
     left = {k: list(v) for k in ("recipe", "daymenu", "week") if (v := usage.left(uid, k))}
     feat = {f: plans.has_feature(uid, f) for f in ("memory", "pdf", "cart", "noads", "tailor", "mylist")}
+    feat["kbju"] = plans.kbju_on(uid)
     out = {"linked": bool(tg), "plan": plans.plan_of(uid), "status": plans.status_text(uid), "left": left,
            "paywall": plans.paywall_for(uid), "memory": memory, "shelf_on": shelf_on, "bot": config.BOT_USERNAME, "feat": feat, "via": ("vk" if tg and tg >= accounts.VK_OFFSET else "tg" if tg else ""),
            "hint": plans.next_step(uid), "preview": plans.is_preview(uid), "stores": _stores_json(uid), "both_linked": bool(tg) and accounts.has_vk_merged(tg), "diary_on": plans.diary_on(uid), "shelf_photo": plans.feature_on(uid, "photo_shelf") and plans.shelf_on(uid), "seller": payinfo.seller(), "photo_on": plans.feature_on(uid, "photo_recipe"),
@@ -1269,9 +1270,19 @@ def _need_diary(dev_id: int) -> str:
     return uid
 
 
+def _need_kbju(dev_id: int) -> str:
+    """КБЖУ-справке не нужны согласие и дневник: только вход и доступ к функции."""
+    uid = _need_account(dev_id)
+    if not plans.kbju_on(uid):
+        raise HTTPException(403, "КБЖУ-справка — в подписке «Повар»")
+    return uid
+
+
 def _food_json(f: dict, qty: str = "") -> dict:
     out = {"id": f["id"], "name": f["name"], "label": f["label"], "grams": f["grams"], "kcal100": f["kcal100"],
-           "portion_kcal": foods.portion_kcal(f), "ai": bool(f.get("ai")), "units": foods.units(f)}
+           "p100": f["p100"], "f100": f["f100"], "c100": f["c100"], "portion_kcal": foods.portion_kcal(f),
+           "ai": bool(f.get("ai")), "source": f.get("source") or ("ai" if f.get("ai") else "list"),
+           "verified": int(f.get("verified") or 0), "suspect": int(f.get("suspect") or 0), "units": foods.units(f)}
     ask = foods.parse_qty(qty, f) if qty else None
     if ask and 1 <= ask["grams"] <= 2000:
         out["ask"] = {"qty": qty, "title": ask["desc"] or f"{int(round(ask['grams']))} г", "grams": ask["grams"]}
@@ -1299,9 +1310,17 @@ def _diary_payload(uid: str, days: int = 30) -> dict:
 
 @app.get("/api/foods/all")
 def foods_all():
-    """Весь справочник продуктов: телефон хранит его у себя и ищет без сети. Меняется только с новой версией сайта."""
-    return JSONResponse({"v": foods.CATALOG_VERSION, "stop": sorted(foods._STOP),
-                         "items": [{**_food_json(f), "t": f["tokens"]} for f in foods.FOODS]},
+    """Весь справочник продуктов: телефон хранит его у себя и ищет без сети. Меняется только с новой версией сайта.
+
+    source/verified/suspect не отдаём: это признаки оценки ИИ, у записей справочника они не нужны.
+    """
+    items = []
+    for f in foods.FOODS:
+        it = _food_json(f)
+        for k in ("source", "verified", "suspect"):
+            it.pop(k, None)
+        items.append({**it, "t": f["tokens"]})
+    return JSONResponse({"v": foods.CATALOG_VERSION, "stop": sorted(foods._STOP), "items": items},
                         headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -1315,6 +1334,21 @@ async def foods_find(q: str = "", ai: int = 0, x_device: str | None = Header(def
         return {"items": [_food_json(f, qty) for f in found], "why": ""}
     food, why = await food_ai.estimate(uid, q)
     return {"items": [_food_json(food, qty)] if food else [], "why": why}
+
+
+@app.get("/api/kbju")
+async def kbju(q: str = "", x_device: str | None = Header(default=None)):
+    """КБЖУ-справка: карточка продукта на 100 г, порцию и введённое количество. Только для подписки."""
+    uid = await asyncio.to_thread(lambda: _need_kbju(_dev(x_device)))
+    q, qty = foods.split_qty((q or "").strip()[:60])
+    if not q:
+        return {"items": [], "why": "Напишите продукт или блюдо, например «гречка» или «2 яйца»."}
+    found = foods.search(q)
+    why = ""
+    food = found[0] if found else None
+    if not food:
+        food, why = await food_ai.estimate(uid, q)
+    return {"items": [_food_json(food, qty)] if food else [], "why": why, "note": accounts.DIARY_NOTE}
 
 
 @app.post("/api/diary")
@@ -1878,7 +1912,7 @@ def feedback_send(body: FeedbackIn, x_device: str | None = Header(default=None))
     return {"ok": True}
 
 
-GATE_NAMES = {"pdf", "cart", "memory", "daymenu", "week", "photo", "voice", "tailor", "mylist"}
+GATE_NAMES = {"pdf", "cart", "memory", "daymenu", "week", "photo", "voice", "tailor", "mylist", "kbju"}
 
 
 @app.post("/api/gate")
@@ -2186,6 +2220,97 @@ def admin_promo_stats(request: Request):
     """Детальная аналитика по промокодам: пришло / оплатили / выручка (только владелец)."""
     _need_admin(request, owner=True)
     return {"items": accounts.promo_stats_detailed()}
+
+
+class KbjuEditIn(BaseModel):
+    name: str | None = Field(None, max_length=60)
+    grams: float | None = None
+    kcal100: float | None = None
+    p100: float | None = None
+    f100: float | None = None
+    c100: float | None = None
+    label: str | None = Field(None, max_length=40)
+    source: str | None = Field(None, max_length=20)
+
+
+def _kbju_admin_row(r) -> dict:
+    return {"id": r[0], "key": r[1], "name": r[2], "grams": r[3], "kcal100": r[4], "p100": r[5],
+            "f100": r[6], "c100": r[7], "label": r[8], "source": r[9] or "ai",
+            "verified": int(r[10] or 0), "suspect": int(r[11] or 0), "ts": r[12]}
+
+
+_KBJU_COLS = "id, key, name, grams, kcal100, p100, f100, c100, label, source, verified, suspect, ts"
+
+
+@app.get("/admin/api/kbju")
+def admin_kbju(request: Request, q: str = "", suspect: int = -1):
+    """Оценки ИИ для КБЖУ: поиск и фильтр «подозрительные». Только владелец.
+
+    Признак «подозрительно» считаем на лету по Атуотеру, а не только из колонки: старые
+    записи её не заполняли, и такие невязки иначе не попали бы в фильтр. Проверенные
+    вручную записи не подозреваем.
+    """
+    _need_admin(request, owner=True)
+    where, args = [], []
+    if q.strip():
+        where.append("(name LIKE ? OR key LIKE ?)")
+        args += [f"%{q.strip()[:60]}%"] * 2
+    sql = f"SELECT {_KBJU_COLS} FROM ai_foods" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id DESC"
+    items = []
+    for r in accounts._q(sql, tuple(args), all_=True):
+        row = _kbju_admin_row(r)
+        row["suspect"] = 0 if row["verified"] else food_ai.suspect_flag(
+            row["kcal100"], row["p100"], row["f100"], row["c100"], f"{row['name']} {row['key']}")
+        if suspect in (0, 1) and row["suspect"] != suspect:
+            continue
+        items.append(row)
+        if len(items) >= 200:
+            break
+    return {"items": items}
+
+
+@app.post("/admin/api/kbju/{fid}")
+def admin_kbju_edit(fid: int, body: KbjuEditIn, request: Request):
+    """Правка оценки вручную: после неё считаем её проверенной и снимаем подозрение."""
+    role = _need_admin(request, owner=True)
+    if not accounts._q("SELECT id FROM ai_foods WHERE id=?", (fid,), one=True):
+        raise HTTPException(404, "Оценка не найдена")
+    data = body.model_dump(exclude_none=True)
+    if "name" in data:
+        data["name"] = re.sub(r"\s+", " ", str(data["name"])).strip()[:60]
+        if not data["name"]:
+            raise HTTPException(400, "Название не может быть пустым")
+    if "grams" in data and not 5 <= float(data["grams"]) <= 1500:
+        raise HTTPException(400, "Вес порции: от 5 до 1500 г")
+    if "kcal100" in data and not 1 <= float(data["kcal100"]) <= 950:
+        raise HTTPException(400, "Калории: от 1 до 950 на 100 г")
+    p = float(data.get("p100", 0) or 0)
+    f = float(data.get("f100", 0) or 0)
+    c = float(data.get("c100", 0) or 0)
+    if min(p, f, c) < 0 or p + f + c > 105:
+        raise HTTPException(400, "БЖУ на 100 г: не больше 105 г вместе")
+    sets, args = [], []
+    for key in ("name", "grams", "kcal100", "p100", "f100", "c100", "label", "source"):
+        if key in data:
+            sets.append(f"{key}=?")
+            args.append(data[key])
+    if not sets:
+        raise HTTPException(400, "Нет полей для правки")
+    sets += ["verified=1", "suspect=0"]
+    accounts._q(f"UPDATE ai_foods SET {', '.join(sets)} WHERE id=?", tuple(args + [fid]))
+    accounts.admin_log(role, "kbju: правка", f"id={fid}, поля={', '.join(k for k in data if k != 'source')}")
+    row = accounts._q(f"SELECT {_KBJU_COLS} FROM ai_foods WHERE id=?", (fid,), one=True)
+    return {"ok": True, "item": _kbju_admin_row(row)}
+
+
+@app.delete("/admin/api/kbju/{fid}")
+def admin_kbju_del(fid: int, request: Request):
+    role = _need_admin(request, owner=True)
+    n = accounts._q("DELETE FROM ai_foods WHERE id=?", (fid,))
+    if not n:
+        raise HTTPException(404, "Оценка не найдена")
+    accounts.admin_log(role, "kbju: удаление", f"id={fid}")
+    return {"ok": True, "deleted": n}
 
 
 @app.get("/admin/api/links")

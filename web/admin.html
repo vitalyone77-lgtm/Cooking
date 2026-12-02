@@ -38,7 +38,7 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
   <div class="top"><h1>Кухонный помощник — админка</h1><span class="who" id="who"></span><button id="logout">Выйти</button></div>
   <div class="tabs" id="tabs">
     <button data-t="sum" aria-pressed="true">Сводка</button><button data-t="money">Деньги</button><button data-t="users">Пользователи и функции</button>
-    <button data-t="plans">Тарифы и лимиты</button><button data-t="ads">Реклама</button><button data-t="msgs">Сообщения</button><button data-t="log">Журнал</button>
+    <button data-t="plans">Тарифы и лимиты</button><button data-t="kbju">КБЖУ</button><button data-t="ads">Реклама</button><button data-t="msgs">Сообщения</button><button data-t="log">Журнал</button>
   </div>
 
   <section data-s="sum">
@@ -112,6 +112,12 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
     <div class="row" style="margin-top:12px"><button class="pri" id="save">Сохранить</button><span id="s-msg" class="note"></span></div>
   </section>
 
+  <section data-s="kbju" class="hide">
+    <p class="note">Оценки ИИ для КБЖУ-справки. Правка вручную помечает запись проверенной и снимает подозрение. Менять может только владелец.</p>
+    <div class="row" style="margin-bottom:8px"><input id="k-q" placeholder="Название или ключ" style="width:260px" maxlength="60"> <button id="k-find">Найти</button> <label class="row" style="margin:0"><input type="checkbox" id="k-sus"> только подозрительные</label></div>
+    <div class="tbl"><table><thead><tr><th>id</th><th>Название</th><th>Порция, г</th><th>ккал/100</th><th>Б</th><th>Ж</th><th>У</th><th>Подпись порции</th><th>Источник</th><th>Статус</th><th></th></tr></thead><tbody id="k-list"></tbody></table></div>
+  </section>
+
   <section data-s="ads" class="hide">
     <div class="tbl"><table><thead><tr><th>Баннер</th><th>Место</th><th>Показы</th><th>Клики</th><th>CTR</th><th></th></tr></thead><tbody id="ads"></tbody></table></div>
     <h2>Добавить баннер</h2>
@@ -146,7 +152,7 @@ function bars(id,labels,vals){var max=Math.max.apply(null,vals.concat([1]));
   $("l-"+id).innerHTML=labels.map(function(d){return '<div>'+esc(d)+'</div>';}).join("");}
 var FEAT={voice:"🎙 Голосовые",photo_recipe:"📷 Рецепт по фото",photo_shelf:"📷 Полка по фото",cook_start:"👨‍🍳 Готовить по шагам — начали",cook_finish:"🎉 Приготовили до конца",timer:"⏱ Таймеры",list_open:"🛒 Список покупок",
   store_links:"🏪 Ссылки на магазин",list_replace:"🔄 Замена из списка",list_share:"📤 Список текстом",pdf:"📄 PDF",fav_save:"⭐ В избранное",
-  site_link:"🌐 Вход на сайт через Telegram",profile_edit:"👤 Профиль (убран)",promo:"🎟 Промокод",sub_view:"💎 Открыли «Подписку»",
+  site_link:"🌐 Вход на сайт через Telegram",profile_edit:"👤 Профиль (убран)",promo:"🎟 Промокод",sub_view:"💎 Открыли «Подписку»",kbju:"📊 КБЖУ-справка",
   trial_start:"🎁 Начали пробный период",payment:"💰 Оплата"};
 var KINDS={recipe:"Рецепт",daymenu:"Меню на день",week:"План на 3 дня",weekday:"День плана",missing:"Замена продуктов",photo:"Фото",reminder:"Напоминание"};
 var S=null, ROLE="";
@@ -318,6 +324,34 @@ function loadInsights(){fetch("/admin/api/insights").then(function(r){return r.o
 function loadLog(){fetch("/admin/api/log").then(function(r){return r.json();}).then(function(j){
   $("log").innerHTML=j.items.length?j.items.map(function(x){return '<tr><td>'+dt(x.ts)+'</td><td>'+(x.who==="owner"?"владелец":x.who==="partner"?"партнёр":esc(x.who))+'</td><td>'+esc(x.action)+'</td><td>'+esc(x.details)+'</td></tr>';}).join(""):'<tr><td colspan="4">Пока пусто</td></tr>';});}
 
+function kbRow(x){
+  function inp(k,v,t){return '<input data-kb-field="'+k+'"'+(t?' type="'+t+'"':'')+' value="'+esc(v==null?"":v)+'" style="width:'+(k==="name"||k==="label"?"140px":"72px")+'">';}
+  return '<tr data-kbrow="'+x.id+'"><td>'+x.id+'</td><td>'+inp("name",x.name)+'</td><td>'+inp("grams",x.grams,"number")+'</td>'+
+    '<td>'+inp("kcal100",x.kcal100,"number")+'</td><td>'+inp("p100",x.p100,"number")+'</td><td>'+inp("f100",x.f100,"number")+'</td><td>'+inp("c100",x.c100,"number")+'</td>'+
+    '<td>'+inp("label",x.label)+'</td><td>'+esc(x.source)+'</td><td>'+(x.verified?'✅ проверено':'—')+(x.suspect?' <span class="err">⚠️ подозрительно</span>':'')+'</td>'+
+    '<td><button data-kb-save="'+x.id+'">💾</button> <button data-kb-del="'+x.id+'">🗑</button></td></tr>';
+}
+function loadKbju(){
+  var q=($("k-q")||{}).value||"",s=($("k-sus")&&$("k-sus").checked)?"&suspect=1":"";
+  $("k-list").innerHTML='<tr><td colspan="11" class="note">Загружаю…</td></tr>';
+  fetch("/admin/api/kbju?q="+encodeURIComponent(q)+s).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||"Ошибка");return j;});}).then(function(j){
+    $("k-list").innerHTML=j.items.length?j.items.map(kbRow).join(""):'<tr><td colspan="11" class="note">Ничего не найдено</td></tr>';
+  }).catch(function(e){$("k-list").innerHTML='<tr><td colspan="11" class="err">'+esc(e.message)+'</td></tr>';});
+}
+function kbSave(id){
+  var tr=document.querySelector('tr[data-kbrow="'+id+'"]');if(!tr)return;
+  var body={},nums={grams:1,kcal100:1,p100:1,f100:1,c100:1};
+  Array.prototype.forEach.call(tr.querySelectorAll("[data-kb-field]"),function(el){var k=el.getAttribute("data-kb-field");
+    body[k]=nums[k]?Number(String(el.value).replace(",",".")):el.value;});
+  fetch("/admin/api/kbju/"+id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){
+    if(!r.ok){alert(j.detail||"Ошибка");return;}loadKbju();loadLog();});});
+}
+function kbDel(id){
+  if(!confirm("Удалить оценку #"+id+"? Она исчезнет из КБЖУ-справки."))return;
+  fetch("/admin/api/kbju/"+id,{method:"DELETE"}).then(function(r){return r.json().then(function(j){if(!r.ok){alert(j.detail||"Ошибка");return;}loadKbju();loadLog();});});
+}
+$("k-find").onclick=loadKbju;
+
 $("lf").onsubmit=function(e){e.preventDefault();$("le").textContent="";fetch("/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:$("pw").value})}).then(function(r){if(!r.ok)return r.json().then(function(j){$("le").textContent=j.detail||"Ошибка";});$("pw").value="";load();});};
 $("logout").onclick=function(){fetch("/admin/logout",{method:"POST"}).then(function(){location.reload();});};
 $("af").onsubmit=function(e){e.preventDefault();$("ae").textContent="";fetch("/admin/api/ads",{method:"POST",body:new FormData($("af"))}).then(function(r){if(!r.ok)return r.json().then(function(j){$("ae").textContent=j.detail||"Ошибка";});$("af").reset();load();});};
@@ -330,7 +364,10 @@ $("save").onclick=function(){var b=$("save");b.disabled=true;$("s-msg").textCont
     S.settings=j.settings;renderSettings(j.settings);loadLog();$("s-msg").innerHTML='<span class="ok">'+(j.changed.length?"Сохранено ✓":"Изменений нет")+'</span>';});}).catch(function(){b.disabled=false;$("s-msg").textContent="Нет связи";});};
 document.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
   if(b.dataset.t){Array.prototype.forEach.call(document.querySelectorAll("#tabs button"),function(x){x.setAttribute("aria-pressed",x===b);});
-    Array.prototype.forEach.call(document.querySelectorAll("section[data-s]"),function(sec){sec.classList.toggle("hide",sec.getAttribute("data-s")!==b.dataset.t);});return;}
+    Array.prototype.forEach.call(document.querySelectorAll("section[data-s]"),function(sec){sec.classList.toggle("hide",sec.getAttribute("data-s")!==b.dataset.t);});
+    if(b.dataset.t==="kbju")loadKbju();return;}
+  if(b.dataset.kbSave){kbSave(b.dataset.kbSave);return;}
+  if(b.dataset.kbDel){kbDel(b.dataset.kbDel);return;}
   if(b.hasAttribute("data-rm")){b.closest("tr").remove();return;}
   if(b.dataset.at)fetch("/admin/api/ads/"+b.dataset.at+"/toggle",{method:"POST"}).then(load);
   if(b.dataset.ad&&confirm("Удалить баннер?"))fetch("/admin/api/ads/"+b.dataset.ad,{method:"DELETE"}).then(load);});
