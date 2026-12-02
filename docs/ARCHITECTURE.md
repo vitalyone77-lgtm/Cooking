@@ -1,6 +1,6 @@
 # Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `a544a6b` от 21.11.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `c61dd4e` от 02.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 56 скриптов в `tests/` (запуск через `tests/run_all.sh`) |
+| Тесты | 62 скрипта в `tests/` (45 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`) |
 
 ---
 
@@ -69,16 +69,23 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 56 тестовых скриптов
-│   ├── run_all.sh              # запуск всех тестов
+├── tests/                      # 62 тестовых скрипта
+│   ├── run_all.sh              # 45 тестов в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
 │
 ├── docs/                       # документация
 │   ├── owner_guide.md          # руководство владельца
 │   ├── partner_artem.md        # заметки по партнёру
+│   ├── STATE.md                # снимок состояния проекта
+│   ├── decisions/              # ADR: принятые решения и их следствия
+│   ├── designs/                # дизайн-документы фич (TEMPLATE.md)
+│   ├── workflows/              # процесс разработки (feature-development.md)
 │   └── ARCHITECTURE.md         # этот файл
 │
+├── scripts/                    # служебные скрипты
+│   └── check_drift.py          # информационная сверка доков с фактом (exit 0)
+││
 ├── design/                     # макеты и материалы для соцсетей
 │   └── vk/                     # аватар, обложка, посты, разделы (HTML/PNG)
 │
@@ -312,7 +319,33 @@ Cooking/
 | `backup.py` | ночные копии баз и файлов, хранение 14 дней |
 | `feedback.py` | обратная связь с уведомлением владельцу |
 | `helpdata.py` | тексты справки для бота и сайта |
-| `tests/` | регрессионные тесты (56 файлов) |
+| `tests/` | регрессионные тесты (62 файла) |
+
+### 4.8. Списки, ссылки и админка (ноябрь–декабрь 2026)
+
+| Возможность | Код | Контракт |
+|---|---|---|
+| Свой список покупок | `shoplists.py`, `accounts.py` (`shop_lists`) | `POST /api/mylist`, `GET /api/mylist/last`, `GET /api/mylist/saved`, `GET/PUT/DELETE /api/mylist/{id}`, `POST /api/mylist/{id}/save` |
+| Флаг «сохранён» | `shop_lists.saved INTEGER DEFAULT 0`, `shoplists.saved()`, `shoplists.saved_flag()` | `saved=1` — личная отметка владельца; отдельной таблицы избранных списков нет |
+| Публичная страница списка | `shoplists.py` (`_PAGE`), `web_api.py` | `GET /l/{lid}` — SSR, опрос `setInterval(load, 10000)` |
+| Владение по ссылке | `shoplists.owner_token`, `is_owner_token`, `owner_url` | `/l/{lid}?k=<HMAC>`; подпись HMAC-SHA256 от `"mylist:" + lid` на `WEB_SECRET`, обрезана до 32 символов |
+| Промокоды | `accounts.py` (`promo_codes`, `promo_used`, `promo_save`, `promo_get`, `use_promo_capped`, `promo_stats_detailed`) | `GET /admin/api/promo-stats`; новый код — 7 дней, лимит 1, бессрочный |
+| Партнёры | `partners.py` (`ensure`, `set_share`, `stats`, `page`), `partners.share`, `partners.owner_tg` | `GET /admin/api/partners`, `POST /admin/api/partner/{code}/share`, кабинет `/partner/{token}` и `/partner/{token}/login` |
+| Пароль кабинета | `config.PARTNER_PASSWORD`, `web_api._cab_cookie` | cookie `cab` — HMAC от токена и пароля; 5 неудач за 10 минут с одного IP — пауза |
+| Единая витрина ссылок | `accounts.ref_stats`, `web_api.admin_links`, `web/admin.html` | `GET /admin/api/links?sort=…&dir=…`; флаг `aggregate` у строки «друзья» |
+| Системный лист «Поделиться» | `web/index.html` (`SHARE_URLS`, `shareSend`, `shareLink`), `web_api.py` | `POST /api/share-recipe`; системный лист основной, видимая ссылка — запасной путь |
+| Wake Lock | `web/index.html` (`k-wake`, `wakeChange`, `wakeRequest`, `wakeVisible`) | компактный чекбокс «Не гасить экран», тихая деградация без `alert` |
+
+### 4.9. Производительность и мобильный первый экран
+
+| Приём | Где | Детали |
+|---|---|---|
+| Service worker: stale-while-revalidate | `web/sw.js` | `CACHE = "kitchen-shell-v34"`, `NET_TIMEOUT = 1800` мс; оболочка из кеша, сеть — в фоне |
+| Ленивая Метрика | `web/index.html` | `mc.yandex.ru/metrika/tag.js` подключается после `load` |
+| HTTP/2 + keepalive | сервер (nginx) | один TLS-коннект на все ресурсы; в репозитории конфига нет |
+| SSR списка + опрос | `shoplists.py` | готовый HTML `/l/{id}`, изменения — опрос раз в 10 с |
+| Серверный тайминг | сервер (`uht`) | заголовок `X-Process-Time`; в `web_api.py` не выставляется |
+| Сжатие ответов | `web_api.py` | `GZipMiddleware(minimum_size=1000)` |
 
 ---
 
@@ -322,13 +355,23 @@ Cooking/
 
 | Хранилище | Путь | Содержимое |
 |---|---|---|
-| SQLite аккаунтов | `accounts.db` (переопределяется `ACCOUNTS_DB`) | аккаунты, подписки, платежи, избранное, «полка», FSM, настройки, обратная связь |
+| SQLite аккаунтов | `accounts.db` (переопределяется `ACCOUNTS_DB`) | аккаунты, подписки, платежи, избранное, «полка», FSM, настройки, обратная связь, промокоды (`promo_codes`, `promo_used`), партнёры (`partners.share`, `partners.owner_tg`), списки (`shop_lists.saved`) |
 | SQLite учёта | `usage.db` (переопределяется `USAGE_DB`) | генерации, лимиты, события, статистика |
 | SQLite сайта | `web_data/web.db` (каталог — `WEB_DATA_DIR`) | `devices`, `events`, `ads`, `ad_events`, `kv`, загрузки |
 | JSON бота | `user_data.json` | последний запрос, порция, история напоминаний |
 | JSON меню | `day_menu.json`, `week_menu.json` | сохранённые меню и планы |
 | JSON настроек | `store_prefs.json` | выбранные магазины |
 | Память процесса | `last_recipe.py` | последний показанный рецепт (для кнопки «В избранное») |
+
+Таблицы `accounts.SCHEMA` (сверяется `scripts/check_drift.py`):
+
+<!-- SCHEMA-TABLES:START -->
+`shelf`, `links`, `link_codes`, `subs`, `payments`, `promo_used`, `promo_codes`, `refs`,
+`friend_codes`, `friend_rewards`, `sess`, `shared_recipes`, `menus`, `favs`, `settings`,
+`admin_log`, `diary`, `energy`, `pub_recipes`, `feedback`, `consents`, `goals`, `weights`,
+`book`, `book_seen`, `alias`, `pay_orders`, `book_votes`, `partners`, `partner_settlements`,
+`macro_ref`, `shop_lists`, `ai_foods`
+<!-- SCHEMA-TABLES:END -->
 
 Идентификация на сайте — без регистрации: `POST /api/device` создаёт случайный код устройства, который
 браузер хранит у себя. В общем ядре устройство приводится к `chat_id = 10**12 + id`, поэтому один код

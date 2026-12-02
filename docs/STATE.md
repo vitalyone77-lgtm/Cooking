@@ -1,6 +1,6 @@
 # Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 25.11.2026. Ветка `main`, последний коммит `a544a6b`.
+> На 02.12.2026. Ветка `main`, последний коммит `c61dd4e`.
 > Основано на коде, тестах, `ROADMAP.md`, `QUESTIONS.md` и `git log`. Код не изменялся.
 
 ---
@@ -13,15 +13,31 @@
 | **Режимы** | `day_menu.py` (меню на день), `week_menu.py` (план на 3 дня), `book.py` (книга рецептов) | есть тесты `test_book`, `test_combo`, `test_shelfcook` |
 | **Telegram-бот** | `bot.py` + 10 роутеров (`bot_cook`, `bot_profile`, `bot_shop`, `bot_extras`, `bot_vision`, `bot_diary`, `bot_social`, `bot_promo`, `bot_book`, `digest`) | тесты `test_v2_bot`, `test_buttons`, `test_diary`, `test_bot_book` и др. |
 | **Сайт** | `web_api.py` (103 маршрута), `web/index.html`, `web_db.py`, `web_pdf.py` | тесты `test_v2_web`, `test_cards_pages`, `test_job_js` |
-| **Данные** | `accounts.py` (`accounts.db`), `usage.py` (`usage.db`), `web_db.py` (`web_data/web.db`), `jsonio.py`, `fsm_store.py` | SQLite + атомарная запись JSON, анкеты переживают перезапуск |
+| **Данные** | `accounts.py` (`accounts.db`, 33 таблицы, включая `promo_codes`/`promo_used`, `partners.share`/`owner_tg`, `shop_lists.saved`), `usage.py` (`usage.db`), `web_db.py` (`web_data/web.db`), `jsonio.py`, `fsm_store.py` | SQLite + атомарная запись JSON, анкеты переживают перезапуск |
 | **Деньги** | `plans.py`, `stars_rate.py`, `payanyway.py`, `referrals.py`, `partners.py` | тесты `test_payanyway`, `test_stars`, `test_friends`, `test_promo` |
 | **Эксплуатация** | `backup.py`, `alerts.py`, `analytics.py`, `feedback.py` | ночные копии, тревоги, воронка |
 
 **Проверки:**
 
 - 73 production-модуля (`*.py` в корне и `stores/`) компилируются без синтаксических ошибок.
-- **56 тестов** в `tests/`; **44** подключены к `tests/run_all.sh`, **12** — нет (`test_seobook`, `test_noself`, `test_tgimage`, `test_ui*`, `test_load`, `test_portion`, `test_quality`, `test_snack`).
+- **62 теста** в `tests/`; **45** подключены к `tests/run_all.sh`, **17** — нет.
+  Пять UI-тестов (`test_ui1`, `test_ui2`, `test_ui_missing`, `test_ui_offline`, `test_ui_timers`)
+  требуют `cdp`/`pymupdf` и без них дают SKIP. `test_load` запускается отдельно для бота и сайта
+  (два режима нагрузки), остальные — вручную.
 - Тесты в этой среде **не запускались**: раннер рассчитан на Linux-копию в `/tmp/ct`.
+
+### Что вошло 20.11–01.12.2026
+
+- **Свой список покупок** и страница `/l/<id>` (SSR, опрос 10 с, «найти в магазине»).
+- **Флаг `saved`** у `shop_lists` — сохранённые списки без отдельной таблицы; миграция при старте.
+- **HMAC-владение** `/l/<id>?k=…` — кнопка сохранения работает при переходе из мессенджера.
+- **Промокоды** в `promo_codes`: лимит погашений, срок, аналитика `promo_stats_detailed`.
+- **Партнёры**: индивидуальный `share`, `owner_tg`, пароль кабинета `PARTNER_PASSWORD` (cookie `cab`).
+- **Единая витрина** `/admin/api/links` и флаг `aggregate` у строки «друзья».
+- **Шаринг**: системный лист основным путём, видимая ссылка — запасным.
+- **Wake Lock**: компактный чекбокс «Не гасить экран», тихая деградация.
+- **Скорость**: SW stale-while-revalidate (`kitchen-shell-v34`), ленивая Метрика, GZip, опрос вместо
+  полной перерисовки; HTTP/2 и `X-Process-Time` (`uht`) — на сервере, не в репозитории.
 
 ---
 
@@ -53,7 +69,7 @@
 ### Техдолг
 
 - монолиты: `bot.py` — 2011 строк, `web_api.py` — 2353, `web/index.html` — 1393;
-- 12 тестов не в общем прогоне, CI нет;
+- 16 тестов не в общем прогоне, CI нет;
 - устаревшие места в документации (`PROJECT.md` §22.4, `owner_guide.md` §10);
 - мусор в корне: `venv/`, `kitchen_bot/`, `cooking_web_update/`, `admin.html`, `index_1.html`.
 
@@ -63,18 +79,18 @@
 
 | Дата | Коммит | Что сделано |
 |---|---|---|
-| 21.11.2026 | `a544a6b` | Публичные SEO-страницы рецептов книги (`/recepty`, schema.org/Recipe, sitemap); рецепт не повторяется; тесты `test_seobook`, `test_noself` |
-| 20.11.2026 | `54d4cee` | CHANGELOG: Cloudflare для картинок канала |
-| 20.11.2026 | `eebb4b9` | Картинка Telegram-канала через Cloudflare Workers AI (flux-1-schnell) |
-| 20.11.2026 | `c04d201` | Сбой бесплатной картинки пишется в журнал |
-| 20.11.2026 | `e775433` | CHANGELOG: копия в Google Drive |
+| 01.12.2026 | `c61dd4e` | Merge: единая таблица «Ссылки и промокоды», флаг `aggregate` |
+| 01.12.2026 | `702985e` | Админка: витрина трёх типов ссылок, `aggregate` у «друзей» |
+| 01.12.2026 | `e9a466e` | Merge: компактный чекбокс Wake Lock |
+| 01.12.2026 | `89be5ea` | Сайт: «Не гасить экран» — тихая деградация |
+| 01.12.2026 | `c53c26a` | Merge: Wake Lock с состоянием и возвратом из фона |
 
-**Фокус последних дней:** контент и SEO (книга рецептов, публичные страницы), картинки для соцсетей и канала,
-резервное копирование. До этого (17–20.11) — крупный аудит безопасности, лимиты ИИ, свои списки покупок,
-«что приготовить из полки».
+**Фокус последних дней:** админка (ссылки, промокоды, партнёры), мобильный первый экран
+(service worker, ленивая Метрика), шаринг и Wake Lock. До этого (17–21.11) — аудит безопасности,
+лимиты ИИ, свои списки покупок, публичные страницы книги рецептов.
 
 ---
 
 **Требует уточнения у пользователя:** реальные значения `.env` на сервере (`PAYWALL_ENABLED`, `SOCIAL_AUTOPOST`,
-`TG_IMAGE_PROVIDER`), перевыпуск ключей, синхронизация сервера с `a544a6b`, живая проверка ВкусВилл MCP,
+`TG_IMAGE_PROVIDER`), перевыпуск ключей, синхронизация сервера с `c61dd4e`, живая проверка ВкусВилл MCP,
 статус оплаты и юридических документов.
