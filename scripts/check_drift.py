@@ -2,7 +2,9 @@
 """Drift-check документации (информационный).
 
 Сверяет с фактом:
-  * последний коммит, указанный в docs/ARCHITECTURE.md и docs/STATE.md;
+  * последний коммит, менявший код, указанный в docs/ARCHITECTURE.md и docs/STATE.md
+    (коммиты одних документов, *.md и самого drift-check не считаются — иначе
+    проверка ругалась бы на собственные правки);
   * число тестов (tests/test_*.py);
   * список таблиц accounts.SCHEMA с разделом хранения в ARCHITECTURE.md.
 
@@ -28,10 +30,16 @@ def read(rel):
         return f.read()
 
 
-def git_head():
+def last_code_commit():
+    """Последний коммит, менявший код.
+
+    Исключены docs/, все *.md и сам scripts/check_drift.py: коммит одних документов
+    не должен сдвигать «факт» и давать ложное расхождение.
+    """
     try:
         out = subprocess.check_output(
-            ["git", "-C", ROOT, "rev-parse", "--short", "HEAD"],
+            ["git", "-C", ROOT, "log", "-1", "--format=%h", "--",
+             ".", ":(exclude)docs", ":(exclude)*.md", ":(exclude)scripts/check_drift.py"],
             stderr=subprocess.DEVNULL, text=True,
         )
         return out.strip() or None
@@ -64,7 +72,7 @@ def main():
     except Exception:
         pass
 
-    head = git_head()
+    head = last_code_commit()
     tests = test_count()
     tables = schema_tables()
 
