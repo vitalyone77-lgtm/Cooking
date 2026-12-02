@@ -249,8 +249,9 @@ check("8. сайт: поля для карточки и локального к�
 check("8. КБЖУ не требует согласия и дневника",
       cl.get("/api/kbju", params={"q": "гречка"}, headers=Hn).status_code == 200)
 cat = cl.get("/api/foods/all").json()["items"]
-check("8. в справочнике для офлайна есть БЖУ и источник",
-      all(k in cat[0] for k in ("p100", "f100", "c100", "source")), str(cat[0])[:300])
+check("8. в справочнике для офлайна есть БЖУ, но нет признаков оценки ИИ",
+      all(k in cat[0] for k in ("p100", "f100", "c100"))
+      and not any(k in cat[0] for k in ("source", "verified", "suspect")), str(cat[0])[:300])
 
 
 # ---------- 9. сайт: поля, разметка и обработчики ----------

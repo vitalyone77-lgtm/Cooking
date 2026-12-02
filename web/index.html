@@ -116,7 +116,7 @@ textarea{width:100%;min-height:64px;padding:10px 14px;border:1.5px solid var(--l
 .chips[data-name=cuisine],.chips[data-name=appliance]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.chips[data-name=cuisine] .chip,.chips[data-name=appliance] .chip{width:100%;padding:4px 6px;font-size:15px;line-height:1.2}.chips[data-name=cuisine] .chip:last-child:nth-child(odd){grid-column:1/-1}
 @media (min-width:520px){.chips[data-name=appliance]{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .chip.alt{border:1.5px dashed var(--primary)}
-.phead{display:flex;align-items:center;justify-content:space-between;gap:10px}.phead h1{margin:0}.lcheck{flex:none;min-height:44px;padding:0 12px 0 10px;border-radius:99px;border:0;background:var(--accent);color:var(--text);font-size:14px;font-weight:600}.pnav-small{gap:8px}.pnav-small .lcheck{flex:1 1 0;min-width:0;max-width:260px;text-align:center}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:10px}.phead h1{margin:0}.lcheck{flex:none;min-height:44px;padding:0 12px 0 10px;border-radius:99px;border:0;background:var(--accent);color:var(--text);font-size:14px;font-weight:600}.pnav-small{gap:8px}.pnav-eq{flex:1 1 0;min-width:0;max-width:260px;text-align:center}
 .rate{display:flex;gap:8px;margin:10px 0 0}.rate .chip[aria-pressed=true]{background:var(--soft);color:var(--primary);border-color:var(--primary)}
 .chips.tight{gap:6px;margin:8px 0 0}.dy-table{width:100%;border-collapse:collapse;font-size:14px}.dy-table td,.dy-table th{padding:4px 6px 4px 0;text-align:left;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .buyhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px;color:var(--muted);font-size:15px}
@@ -858,8 +858,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function loadMe(){return call("GET","/api/me").then(function(m){ME=m;try{ls("mecache",JSON.stringify(m));}catch(e){}return m;}).catch(function(){return ME;});}
   function botLink(start){return "https://t.me/"+esc((META&&META.bot)||ME.bot||"Cookingvkusno_bot")+(start?"?start="+start:"");}
   // редкое — внизу, над настройками: свой список покупок (подписка)
-  function profileNav(){return '<div class="pnav-small">'+(isLocked("mylist")?'<button class="lcheck" data-gate="mylist">'+lockIc()+'📝 Свой список покупок</button>':'<button class="lcheck" data-tab-go="mylist">📝 Свой список покупок</button>')+
-    (isLocked("kbju")?'<button class="lcheck" data-gate="kbju">'+lockIc()+'📊 КБЖУ</button>':'<button class="lcheck" data-tab-go="kbju">📊 КБЖУ</button>')+'</div>'+
+  function profileNav(){return '<div class="pnav-small">'+(isLocked("mylist")?'<button class="lcheck pnav-eq" data-gate="mylist">'+lockIc()+'📝 Свой список покупок</button>':'<button class="lcheck pnav-eq" data-tab-go="mylist">📝 Свой список покупок</button>')+
+    (isLocked("kbju")?'<button class="lcheck pnav-eq" data-gate="kbju">'+lockIc()+'📊 КБЖУ</button>':'<button class="lcheck pnav-eq" data-tab-go="kbju">📊 КБЖУ</button>')+'</div>'+
     '<div class="row"><button class="btn ghost" data-tab-go="settings">⚙️ Настройки</button><button class="btn ghost" data-tab-go="help">❓ Справка</button></div>';}
   function viewShelfCook(){
     return call("GET","/api/shelf/cook").then(function(d){

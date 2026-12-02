@@ -1310,9 +1310,17 @@ def _diary_payload(uid: str, days: int = 30) -> dict:
 
 @app.get("/api/foods/all")
 def foods_all():
-    """Весь справочник продуктов: телефон хранит его у себя и ищет без сети. Меняется только с новой версией сайта."""
-    return JSONResponse({"v": foods.CATALOG_VERSION, "stop": sorted(foods._STOP),
-                         "items": [{**_food_json(f), "t": f["tokens"]} for f in foods.FOODS]},
+    """Весь справочник продуктов: телефон хранит его у себя и ищет без сети. Меняется только с новой версией сайта.
+
+    source/verified/suspect не отдаём: это признаки оценки ИИ, у записей справочника они не нужны.
+    """
+    items = []
+    for f in foods.FOODS:
+        it = _food_json(f)
+        for k in ("source", "verified", "suspect"):
+            it.pop(k, None)
+        items.append({**it, "t": f["tokens"]})
+    return JSONResponse({"v": foods.CATALOG_VERSION, "stop": sorted(foods._STOP), "items": items},
                         headers={"Cache-Control": "public, max-age=3600"})
 
 
