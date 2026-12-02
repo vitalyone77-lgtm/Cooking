@@ -45,6 +45,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .btn.ghost{background:transparent;color:var(--primary);border:2px solid var(--primary)}
 .btn[disabled]{opacity:.6}
 .row{display:flex;gap:10px}
+.arow{display:flex;gap:8px;margin-top:12px}.arow .btn{flex:1 1 0;min-width:0;width:auto;margin-top:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
 .share-line{display:flex;gap:6px;align-items:center;margin:8px 0}.share-line input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text)}
 .chip:disabled,.btn:disabled{opacity:.55}
@@ -500,8 +501,10 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function actions(title,text,noSave){
     var id="r"+Math.random().toString(36).slice(2,8); window.__r[id]={title:title,text:text};
     return (ME&&ME.diary_on&&!noSave?'<button class="btn ghost" data-dy-eat="'+id+'">🍽 Записать в дневник</button>':'')+'<div class="row">'+(isLocked("pdf")?'<button class="btn locked" data-gate="pdf">'+lockIc()+'Скачать PDF</button>':'<button class="btn" data-pdf="'+id+'">📄 Скачать PDF</button>')+(noSave?'':'<button class="btn ghost" data-save="'+id+'">⭐ Сохранить</button>')+'</div>'+
-      '<button class="btn ghost" data-share-r="'+id+'">📤 Поделиться рецептом</button>'+
-      '<button class="btn ghost" data-combo-add="'+id+'">🛒 В общий список покупок</button>'+
+      '<div class="arow">'+
+      '<button class="btn ghost" data-share-r="'+id+'" title="Поделиться рецептом" aria-label="Поделиться рецептом">📤 Поделиться</button>'+
+      '<button class="btn ghost" data-combo-add="'+id+'" title="Добавить в общий список покупок" aria-label="Добавить в общий список покупок">🛒 В список</button>'+
+      '</div>'+
       '<label class="toggle"><input type="checkbox" class="k-wake"'+(wakeOn?' checked':'')+(wakeBlocked?' disabled':'')+'> Не гасить экран, пока готовлю<span class="k-wake-note"'+(wakeMsg?'':' hidden')+'>'+wakeMsg+'</span></label>';
   }
 
@@ -1174,8 +1177,19 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function vcClear(){VC={};ls("vc","{}");ls("mecache","");ls("mylist:last","");ls("mylist:saved","");}
   function vcKey(tab){return tab==="book"?"book?"+bkQuery():tab;}
   function typing(){var a=document.activeElement;return a&&main.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);}
+  /*NAV*/
+  // вкладка в адресе: hash не должен сбрасывать на «Создать», но и мусор не открываем
+  var HASH_TABS={"new":1,"menus":1,"favs":1,"book":1,"profile":1,"settings":1,"label":1,"combo":1,"mylist":1,"kbju":1,"shelfcook":1,"friends":1,"help":1};
+  function hashTab(){
+    var h="";try{h=String(location.hash||"").replace(/^#\/?/,"");}catch(e){}
+    return HASH_TABS[h]?h:"new";
+  }
+  function setHash(tab){
+    try{history.replaceState(null,"",location.pathname+location.search+(tab==="new"?"":"#"+tab));}catch(e){}
+  }
+  /*NAV*/
   function show(tab){
-    cur=tab;ls("tab",tab);
+    cur=tab;ls("tab",tab);setHash(tab);
     Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){t.setAttribute("aria-selected",t.getAttribute("data-tab")===(tab==="settings"||tab==="label"||tab==="friends"?"profile":tab==="combo"?"favs":tab));});
     if(tab==="new"){viewNew();window.scrollTo(0,0);return;}
     var key=vcKey(tab),had=CACHED[tab]&&VC[key];
@@ -1626,7 +1640,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   // повторный заход: сразу рисуем из сохранённого, свежие данные подтягиваем в фоне (на медленной связи это десятки секунд)
   var cMeta=null,cMe=null;try{cMeta=JSON.parse(ls("metacache")||"null");cMe=JSON.parse(ls("mecache")||"null");}catch(e){}
   if(cMeta&&ls("dev")&&!/[?&](login|ref|test|vk|pay|rc)=/.test(location.search)){
-    dev=ls("dev");META=cMeta;if(cMe)ME=cMe;show("new");resumePending();
+    dev=ls("dev");META=cMeta;if(cMe)ME=cMe;show(hashTab());resumePending();
     fetch("/api/meta").then(function(r){return r.ok?r.json():null;}).then(function(m){if(m){META=m;ls("metacache",JSON.stringify(m));}}).catch(function(){});
     loadMe();call("POST","/api/visit").catch(function(){});
     return;
@@ -1664,8 +1678,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
           .then(loadMe).then(function(){show("favs");});}
       var vkq=null;try{vkq=new URLSearchParams(location.search).get("vk");}catch(e){}
       if(vkq){try{history.replaceState(null,"",location.pathname);}catch(e){}return loadMe().then(function(){toast("✅ Вход выполнен через ВКонтакте");show("profile");});}
-      if(ME_FRESH&&ME){show("new");return;}
-      return loadMe().then(function(){show("new");});
+      if(ME_FRESH&&ME){show(hashTab());return;}
+      return loadMe().then(function(){show(hashTab());});
     }).catch(function(e){main.innerHTML='<div class="card err">'+esc(errText(e))+'</div>';});
 })();
 </script>
