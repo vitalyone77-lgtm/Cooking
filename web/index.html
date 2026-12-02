@@ -858,7 +858,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function loadMe(){return call("GET","/api/me").then(function(m){ME=m;try{ls("mecache",JSON.stringify(m));}catch(e){}return m;}).catch(function(){return ME;});}
   function botLink(start){return "https://t.me/"+esc((META&&META.bot)||ME.bot||"Cookingvkusno_bot")+(start?"?start="+start:"");}
   // редкое — внизу, над настройками: свой список покупок (подписка)
-  function profileNav(){return '<div class="pnav-small">'+(isLocked("mylist")?'<button class="lcheck" data-gate="mylist">'+lockIc()+'📝 Свой список покупок</button>':'<button class="lcheck" data-tab-go="mylist">📝 Свой список покупок</button>')+'</div>'+
+  function profileNav(){return '<div class="pnav-small">'+(isLocked("mylist")?'<button class="lcheck" data-gate="mylist">'+lockIc()+'📝 Свой список покупок</button>':'<button class="lcheck" data-tab-go="mylist">📝 Свой список покупок</button>')+
+    (isLocked("kbju")?'<button class="lcheck" data-gate="kbju">'+lockIc()+'📊 КБЖУ</button>':'<button class="lcheck" data-tab-go="kbju">📊 КБЖУ</button>')+'</div>'+
     '<div class="row"><button class="btn ghost" data-tab-go="settings">⚙️ Настройки</button><button class="btn ghost" data-tab-go="help">❓ Справка</button></div>';}
   function viewShelfCook(){
     return call("GET","/api/shelf/cook").then(function(d){
@@ -955,6 +956,59 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       mlFetch().then(mlPaint).catch(function(){});   // обновим память: следующий заход покажет новый список сразу
       box.scrollIntoView({behavior:"smooth",block:"start"});
     }).catch(function(e){b.disabled=false;if(e.status===403)gateOpen("mylist");else alert(e.message);});
+  }
+  // ---- КБЖУ-справка: одна строка поиска и карточка; справочник сначала берём из памяти ----
+  function kbN(x){return String(Math.round((x||0)*10)/10).replace(/\.0$/,"");}
+  function kbMacro(f,g){var k=(g||0)/100;return Math.round(f.kcal100*k)+" ккал · Б "+kbN(f.p100*k)+" · Ж "+kbN(f.f100*k)+" · У "+kbN(f.c100*k);}
+  function kbBadge(f){return f.verified?'✅ проверено':((f.source==="ai"||f.ai)?'🤖 оценка ИИ':'📚 справочник');}
+  function kbShowcase(){return '<div class="card pcard"><h2>📊 КБЖУ-справка</h2><p class="sub">Покажем калории и БЖУ на 100 г, на обычную порцию и на ваше количество. Например, гречка или яйцо.</p><p class="sub">Полная справка по любому продукту — в подписке «Повар».</p><button class="btn" data-gate="kbju">💎 Подписка</button></div>';}
+  function kbCard(f,q,ask,note){
+    var grams=ask&&ask.grams?ask.grams:(f.grams||100);
+    var qh=ask&&ask.grams?'<div class="cline"><span>'+esc(ask.title||q)+' ('+Math.round(ask.grams)+' г)</span><span class="sub">'+kbMacro(f,ask.grams)+'</span></div>':'';
+    var h='<div class="card pcard"><h2>📊 '+esc(f.name)+'</h2>'+
+      '<div class="cline"><span>На 100 г</span><span class="sub">'+kbMacro(f,100)+'</span></div>'+
+      '<div class="cline"><span>Порция ('+(f.label?esc(f.label)+', ':'')+Math.round(f.grams)+' г)</span><span class="sub">'+kbMacro(f,f.grams)+'</span></div>'+qh+
+      '<p class="sub" style="margin:8px 0 0">Источник: '+kbBadge(f)+'</p>'+
+      (f.suspect?'<p class="sub" style="margin:6px 0 0">⚠️ Калории не сходятся с БЖУ — проверьте упаковку.</p>':'')+
+      '<p class="sub" style="margin:8px 0 0">'+esc(note||"Калории оценочные: справочник или ИИ могут ошибаться. Приложение не врач и не диетолог.")+'</p>'+
+      (ME&&ME.diary_on?'<button class="btn" data-kb-save="'+esc(f.id)+':'+Math.round(grams)+'">➕ В дневник</button>':'<p class="sub">Включите «Дневник питания» в настройках профиля — тогда запись пойдёт в дневник.</p>')+
+      '</div>';
+    return h;
+  }
+  function kbFind(q){
+    var box=document.getElementById("kb-res");if(!box)return;
+    q=String(q||"").trim();if(!q)return;
+    var loc=null,box0=box;
+    box.innerHTML='<p class="sub" style="margin:8px 0 0">Ищу…</p>';
+    fcatLoad().then(function(){
+      var sq=fSplit(q),fnd=fSearch(sq[0]);
+      if(fnd&&fnd.length){loc=fnd[0];if(document.getElementById("kb-res"))box0.innerHTML=kbCard(loc,q,null);}
+      return call("GET","/api/kbju?q="+encodeURIComponent(q)).then(function(j){
+        if(!document.getElementById("kb-res"))return;
+        box0.innerHTML=(j.items&&j.items.length)?kbCard(j.items[0],q,j.items[0].ask,j.note):'<p class="sub" style="margin:8px 0 0">'+esc(j.why||"Ничего не нашлось")+'</p>';
+      }).catch(function(e){
+        if(e&&e.status===403){box0.innerHTML=kbShowcase();return;}
+        if(!loc)box0.innerHTML='<p class="sub" style="margin:8px 0 0">'+esc(e.message||"Не получилось")+'</p>';
+      });
+    });
+  }
+  function kbSave(b){
+    if(!(ME&&ME.diary_on)){alert("Включите «Дневник питания» в настройках профиля");return;}
+    var v=b.getAttribute("data-kb-save").split(":"),id=v[0],grams=+v[1]||0;
+    if(!id||!grams){alert("Не понял количество");return;}
+    b.disabled=true;
+    call("POST","/api/diary",{food:id,grams:grams,days:DY.days}).then(function(j){
+      b.disabled=false;toast("Записано: "+j.kcal+" ккал");dyApply(j);
+    }).catch(function(e){b.disabled=false;alert(e.message);});
+  }
+  function viewKbju(){
+    return '<button class="chip mini" data-tab-go="profile">← Профиль</button><h1 style="margin-top:10px">📊 КБЖУ-справка</h1>'+
+      '<p class="sub">Калории, белки, жиры и углеводы на 100 г, на обычную порцию и на ваше количество.</p>'+
+      '<div class="card pcard"><label class="f" for="kb-q">Продукт или блюдо</label>'+
+      '<input type="text" id="kb-q" maxlength="60" placeholder="гречка, 2 яйца, 180 г творога">'+
+      '<button class="btn" data-kb-go="1" style="margin-top:12px">Посчитать</button>'+
+      '<div class="chips" style="margin-top:10px"><button class="chip" data-kb-ex="гречка">гречка</button><button class="chip" data-kb-ex="2 яйца">2 яйца</button><button class="chip" data-kb-ex="творог">творог</button></div></div>'+
+      '<div id="kb-res"></div>';
   }
   function consentCard(p){return '<div class="card pcard"><h2>Данные профиля</h2><p class="sub" style="margin:0">'+esc(p.text||"")+'</p><button class="btn" data-consent="1">Согласен</button></div>';}
   // в профиле только то, чем пользуются каждый день; цели, функции, оплата и вход лежат в «Настройках»
@@ -1109,7 +1163,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       return h;
     });
   }
-  var VIEWS={menus:viewMenus,favs:viewFavs,book:viewBook,profile:viewProfile,settings:viewSettings,label:viewLabel,combo:viewCombo,mylist:viewMyList,shelfcook:viewShelfCook,friends:viewFriends,help:viewHelp};
+  var VIEWS={menus:viewMenus,favs:viewFavs,book:viewBook,profile:viewProfile,settings:viewSettings,label:viewLabel,combo:viewCombo,mylist:viewMyList,kbju:viewKbju,shelfcook:viewShelfCook,friends:viewFriends,help:viewHelp};
   function offlineBanner(){return '<div class="card" style="padding:12px 16px;margin:0 0 12px;border-left:4px solid var(--primary)"><strong>📴 Нет интернета.</strong> Показываю сохранённое с прошлого раза: меню, план, избранное, рецепты и таймеры работают. Новые подборы — когда появится сеть.</div>';}
   window.addEventListener("online",function(){if(OFFLINE&&(cur==="menus"||cur==="favs"))show(cur);});
   // вкладку, которую уже открывали, показываем сразу из памяти, а свежие данные подставляем, как только придут
@@ -1460,6 +1514,9 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-bk-page]")){BK.page=+b.getAttribute("data-bk-page")||0;show("book");return;}
     if(b=t.closest("[data-bk-search]")){BK.q=(document.getElementById("bk-q")||{}).value||"";BK.page=0;show("book");return;}
     if(b=t.closest("[data-bk-reset]")){BK=JSON.parse(JSON.stringify(BK0));show("book");return;}
+    if(b=t.closest("[data-kb-go]")){kbFind(val("kb-q"));return;}
+    if(b=t.closest("[data-kb-ex]")){var kq=b.getAttribute("data-kb-ex"),ki=document.getElementById("kb-q");if(ki)ki.value=kq;kbFind(kq);return;}
+    if(b=t.closest("[data-kb-save]")){kbSave(b);return;}
     if(b=t.closest("[data-ml-last]")){myListLast(b);return;}
     if(b=t.closest("[data-ml-fav]")){myListFav(b);return;}
     if(b=t.closest("[data-edit-list]")){

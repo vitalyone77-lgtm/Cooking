@@ -126,7 +126,7 @@ async def main():
     st = botmod.dp.fsm.get_context(b, CHAT, CHAT)
 
     # --- выключено для обычного человека (по умолчанию — только тестировщикам) ---
-    check("по умолчанию новые функции только тестировщикам", plans.rollout() == {"voice": "testers", "photo_recipe": "testers", "photo_shelf": "testers"})
+    check("по умолчанию новые функции только тестировщикам", plans.rollout() == {"voice": "testers", "photo_recipe": "testers", "photo_shelf": "testers", "kbju": "premium"})
     await botmod.dp.feed_update(b, photo())
     check("не тестировщик: фото без ответа, ИИ не вызывается", not s.calls, str(s.calls[:2]))
     check("не тестировщик: в меню нет подсказки про фото", "фото" not in botmod._input_hints(CHAT))
@@ -267,12 +267,12 @@ import web_api
 with TestClient(web_api.app) as cl:
     cl.post("/admin/login", json={"password": "owner-pass-1"})
     st = cl.get("/admin/api/stats").json()["settings"]
-    check("админка: видны новые функции и тестировщики", set(st["new_features"]) == {"voice", "photo_recipe", "photo_shelf"}
+    check("админка: видны новые функции и тестировщики", set(st["new_features"]) == {"voice", "photo_recipe", "photo_shelf", "kbju"}
           and str(CHAT) in st["testers"] and "photo" in st["limits"]["free"], str(st.get("testers")))
     r = cl.post("/admin/api/settings", json={"rollout": {"voice": "all", "photo_recipe": "premium", "bad": "all", "photo_shelf": "zzz"},
                                              "testers": "123456789\n987654321, abc"})
     plans.reload()
-    check("владелец включает функции и меняет тестировщиков", r.status_code == 200 and plans.rollout() == {"voice": "all", "photo_recipe": "premium", "photo_shelf": "off"}
+    check("владелец включает функции и меняет тестировщиков", r.status_code == 200 and plans.rollout() == {"voice": "all", "photo_recipe": "premium", "photo_shelf": "off", "kbju": "premium"}
           and plans.testers() - {"555000111"} == {"123456789", "987654321"}, r.text[:300])
     r = cl.post("/admin/api/settings", json={"limits": {"free": {"recipe": [3, 1], "daymenu": [1, 7], "week": [0, 3], "missing": [2, 1], "photo": [2, 1]}}})
     plans.reload()

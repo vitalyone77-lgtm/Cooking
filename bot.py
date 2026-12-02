@@ -63,6 +63,7 @@ import book
 import ui
 import bot_vision
 import bot_extras
+import bot_kbju
 import accounts
 
 logging.basicConfig(level=logging.INFO)
@@ -1921,6 +1922,7 @@ dp.include_router(bot_profile.router)
 dp.include_router(bot_cook.router)
 dp.include_router(bot_shop.router)
 dp.include_router(bot_extras.router)
+dp.include_router(bot_kbju.router)
 dp.include_router(bot_vision.router)
 dp.include_router(bot_social.router)
 dp.include_router(bot_diary.router)

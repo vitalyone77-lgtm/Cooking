@@ -99,13 +99,17 @@ KIND_TITLES = {"recipe": "блюд в день", "daymenu": "меню на де�
 # новые функции: включаются по шагам — сначала тестировщикам, потом подписке или всем
 NEW_FEATURES = {"voice": "🎙 Голосовой ввод (продукты, пожелания, полка)",
                 "photo_recipe": "📷 Рецепт по фото холодильника",
-                "photo_shelf": "📷 Полка по фото"}
+                "photo_shelf": "📷 Полка по фото",
+                "kbju": "📊 КБЖУ-справка по продукту"}
 ROLLOUT_LEVELS = {"off": "выключено", "testers": "тестировщики", "premium": "подписка", "all": "все"}
+# новые функции, которым мало «off» по умолчанию: КБЖУ сразу продаём подписке
+DEFAULT_ROLLOUT = {"kbju": "premium"}
 FEATURE_TITLES = {"memory": "Исключение продуктов и полка",
                   "pdf": "PDF для чтения без интернета", "cart": "Корзина ВкусВилла с ценами",
                   "noads": "Сайт без рекламы",
                   "tailor": "«🎯 Под меня»: рецепт из книги под ваши исключения, цель и пожелания",
-                  "mylist": "📝 Свой список покупок с галочками — отправить и отмечать вместе"}
+                  "mylist": "📝 Свой список покупок с галочками — отправить и отмечать вместе",
+                  "kbju": "📊 КБЖУ-справка: калории и БЖУ на 100 г, порцию и ваше количество"}
 
 
 def paywall() -> bool:
@@ -187,7 +191,7 @@ def rollout() -> dict[str, str]:
     raw = cfg("FEATURE_ROLLOUT") or {}
     if isinstance(raw, str):
         raw = dict(p.split("=", 1) for p in raw.split(",") if "=" in p)
-    out = {k: "off" for k in NEW_FEATURES}
+    out = {k: DEFAULT_ROLLOUT.get(k, "off") for k in NEW_FEATURES}
     out.update({k.strip(): str(v).strip() for k, v in raw.items()
                 if k.strip() in NEW_FEATURES and str(v).strip() in ROLLOUT_LEVELS})
     return out
@@ -215,6 +219,18 @@ def has_feature(uid, feature: str) -> bool:
     if not paywall_for(uid) or feature not in (cfg("PREMIUM_FEATURES") or []):
         return True
     return plan_of(uid) == "premium"
+
+
+def kbju_on(uid) -> bool:
+    """КБЖУ-справка: новая функция (шаг включения в админке) и галочка «только в подписке».
+
+    Одного has_feature мало: у mylist/КБЖУ нет отдельного шага в NEW_FEATURES. Одного
+    feature_on мало: админка может открыть функцию всем, а галочка «только в подписке»
+    останется. Поэтому нужны обе проверки; анонимам справка недоступна.
+    """
+    if is_anon(uid):
+        return False
+    return has_feature(uid, "kbju") and feature_on(uid, "kbju")
 
 
 def can_upsell(uid) -> bool:

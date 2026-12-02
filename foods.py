@@ -4,6 +4,8 @@
 оговорка, что калории оценочные. Идентификаторы (id) не менять: на них ссылаются кнопки.
 """
 import difflib
+import hashlib
+import json
 import re
 
 CATEGORIES = ["Каши и гарниры", "Мясо и птица", "Рыба", "Яйца и молочное", "Хлеб и выпечка", "Овощи и фрукты",
@@ -317,7 +319,11 @@ def _tokens(text: str) -> list[str]:
 for _f in FOODS:
     _f["tokens"] = _tokens(_f["name"] + " " + _f["alias"])
 _VOCAB = sorted({t for f in FOODS for t in f["tokens"] if len(t) >= 3})
-CATALOG_VERSION = str(abs(hash(tuple((f["id"], f["name"], f["label"], f["grams"], f["kcal100"], f["alias"]) for f in FOODS))) % 10**9)
+# hash() в Python рандомизирован между процессами: у бота и сайта версии расходились, и телефон
+# зря перекачивал справочник. Считаем md5 по стабильной сериализации.
+CATALOG_VERSION = hashlib.md5(json.dumps(
+    [(f["id"], f["name"], f["label"], f["grams"], f["kcal100"], f["p100"], f["f100"], f["c100"], f["alias"])
+     for f in FOODS], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()[:12]
 
 
 _STOP = {"из", "на", "без", "по", "со", "от", "для", "под", "над", "при", "или", "порция", "порции", "тарелка", "кусок", "кусочек", "стакан", "чашка"}

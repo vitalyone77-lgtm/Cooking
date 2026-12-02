@@ -864,6 +864,7 @@ def me(x_device: str | None = Header(default=None)):
     shelf_on = bool(tg) and plans.shelf_on(uid)
     left = {k: list(v) for k in ("recipe", "daymenu", "week") if (v := usage.left(uid, k))}
     feat = {f: plans.has_feature(uid, f) for f in ("memory", "pdf", "cart", "noads", "tailor", "mylist")}
+    feat["kbju"] = plans.kbju_on(uid)
     out = {"linked": bool(tg), "plan": plans.plan_of(uid), "status": plans.status_text(uid), "left": left,
            "paywall": plans.paywall_for(uid), "memory": memory, "shelf_on": shelf_on, "bot": config.BOT_USERNAME, "feat": feat, "via": ("vk" if tg and tg >= accounts.VK_OFFSET else "tg" if tg else ""),
            "hint": plans.next_step(uid), "preview": plans.is_preview(uid), "stores": _stores_json(uid), "both_linked": bool(tg) and accounts.has_vk_merged(tg), "diary_on": plans.diary_on(uid), "shelf_photo": plans.feature_on(uid, "photo_shelf") and plans.shelf_on(uid), "seller": payinfo.seller(), "photo_on": plans.feature_on(uid, "photo_recipe"),
@@ -1269,9 +1270,19 @@ def _need_diary(dev_id: int) -> str:
     return uid
 
 
+def _need_kbju(dev_id: int) -> str:
+    """КБЖУ-справке не нужны согласие и дневник: только вход и доступ к функции."""
+    uid = _need_account(dev_id)
+    if not plans.kbju_on(uid):
+        raise HTTPException(403, "КБЖУ-справка — в подписке «Повар»")
+    return uid
+
+
 def _food_json(f: dict, qty: str = "") -> dict:
     out = {"id": f["id"], "name": f["name"], "label": f["label"], "grams": f["grams"], "kcal100": f["kcal100"],
-           "portion_kcal": foods.portion_kcal(f), "ai": bool(f.get("ai")), "units": foods.units(f)}
+           "p100": f["p100"], "f100": f["f100"], "c100": f["c100"], "portion_kcal": foods.portion_kcal(f),
+           "ai": bool(f.get("ai")), "source": f.get("source") or ("ai" if f.get("ai") else "list"),
+           "verified": int(f.get("verified") or 0), "suspect": int(f.get("suspect") or 0), "units": foods.units(f)}
     ask = foods.parse_qty(qty, f) if qty else None
     if ask and 1 <= ask["grams"] <= 2000:
         out["ask"] = {"qty": qty, "title": ask["desc"] or f"{int(round(ask['grams']))} г", "grams": ask["grams"]}
@@ -1315,6 +1326,21 @@ async def foods_find(q: str = "", ai: int = 0, x_device: str | None = Header(def
         return {"items": [_food_json(f, qty) for f in found], "why": ""}
     food, why = await food_ai.estimate(uid, q)
     return {"items": [_food_json(food, qty)] if food else [], "why": why}
+
+
+@app.get("/api/kbju")
+async def kbju(q: str = "", x_device: str | None = Header(default=None)):
+    """КБЖУ-справка: карточка продукта на 100 г, порцию и введённое количество. Только для подписки."""
+    uid = await asyncio.to_thread(lambda: _need_kbju(_dev(x_device)))
+    q, qty = foods.split_qty((q or "").strip()[:60])
+    if not q:
+        return {"items": [], "why": "Напишите продукт или блюдо, например «гречка» или «2 яйца»."}
+    found = foods.search(q)
+    why = ""
+    food = found[0] if found else None
+    if not food:
+        food, why = await food_ai.estimate(uid, q)
+    return {"items": [_food_json(food, qty)] if food else [], "why": why, "note": accounts.DIARY_NOTE}
 
 
 @app.post("/api/diary")
@@ -1878,7 +1904,7 @@ def feedback_send(body: FeedbackIn, x_device: str | None = Header(default=None))
     return {"ok": True}
 
 
-GATE_NAMES = {"pdf", "cart", "memory", "daymenu", "week", "photo", "voice", "tailor", "mylist"}
+GATE_NAMES = {"pdf", "cart", "memory", "daymenu", "week", "photo", "voice", "tailor", "mylist", "kbju"}
 
 
 @app.post("/api/gate")
