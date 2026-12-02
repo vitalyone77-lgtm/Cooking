@@ -16,6 +16,10 @@ class RecipeForm(StatesGroup):
     confirm = State()          # подтверждение перед поиском
 
 
+class KbjuForm(StatesGroup):
+    query = State()            # ожидание названия продукта для КБЖУ-справки
+
+
 class FavoritesForm(StatesGroup):
     search = State()           # ожидание текста поискового запроса по избранному
 

@@ -111,6 +111,15 @@ def _conn():
         if "saved" not in cols:
             c.execute("ALTER TABLE shop_lists ADD COLUMN saved INTEGER DEFAULT 0")
             c.commit()
+        # КБЖУ-справка (2026-12-02): откуда оценка и проверена ли она владельцем. Старые строки — оценки ИИ.
+        cols = {r[1] for r in c.execute("PRAGMA table_info(ai_foods)").fetchall()}
+        if "source" not in cols:
+            c.execute("ALTER TABLE ai_foods ADD COLUMN source TEXT DEFAULT 'ai'")
+        if "verified" not in cols:
+            c.execute("ALTER TABLE ai_foods ADD COLUMN verified INTEGER DEFAULT 0")
+        if "suspect" not in cols:
+            c.execute("ALTER TABLE ai_foods ADD COLUMN suspect INTEGER DEFAULT 0")
+        c.commit()
         _ready = True
     _shared = c
     return c
