@@ -2214,6 +2214,85 @@ def admin_promo_stats(request: Request):
     return {"items": accounts.promo_stats_detailed()}
 
 
+class KbjuEditIn(BaseModel):
+    name: str | None = Field(None, max_length=60)
+    grams: float | None = None
+    kcal100: float | None = None
+    p100: float | None = None
+    f100: float | None = None
+    c100: float | None = None
+    label: str | None = Field(None, max_length=40)
+    source: str | None = Field(None, max_length=20)
+
+
+def _kbju_admin_row(r) -> dict:
+    return {"id": r[0], "key": r[1], "name": r[2], "grams": r[3], "kcal100": r[4], "p100": r[5],
+            "f100": r[6], "c100": r[7], "label": r[8], "source": r[9] or "ai",
+            "verified": int(r[10] or 0), "suspect": int(r[11] or 0), "ts": r[12]}
+
+
+_KBJU_COLS = "id, key, name, grams, kcal100, p100, f100, c100, label, source, verified, suspect, ts"
+
+
+@app.get("/admin/api/kbju")
+def admin_kbju(request: Request, q: str = "", suspect: int = -1):
+    """Оценки ИИ для КБЖУ: поиск и фильтр «подозрительные». Только владелец."""
+    _need_admin(request, owner=True)
+    where, args = [], []
+    if q.strip():
+        where.append("(name LIKE ? OR key LIKE ?)")
+        args += [f"%{q.strip()[:60]}%"] * 2
+    if suspect in (0, 1):
+        where.append("suspect=?")
+        args.append(suspect)
+    sql = f"SELECT {_KBJU_COLS} FROM ai_foods" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id DESC LIMIT 200"
+    return {"items": [_kbju_admin_row(r) for r in accounts._q(sql, tuple(args), all_=True)]}
+
+
+@app.post("/admin/api/kbju/{fid}")
+def admin_kbju_edit(fid: int, body: KbjuEditIn, request: Request):
+    """Правка оценки вручную: после неё считаем её проверенной и снимаем подозрение."""
+    role = _need_admin(request, owner=True)
+    if not accounts._q("SELECT id FROM ai_foods WHERE id=?", (fid,), one=True):
+        raise HTTPException(404, "Оценка не найдена")
+    data = body.model_dump(exclude_none=True)
+    if "name" in data:
+        data["name"] = re.sub(r"\s+", " ", str(data["name"])).strip()[:60]
+        if not data["name"]:
+            raise HTTPException(400, "Название не может быть пустым")
+    if "grams" in data and not 5 <= float(data["grams"]) <= 1500:
+        raise HTTPException(400, "Вес порции: от 5 до 1500 г")
+    if "kcal100" in data and not 1 <= float(data["kcal100"]) <= 950:
+        raise HTTPException(400, "Калории: от 1 до 950 на 100 г")
+    p = float(data.get("p100", 0) or 0)
+    f = float(data.get("f100", 0) or 0)
+    c = float(data.get("c100", 0) or 0)
+    if min(p, f, c) < 0 or p + f + c > 105:
+        raise HTTPException(400, "БЖУ на 100 г: не больше 105 г вместе")
+    sets, args = [], []
+    for key in ("name", "grams", "kcal100", "p100", "f100", "c100", "label", "source"):
+        if key in data:
+            sets.append(f"{key}=?")
+            args.append(data[key])
+    if not sets:
+        raise HTTPException(400, "Нет полей для правки")
+    sets += ["verified=1", "suspect=0"]
+    accounts._q(f"UPDATE ai_foods SET {', '.join(sets)} WHERE id=?", tuple(args + [fid]))
+    accounts.admin_log(role, "kbju: правка", f"id={fid}, поля={', '.join(k for k in data if k != 'source')}")
+    row = accounts._q(f"SELECT {_KBJU_COLS} FROM ai_foods WHERE id=?", (fid,), one=True)
+    return {"ok": True, "item": _kbju_admin_row(row)}
+
+
+@app.delete("/admin/api/kbju/{fid}")
+def admin_kbju_del(fid: int, request: Request):
+    role = _need_admin(request, owner=True)
+    n = accounts._q("DELETE FROM ai_foods WHERE id=?", (fid,))
+    if not n:
+        raise HTTPException(404, "Оценка не найдена")
+    accounts.admin_log(role, "kbju: удаление", f"id={fid}")
+    return {"ok": True, "deleted": n}
+
+
 @app.get("/admin/api/links")
 def admin_links(request: Request, sort: str = "revenue", dir: str = "desc"):
     """Единая read-only таблица: метки, партнёры, промокоды. Партнёр видит только метки."""

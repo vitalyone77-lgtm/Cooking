@@ -265,5 +265,45 @@ check("9. экран КБЖУ: локальный кэш справочника 
       "/api/foods/all" in idx and "data-kb-go" in idx and "data-kb-save" in idx)
 
 
+# ---------- 10–13. админка ----------
+def admin_login(pw):
+    cl.cookies.clear()
+    return cl.post("/admin/login", json={"password": pw}).status_code
+
+
+config.ADMIN_PASSWORD, config.PARTNER_PASSWORD = "owner-kb-pass", "partner-kb-pass"
+config.WEB_SECRET = "web-secret-kb"
+cl.cookies.clear()
+check("10. админка: без входа 401", cl.get("/admin/api/kbju").status_code == 401)
+check("10. админка: партнёр только смотрит и не проходит (403)", admin_login("partner-kb-pass") == 200
+      and cl.get("/admin/api/kbju").status_code == 403)
+check("10. админка: владелец видит список", admin_login("owner-kb-pass") == 200
+      and cl.get("/admin/api/kbju").status_code == 200)
+allj = cl.get("/admin/api/kbju").json()
+sus = cl.get("/admin/api/kbju", params={"suspect": 1}).json()
+check("11. админка: фильтр «подозрительные» и поиск",
+      bool(sus["items"]) and all(x["suspect"] == 1 for x in sus["items"])
+      and all("пицц" in x["name"].lower() or "домаш" in x["key"].lower() for x in sus["items"]),
+      str(sus)[:400])
+pid = sus["items"][0]["id"]
+edited = cl.post(f"/admin/api/kbju/{pid}", json={"name": "Пицца проверенная", "grams": 260, "kcal100": 240,
+                                                 "p100": 10, "f100": 9, "c100": 30, "label": "кусок 260 г"})
+row = accounts._q("SELECT name, grams, kcal100, verified, suspect FROM ai_foods WHERE id=?", (pid,), one=True)
+log = accounts.admin_log_list(20)
+check("12. правка: поля сохранены, verified=1, suspect снят",
+      edited.status_code == 200 and row == ("Пицца проверенная", 260, 240, 1, 0), str(row))
+check("12. правка записана в журнал", any(x["who"] == "owner" and "kbju" in x["action"] for x in log),
+      str(log[:3]))
+check("12. партнёр не может править", (admin_login("partner-kb-pass") == 200
+      and cl.post(f"/admin/api/kbju/{pid}", json={"kcal100": 1}).status_code == 403))
+admin_login("owner-kb-pass")
+deleted = cl.delete(f"/admin/api/kbju/{pid}")
+check("13. удаление: запись исчезла", deleted.status_code == 200
+      and accounts._q("SELECT id FROM ai_foods WHERE id=?", (pid,), one=True) is None)
+html = open("web/admin.html", encoding="utf-8").read()
+check("13. админка: вкладка, поиск, фильтр и кнопки правки/удаления",
+      'data-t="kbju"' in html and 'data-s="kbju"' in html and 'id="k-q"' in html
+      and "data-kb-save" in html and "data-kb-del" in html and "/admin/api/kbju" in html)
+
 print("ИТОГО: упало", len(fails))
 sys.exit(1 if fails else 0)
