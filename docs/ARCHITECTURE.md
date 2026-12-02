@@ -1,6 +1,6 @@
 # Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `c61dd4e` от 02.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `77dbad8` от 02.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 62 скрипта в `tests/` (45 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`) |
+| Тесты | 63 скрипта в `tests/` (57 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
 
 ---
 
@@ -69,8 +69,8 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 62 тестовых скрипта
-│   ├── run_all.sh              # 45 тестов в общем прогоне
+├── tests/                      # 63 тестовых скрипта
+│   ├── run_all.sh              # 57 тестов в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
 │
@@ -212,7 +212,7 @@ Cooking/
 - регистрирует команды и запускает `dp.start_polling(bot)`.
 
 Роутеры бота подключаются в конце `bot.py` в порядке:
-`bot_profile → bot_cook → bot_shop → bot_extras → bot_vision → bot_social → bot_diary → bot_promo → bot_book → digest → fallback`.
+`bot_profile → bot_cook → bot_shop → bot_extras → bot_kbju → bot_vision → bot_social → bot_diary → bot_promo → bot_book → digest → fallback`.
 
 В `web_api.py` создаётся `FastAPI(title="Kitchen")`, монтируются статика (`/uploads`, `/icons`) и определяются
 маршруты: страница `/`, API `/api/*`, админка `/admin`, PDF `/api/pdf`, PWA-файлы, SEO-страницы
@@ -260,6 +260,7 @@ Cooking/
 | `bot_profile.py` | личный кабинет, подписка, оплата, промокоды, реферальные ссылки |
 | `bot_shop.py` | разворачивание блока «Продукты и магазины» на месте |
 | `bot_extras.py` | пересчёт порций, общий список покупок, проверка состава по фото |
+| `bot_kbju.py` | КБЖУ-справка: карточка продукта, порция и количество, витрина без подписки |
 | `bot_vision.py` | голосовые сообщения и фото продуктов |
 | `bot_social.py` | черновик «рецепта дня» с публикацией в ВК/канал |
 | `bot_diary.py` | дневник питания |
@@ -300,7 +301,7 @@ Cooking/
 
 | Модуль | Ответственность |
 |---|---|
-| `plans.py` | тарифы и лимиты (настройки в админке, значения по умолчанию — в `.env`) |
+| `plans.py` | тарифы и лимиты (настройки в админке, значения по умолчанию — в `.env`); `kbju_on` — доступ к справке |
 | `usage.py` | учёт генераций и лимитов на аккаунт (общий для бота и сайта) |
 | `stars_rate.py` | пересчёт рублёвой цены в Telegram Stars по курсу ЦБ |
 | `payanyway.py` | оплата картой и СБП через PayAnyWay |
@@ -319,7 +320,7 @@ Cooking/
 | `backup.py` | ночные копии баз и файлов, хранение 14 дней |
 | `feedback.py` | обратная связь с уведомлением владельцу |
 | `helpdata.py` | тексты справки для бота и сайта |
-| `tests/` | регрессионные тесты (62 файла) |
+| `tests/` | регрессионные тесты (63 файла) |
 
 ### 4.8. Списки, ссылки и админка (ноябрь–декабрь 2026)
 
@@ -346,6 +347,22 @@ Cooking/
 | SSR списка + опрос | `shoplists.py` | готовый HTML `/l/{id}`, изменения — опрос раз в 10 с |
 | Серверный тайминг | сервер (`uht`) | заголовок `X-Process-Time`; в `web_api.py` не выставляется |
 | Сжатие ответов | `web_api.py` | `GZipMiddleware(minimum_size=1000)` |
+
+### 4.10. КБЖУ-справка (декабрь 2026)
+
+Порядок поиска: справочник `foods.FOODS` → кэш `accounts.ai_foods` → оценка ИИ `food_ai`
+с бейджем «оценка ИИ». Внешние API не подключаются: ключи, лимиты и стоимость не нужны,
+справка работает на своих данных.
+
+| Возможность | Код | Контракт |
+|---|---|---|
+| Карточка на сайте | `web_api.kbju`, `web_api._need_kbju`, `plans.kbju_on` | `GET /api/kbju?q=` — вход обязателен, без доступа 403 «Сначала войдите в профиль» / «КБЖУ-справка — в подписке «Повар»» |
+| Админка оценок | `web_api.admin_kbju`, `admin_kbju_edit`, `admin_kbju_del`, `web/admin.html` | `GET /admin/api/kbju?q=&suspect=-1\|0\|1`, `POST /admin/api/kbju/{fid}`, `DELETE /admin/api/kbju/{fid}`; только владелец |
+| Признаки оценки | `accounts.ai_foods` (`source`, `verified`, `suspect`) | `source TEXT DEFAULT 'ai'`, `verified=1` после ручной правки, `suspect` не хранится |
+| «Подозрительные» | `food_ai.suspect_flag` | формула Атуотера 4/9/4, порог `max(30 ккал, 35%)`, алкоголь исключён; проверенные вручную не помечаются |
+| Офлайн-кэш справочника | `web_api.foods_all`, `foods.CATALOG_VERSION` | `/api/foods/all` отдаёт БЖУ, но не `source/verified/suspect`; версия — md5 от состава, стабильна между процессами, 10 975 байт gzip |
+| Бот | `bot_kbju.py`, `states.KbjuForm` | витрина с `usage.event("gate_kbju", uid)`; карточка на 100 г, порцию и количество; запись в дневник — только при `diary_on` |
+| Гейт | `config.PREMIUM_FEATURES`, `plans.DEFAULT_ROLLOUT` | `kbju` входит в «только в подписке»; `rollout` — шаг включения, а не платный гейт |
 
 ---
 
@@ -382,7 +399,7 @@ Cooking/
 - Все секреты и параметры читаются **только** через `config.py` из `.env` (`load_dotenv()`).
 - Шаблон переменных — `.env.example`; реальный `.env` в git не попадает (см. `.gitignore`).
 - Ключевые группы настроек: `BOT_TOKEN`, провайдеры LLM и их ключи, `TAVILY_API_KEY`, лимиты и тарифы
-  (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_FEATURES`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
+  (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_FEATURES` — по умолчанию `memory,pdf,cart,noads,kbju`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
   (`WEB_SECRET`, `WEB_APP_URL`, `WEB_DATA_DIR`, `WEB_DAILY_LIMIT`), напоминания (`REMINDER_*`),
   платежи (`PAYANYWAY_*`, `PAYMENT_*`), соцсети (`VK_*`, `SOCIAL_*`), админы (`ADMIN_TG_IDS`).
 

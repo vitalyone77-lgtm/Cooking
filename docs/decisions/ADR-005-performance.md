@@ -29,6 +29,32 @@
    сети. В репозитории заголовка нет: `web_api.py` его не выставляет, конфиг nginx и
    `uht` живут на сервере. Проверено поиском по коду и истории git.
 
+   Воспроизводимо. Файл `/etc/nginx/sites-available/menu.ymayaka.ru` подключается
+   внутри `http`, поэтому `log_format` в нём допустим:
+
+   ```nginx
+   log_format cooking_ext '$remote_addr - $remote_user [$time_local] "$request" '
+                          '$status $body_bytes_sent "$http_referer" '
+                          '"$http_user_agent" '
+                          'rt=$request_time uct=$upstream_connect_time uht=$upstream_header_time urt=$upstream_response_time';
+
+   # расширенный лог: rt — всё время запроса, urt — сколько думал uvicorn
+   access_log /var/log/nginx/menu.ymayaka.ru.access.log cooking_ext;
+   # то же время видно в DevTools → Network → Headers
+   add_header X-Process-Time "req:$request_time up:$upstream_header_time" always;
+   ```
+
+   `uht` (`$upstream_header_time`), а не `urt` (`$upstream_response_time`): заголовок
+   формируется и отправляется раньше тела, в этот момент полного `urt` ещё нет.
+   Полное время uvicorn остаётся в access-логе (`urt=...`).
+
+   Проверка (HEAD на `/api/health` даёт 405, но заголовок есть благодаря `always`):
+
+   ```text
+   $ curl -sI https://menu.ymayaka.ru/api/health | grep -i x-process-time
+   X-Process-Time: req:0.002 up:0.000
+   ```
+
 ## Последствия
 
 - Первый экран не зависит от Метрики и от доступности сети; данные могут быть
@@ -38,8 +64,8 @@
 - Опрос 10 секунд создаёт фоновую нагрузку; для страницы одного списка это дешевле,
   чем WebSocket/SSE, и не требует инфраструктуры.
 - HTTP/2, `keepalive` и `uht` настраиваются на сервере, в репозитории их нет — при переезде
-  сервера их нужно воспроизвести. Заголовок `X-Process-Time` в коде сайта не
-  выставляется: это серверная настройка, а не middleware `web_api.py`.
+  сервера их нужно воспроизвести из `/etc/nginx/sites-available/menu.ymayaka.ru`. Заголовок
+  `X-Process-Time` в коде сайта не выставляется: это серверная настройка, а не middleware `web_api.py`.
 
 ## Ссылки
 
