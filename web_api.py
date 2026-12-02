@@ -1310,9 +1310,17 @@ def _diary_payload(uid: str, days: int = 30) -> dict:
 
 @app.get("/api/foods/all")
 def foods_all():
-    """Весь справочник продуктов: телефон хранит его у себя и ищет без сети. Меняется только с новой версией сайта."""
-    return JSONResponse({"v": foods.CATALOG_VERSION, "stop": sorted(foods._STOP),
-                         "items": [{**_food_json(f), "t": f["tokens"]} for f in foods.FOODS]},
+    """Весь справочник продуктов: телефон хранит его у себя и ищет без сети. Меняется только с новой версией сайта.
+
+    source/verified/suspect не отдаём: это признаки оценки ИИ, у записей справочника они не нужны.
+    """
+    items = []
+    for f in foods.FOODS:
+        it = _food_json(f)
+        for k in ("source", "verified", "suspect"):
+            it.pop(k, None)
+        items.append({**it, "t": f["tokens"]})
+    return JSONResponse({"v": foods.CATALOG_VERSION, "stop": sorted(foods._STOP), "items": items},
                         headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -2236,17 +2244,29 @@ _KBJU_COLS = "id, key, name, grams, kcal100, p100, f100, c100, label, source, ve
 
 @app.get("/admin/api/kbju")
 def admin_kbju(request: Request, q: str = "", suspect: int = -1):
-    """Оценки ИИ для КБЖУ: поиск и фильтр «подозрительные». Только владелец."""
+    """Оценки ИИ для КБЖУ: поиск и фильтр «подозрительные». Только владелец.
+
+    Признак «подозрительно» считаем на лету по Атуотеру, а не только из колонки: старые
+    записи её не заполняли, и такие невязки иначе не попали бы в фильтр. Проверенные
+    вручную записи не подозреваем.
+    """
     _need_admin(request, owner=True)
     where, args = [], []
     if q.strip():
         where.append("(name LIKE ? OR key LIKE ?)")
         args += [f"%{q.strip()[:60]}%"] * 2
-    if suspect in (0, 1):
-        where.append("suspect=?")
-        args.append(suspect)
-    sql = f"SELECT {_KBJU_COLS} FROM ai_foods" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id DESC LIMIT 200"
-    return {"items": [_kbju_admin_row(r) for r in accounts._q(sql, tuple(args), all_=True)]}
+    sql = f"SELECT {_KBJU_COLS} FROM ai_foods" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id DESC"
+    items = []
+    for r in accounts._q(sql, tuple(args), all_=True):
+        row = _kbju_admin_row(r)
+        row["suspect"] = 0 if row["verified"] else food_ai.suspect_flag(
+            row["kcal100"], row["p100"], row["f100"], row["c100"], f"{row['name']} {row['key']}")
+        if suspect in (0, 1) and row["suspect"] != suspect:
+            continue
+        items.append(row)
+        if len(items) >= 200:
+            break
+    return {"items": items}
 
 
 @app.post("/admin/api/kbju/{fid}")
