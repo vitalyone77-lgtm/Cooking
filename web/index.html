@@ -260,7 +260,21 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     });
   }
   /*SHARE-HELPERS-START*/
-  var SHARE_URLS={};
+  var SHARE_URLS={},SHARE_WARM=new Set();
+  // один ключ у прогрева и у клика: иначе кэш не совпадёт байт в байт
+  function shareKey(title,text){
+    var s=(title||"")+"\u0001"+(text||""),h=5381;
+    for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;
+    return "s"+(h>>>0).toString(36)+"-"+s.length;
+  }
+  // ссылка готовится, пока человек читает рецепт: первое нажатие сразу открывает системный лист
+  function warmShare(key,title,text){
+    if(!text||SHARE_URLS[key]||SHARE_WARM.has(key))return;
+    SHARE_WARM.add(key);
+    call("POST","/api/share-recipe",{title:title||"",text:text}).then(function(j){
+      SHARE_URLS[key]={url:j.url,title:title||""};
+    },function(e){/* тихо: клик создаст ссылку сам */});
+  }
   function shareLine(url,anchorEl){
     var html='<span class="share-line"><input readonly value="'+esc(url)+'"> <button type="button" class="chip mini" data-copy-url="'+esc(url)+'">Копировать</button></span>';
     var nx=anchorEl&&anchorEl.nextElementSibling;
@@ -509,9 +523,10 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   window.__r={};
   function actions(title,text,noSave){
     var id="r"+Math.random().toString(36).slice(2,8); window.__r[id]={title:title,text:text};
+    var sk=shareKey(title,text); window.__r[sk]={title:title,text:text};
     return (ME&&ME.diary_on&&!noSave?'<button class="btn ghost" data-dy-eat="'+id+'">🍽 Записать в дневник</button>':'')+'<div class="row">'+(isLocked("pdf")?'<button class="btn locked" data-gate="pdf">'+lockIc()+'Скачать PDF</button>':'<button class="btn" data-pdf="'+id+'">📄 Скачать PDF</button>')+(noSave?'':'<button class="btn ghost" data-save="'+id+'">⭐ Сохранить</button>')+'</div>'+
       '<div class="arow">'+
-      '<button class="btn ghost" data-share-r="'+id+'" title="Поделиться рецептом" aria-label="Поделиться рецептом">📤 Поделиться</button>'+
+      '<button class="btn ghost" data-share-r="'+sk+'" title="Поделиться рецептом" aria-label="Поделиться рецептом">📤 Поделиться</button>'+
       '<button class="btn ghost" data-combo-add="'+id+'" title="Добавить в общий список покупок" aria-label="Добавить в общий список покупок">🛒 В список</button>'+
       '</div>'+
       '<label class="toggle"><input type="checkbox" class="k-wake"'+(wakeOn?' checked':'')+(wakeBlocked?' disabled':'')+'> Не гасить экран, пока готовлю<span class="k-wake-note"'+(wakeMsg?'':' hidden')+'>'+wakeMsg+'</span></label>';
@@ -699,6 +714,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     LAST_RECIPE=res.text;
     try{ls("lastrecipe",JSON.stringify(res));}catch(e){}
         res.base=res.base||res.text;var sid="s"+Math.random().toString(36).slice(2,8);window.__r[sid]={base:res.base,res:res};
+        warmShare(shareKey(res.title,res.text),res.title,res.text);
         main.innerHTML='<h1>'+esc(res.title)+'</h1><div class="card" data-sc="'+sid+'" style="padding:4px 16px 16px">'+(res.card?'<img class="rcard" src="'+esc(res.card)+'" alt="" loading="lazy">':'')+scaleBar(res.text)+recipeHTML(res.text)+actions(res.title,res.text)+'</div>'+shoppingHTML(res.shopping,"Найти продукты в магазине","recipe")+hintHTML()+adSlot("inline")+'<button class="btn ghost" id="again">🍳 Подобрать ещё</button>';
         document.getElementById("again").onclick=function(){show("new");};
     if(Object.keys(TM).length)tmEnsureTick();
@@ -711,8 +727,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     return '<div class="scalebar"><span class="sub">Порций:</span>'+opts.map(function(k){return '<button class="chip" data-scale="'+k+'" aria-pressed="'+(k===n)+'">'+k+'</button>';}).join("")+'</div>';
   }
   function shopBtn(){return '<div class="shopbox"><button class="btn ghost" data-shop-load="1">🛒 Продукты и магазины</button></div>';}
-  function favBody(f,text){return scaleBar(text)+recipeHTML(text)+actions(f.title,text,true)+shopBtn()+'<button class="btn ghost" data-del="'+esc(f.id)+'">🗑 Удалить</button>';}
-  function bookBody(r,text){return '<img class="rcard" src="'+esc(r.card)+'" alt="" loading="lazy"><div class="sub">'+esc((r.tags||[]).join(" "))+'</div>'+scaleBar(text)+recipeHTML(text)+'<div class="rate" data-rate="'+r.id+'">'+rateBtns(r.rating)+'</div>'+tailorBox(r.id)+actions(r.title,text)+shopBtn();}
+  function favBody(f,text){warmShare(shareKey(f.title,text),f.title,text);return scaleBar(text)+recipeHTML(text)+actions(f.title,text,true)+shopBtn()+'<button class="btn ghost" data-del="'+esc(f.id)+'">🗑 Удалить</button>';}
+  function bookBody(r,text){warmShare(shareKey(r.title,text),r.title,text);return '<img class="rcard" src="'+esc(r.card)+'" alt="" loading="lazy"><div class="sub">'+esc((r.tags||[]).join(" "))+'</div>'+scaleBar(text)+recipeHTML(text)+'<div class="rate" data-rate="'+r.id+'">'+rateBtns(r.rating)+'</div>'+tailorBox(r.id)+actions(r.title,text)+shopBtn();}
   // «🎯 Под меня»: рецепт из книги под исключения, цель и пожелания (подписка)
   function tailorBox(id){return '<div class="tailor" data-tl-box="'+id+'">'+(isLocked("tailor")?'<button class="btn ghost locked" data-gate="tailor">'+lockIc()+'🎯 Под меня</button>':'<button class="btn ghost" data-tl-open="'+id+'">🎯 Под меня: подстроить под мои исключения и цель</button>')+'</div>';}
   function tailorOpen(b){
@@ -827,7 +843,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     var items=d.meals.map(function(x){return {title:x.label+": "+x.title,text:x.text};});
     if(d.shopping&&d.shopping.length) items.push({title:"Список покупок",text:d.shopping.map(function(s){return "- "+s.name;}).join("\n")});
     var h=bulkButton("📄 Всё меню — одним PDF",items,"Меню на день")+'<div style="height:12px"></div>';
-    d.meals.forEach(function(x){h+=accordion(esc(x.label),esc(x.title),"",recipeHTML(x.text)+actions(x.title,x.text),false);});
+    d.meals.forEach(function(x){warmShare(shareKey(x.title,x.text),x.title,x.text);h+=accordion(esc(x.label),esc(x.title),"",recipeHTML(x.text)+actions(x.title,x.text),false);});
     return h+shoppingHTML(d.shopping,"Продукты на день","day")+adSlot("inline");
   }
   function viewDay(){return call("GET","/api/day").then(dayHTML);}
