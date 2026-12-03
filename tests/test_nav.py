@@ -72,6 +72,16 @@ check("2. глубокие ссылки не тронуты",
                              'get("test")', 'get("rc")', "location.search")))
 check("2. hash сохраняет query (?source=pwa и др.)",
       "location.pathname+location.search" in idx)
+check("2. «Готовые меню» — в белом списке HASH_TABS",
+      bool(re.search(r"var HASH_TABS=\{[^}]*\"menus\":1", idx)))
+sw = open(os.path.join(PROJ, "web", "sw.js"), encoding="utf-8").read()
+swv = re.search(r"kitchen-shell-v(\d+)", sw)
+check("2. версия кэша SW поднята (>= v35)",
+      bool(swv) and int(swv.group(1)) >= 35, swv.group(0) if swv else "нет версии")
+check("2. очистка query не теряет hash",
+      "function dropQuery()" in idx and "location.pathname+(location.hash" in idx)
+check("2. нет очистки адреса без hash",
+      'replaceState(null,"",location.pathname);' not in idx)
 
 # ---------- 3. Дефолт PREMIUM_FEATURES ----------
 cfg = open(os.path.join(PROJ, "config.py"), encoding="utf-8").read()
@@ -92,11 +102,13 @@ var history={replaceState:function(a,b,u){calls.push(u);},pushState:function(){t
 function show(t){opened=t;}
 var res={};
 location.hash="#profile"; show(hashTab()); res.bootProfile=opened;
+location.hash="#menus"; show(hashTab()); res.bootMenus=opened;
 location.hash=""; show(hashTab()); res.bootEmpty=opened;
 location.hash="#__no__"; show(hashTab()); res.bootJunk=opened;
 location.hash="#mylist"; res.whitelist=hashTab();
 setHash("kbju"); res.afterTab=calls[calls.length-1];
 setHash("new"); res.afterNew=calls[calls.length-1];
+location.hash="#menus"; dropQuery(); res.afterDrop=calls[calls.length-1];
 res.calls=calls.length;
 console.log(JSON.stringify(res));
 """
@@ -115,6 +127,8 @@ console.log(JSON.stringify(res));
             res = {}
         check("4. Node: boot по #profile открывает профиль",
               res.get("bootProfile") == "profile", str(res) + r.stderr[:200])
+        check("4. Node: boot по #menus открывает «Готовые меню»",
+              res.get("bootMenus") == "menus", str(res) + r.stderr[:200])
         check("4. Node: пустой hash открывает «Создать»",
               res.get("bootEmpty") == "new", str(res))
         check("4. Node: мусорный hash открывает «Создать»",
@@ -125,8 +139,10 @@ console.log(JSON.stringify(res));
               res.get("afterTab") == "/?source=pwa#kbju", str(res))
         check("4. Node: «Создать» убирает hash, query сохранён",
               res.get("afterNew") == "/?source=pwa", str(res))
-        check("4. Node: только replaceState, две записи",
-              res.get("calls") == 2, str(res))
+        check("4. Node: очистка query сохраняет #menus",
+              res.get("afterDrop") == "/#menus", str(res))
+        check("4. Node: только replaceState, три записи",
+              res.get("calls") == 3, str(res))
 
 print("ИТОГО: упало", len(fails))
 sys.exit(1 if fails else 0)

@@ -16,7 +16,7 @@ import timers
 from stores.links import DEFAULT_STORES, search_url, short_name
 
 TTL = 30 * 86400
-MAX_NEW_PER_HOUR = 30
+MAX_NEW_PER_HOUR = 100
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,24}$")
 _BULLET = re.compile(r"^\s*[-•–*]\s+")
 _MD = re.compile(r"[*_`]")

@@ -61,6 +61,13 @@ check("не рецепт: понятный отказ", not bad)
 rid = rs.create(1, "", R)
 check("тот же рецепт — та же ссылка", rs.create(1, "", R) == rid)
 
+_uid_ttl = 999001
+_old = rs.create(_uid_ttl, "", R)
+accounts._q("UPDATE shared_recipes SET ts=? WHERE id=?", (time.time() - 31 * 86400, _old))
+rs.create(_uid_ttl, "", R + "\n\n💡 Совет: подавайте горячим.")
+_gone = accounts._q("SELECT COUNT(*) FROM shared_recipes WHERE id=?", (_old,), one=True)[0]
+check("TTL: просроченная ссылка удаляется при создании", _gone == 0, str(_gone))
+
 C = 798001
 user, chat = User(id=C, is_bot=False, first_name="T"), Chat(id=C, type="private")
 
@@ -160,6 +167,44 @@ check("лист: offerSend создаёт кнопку «Отправить»", 
       and "data-share-title" in block and "Отправить в мессенджер" in block)
 check("лист: друзьям возвращён share_text", "shareLink(c.url,c.title,btn,c.text)" in idx and "d.share_text" in idx)
 
+# ---------- прогрев ссылки: первый клик сразу открывает лист ----------
+check("прогрев: shareKey и warmShare в помощниках",
+      "function shareKey(" in block and "function warmShare(" in block)
+check("прогрев: ключ кэша считается одной функцией",
+      "function shareKey(title,text)" in block and "shareKey(" in block)
+m_act = re.search(r"function actions\(title,text,noSave\)\{(.*?)\n  \}", idx, re.S)
+act = m_act.group(1) if m_act else ""
+check("прогрев: кнопка шаринга использует shareKey",
+      "shareKey(title,text)" in act and 'data-share-r="' in act,
+      act[:200])
+check("прогрев: Set защищает от повторного POST",
+      "SHARE_WARM=new Set()" in block and "SHARE_WARM.has(key)" in block
+      and "SHARE_WARM.add(key)" in block)
+def _seg(a, b):
+    i = idx.find(a)
+    j = idx.find(b, i + 1) if i >= 0 else -1
+    return idx[i:j] if i >= 0 and j > i else ""
+
+
+check("прогрев: одиночный рецепт и меню дня прогреваются",
+      "warmShare(" in _seg("function showRecipe(res)", "function scaleBar")
+      and "warmShare(" in _seg("function dayHTML(d)", "function weekHTML"))
+check("прогрев: список карточек сам ссылки не создаёт",
+      "warmShare(" not in _seg("function viewFavs()", "function viewBook")
+      and "warmShare(" not in _seg("function viewBook()", "var VIEWS=")
+      and "shareKey(f.title,f.text)" in _seg("function viewFavs()", "function viewBook")
+      and "shareKey(r.title,r.text)" in _seg("function viewBook()", "var VIEWS="))
+check("прогрев: ссылка готовится при раскрытии карточки",
+      "data-warm" in idx and "warmShare(wk,wr.title,wr.text)" in idx)
+check("прогрев: стоп-флаг после 429/400 про лимит",
+      "SHARE_WARM_OFF" in block and "SHARE_WARM_OFF=true" in block
+      and "e.status===429" in block and "e.status===400" in block)
+check("прогрев: лимит новых ссылок поднят до 100", rs.MAX_NEW_PER_HOUR == 100,
+      str(rs.MAX_NEW_PER_HOUR))
+_rs_src = open("recipe_share.py", encoding="utf-8").read()
+check("прогрев: просроченные ссылки чистятся при создании",
+      "DELETE FROM shared_recipes WHERE ts<?" in _rs_src)
+
 if node:
     js = ("var __copied=[];"
           "var nav={share:function(){var e=new Error('no');e.name='NotAllowedError';return Promise.reject(e);},"
@@ -218,6 +263,76 @@ if node:
     check("лист: Node — кнопка «Отправить», синхронный клик, кэш, AbortError",
           r.returncode == 0 and not any(ln.startswith("FAIL") for ln in r.stdout.splitlines()) and ok2 == 5,
           f"rc={r.returncode} n={ok2} " + (r.stdout + r.stderr)[:500])
+
+# ---------- Node: прогрев ссылки и клик без ожидания ----------
+_h0 = idx.find('if(b=t.closest("[data-share-r]")){')
+_end = 'alert(e.message);});return;}'
+_h1 = idx.find(_end, _h0)
+handler = idx[_h0:_h1 + len(_end)] if _h0 >= 0 and _h1 > _h0 else ""
+check("прогрев: обработчик data-share-r найден", bool(handler), str(_h0))
+
+if node and handler:
+    js3 = ("function El(h){this.className='share-line';this.innerHTML=h||'';this.parentNode=null;}"
+           "El.prototype.insertAdjacentHTML=function(p,h){this.innerHTML+=h;};"
+           "El.prototype.querySelector=function(sel){var k=String(sel).replace(/^\\[|\\]$/g,'');return this.innerHTML.indexOf(k)>=0?{found:true}:null;};"
+           "function mkBtn(key){var b={disabled:false,textContent:'📤 Поделиться',nextElementSibling:null,"
+           "getAttribute:function(k){return k==='data-share-r'?key:null;},"
+           "closest:function(){return b;},"
+           "insertAdjacentHTML:function(p,h){var el=new El(h);el.parentNode=b;b.nextElementSibling=el;}};return b;}"
+           "var esc=function(s){return String(s).replace(/[&<>\"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c];});};"
+           "var toast=function(){};var __post=0,__shared=[];"
+           "function navOk(){return {canShare:function(){return true;},share:function(p){__shared.push(p);return Promise.resolve();},clipboard:{writeText:function(){return Promise.resolve();}}};}"
+           "function navReject(){return {canShare:function(){return true;},share:function(p){__shared.push(p);var e=new Error('no');e.name='NotAllowedError';return Promise.reject(e);},clipboard:{writeText:function(){return Promise.resolve();}}};}"
+           "function helpers(nav,callFn){return new Function('navigator','esc','toast','call',"
+           + json.dumps(block + "\nreturn {shareKey:shareKey,warmShare:warmShare,shareFromCache:shareFromCache,shareLink:shareLink,SHARE_URLS:SHARE_URLS,SHARE_WARM:SHARE_WARM,isOff:function(){return SHARE_WARM_OFF;}};")
+           + ")(nav,esc,toast,callFn);}"
+           "function click(btn,H,callFn){var fn=new Function('t','b','window','shareFromCache','shareLink','call','SHARE_URLS','alert',"
+           + json.dumps(handler)
+           + ");fn(btn,btn,{__r:__r},H.shareFromCache,H.shareLink,callFn,H.SHARE_URLS,function(){});}"
+           "var __r={};var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};"
+           "var fails=[];function ck(n,c,x){console.log((c?'PASS ':'FAIL ')+n+(c?'':' ['+x+']'));if(!c)fails.push(n);}"
+           "(async function(){"
+           "var pending=[];function callP(){__post++;return new Promise(function(r){pending.push(r);});}"
+           "var H=helpers(navOk(),callP);var k=H.shareKey('Тест','полный текст рецепта');"
+           "H.warmShare(k,'Тест','полный текст рецепта');H.warmShare(k,'Тест','полный текст рецепта');"
+           "await sleep(5);ck('прогрев: два вызова — один POST',__post===1,__post);"
+           "pending[0]({url:'https://menu.ymayaka.ru/rc/warm'});await sleep(5);"
+           "ck('прогрев: ссылка попала в кэш',!!H.SHARE_URLS[k]&&H.SHARE_URLS[k].url.indexOf('/rc/warm')>0,JSON.stringify(H.SHARE_URLS));"
+           "__post=0;__shared=[];"
+           "var H2=helpers(navOk(),function(){__post++;return Promise.reject(new Error('no'));});"
+           "var k2=H2.shareKey('Т','текст');H2.SHARE_URLS[k2]={url:'https://menu.ymayaka.ru/rc/cached',title:'Т'};"
+           "var b2=mkBtn(k2);__r[k2]={title:'Т',text:'текст'};"
+           "click(b2,H2,function(){__post++;return Promise.reject(new Error('no'));});await sleep(10);"
+           "ck('прогрев: готовый кэш — клик открывает лист без POST',__post===0&&__shared.length===1&&__shared[0].url.indexOf('/rc/cached')>0,'post='+__post+' shared='+JSON.stringify(__shared));"
+           "__post=0;__shared=[];"
+           "var H3=helpers(navReject(),function(){__post++;return Promise.resolve({url:'https://menu.ymayaka.ru/rc/fresh'});});"
+           "var k3=H3.shareKey('Т2','текст2');var b3=mkBtn(k3);__r[k3]={title:'Т2',text:'текст2'};"
+           "click(b3,H3,function(){__post++;return Promise.resolve({url:'https://menu.ymayaka.ru/rc/fresh'});});await sleep(30);"
+           "var line=b3.nextElementSibling;"
+           "ck('прогрев: без кэша — клик делает POST и показывает строку+кнопку',__post===1&&__shared.length===1&&!!line&&line.innerHTML.indexOf('input readonly')>0&&line.innerHTML.indexOf('data-share-send')>0&&line.innerHTML.indexOf('Отправить в мессенджер')>0,'post='+__post+' line='+(line?line.innerHTML:'no'));"
+           "__post=0;__shared=[];"
+           "var H4=helpers(navOk(),function(){__post++;var e=new Error('Слишком много ссылок за час');e.status=400;return Promise.reject(e);});"
+           "var k4=H4.shareKey('Лимит','текст лимита');H4.warmShare(k4,'Лимит','текст лимита');await sleep(10);"
+           "ck('прогрев: 400 про лимит включает стоп-флаг',H4.isOff()===true,'off='+H4.isOff());"
+           "var k4b=H4.shareKey('Другой','другой текст');H4.warmShare(k4b,'Другой','другой текст');await sleep(10);"
+           "ck('прогрев: после лимита повторно не шлёт POST',__post===1,'post='+__post);"
+           "__post=0;__shared=[];"
+           "var H5=helpers(navOk(),function(){__post++;return Promise.resolve({url:'https://menu.ymayaka.ru/rc/warm2'});});"
+           "var t5='Куриный суп',x5='полный текст';var k5=H5.shareKey(t5,x5);"
+           "H5.warmShare(k5,t5,x5);await sleep(10);"
+           "var b5=mkBtn(k5);__r[k5]={title:t5,text:x5};var postBefore=__post;"
+           "click(b5,H5,function(){__post++;return Promise.reject(new Error('no'));});await sleep(10);"
+           "ck('прогрев: ключ совпал — клик открыл лист без fetch',__post===postBefore&&__shared.length===1&&__shared[0].url.indexOf('/rc/warm2')>0,'post='+__post+' shared='+JSON.stringify(__shared));"
+           "process.exit(fails.length?1:0);})();")
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+        f.write(js3)
+    r = subprocess.run([node, f.name], capture_output=True, text=True, encoding="utf-8")
+    os.unlink(f.name)
+    ok3 = sum(1 for ln in r.stdout.splitlines() if ln.startswith("PASS"))
+    check("прогрев: Node — один POST, кэш без запроса, POST+строка, стоп-флаг, совпадение ключей",
+          r.returncode == 0 and ok3 == 7
+          and not any(ln.startswith("FAIL") for ln in r.stdout.splitlines()),
+          f"rc={r.returncode} n={ok3} " + (r.stdout + r.stderr)[:600])
 
 
 check("ссылка живёт 30 дней", rs.TTL == 30 * 86400)

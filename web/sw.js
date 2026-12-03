@@ -3,7 +3,7 @@
    Динамику (/api, /admin, /go, /uploads) НЕ кэшируем никогда. Главную отдаём из кэша,
    если сеть не ответила за 1.8 с, а свежую версию догружаем в фоне: на медленной связи
    приложение открывается сразу, но после обновления сайта не застревает на старой версии. */
-const CACHE = "kitchen-shell-v34";
+const CACHE = "kitchen-shell-v35";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/og-image-2.png"];
 const NET_TIMEOUT = 1800;
 
