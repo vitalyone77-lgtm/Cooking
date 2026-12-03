@@ -233,6 +233,15 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function ocSet(path,j){try{ls("oc:"+path,JSON.stringify(j));}catch(e){}}
   function ocGet(path){try{var c=ls("oc:"+path);return c?JSON.parse(c):null;}catch(e){return null;}}
   function ocClear(){try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("oc:")===0)localStorage.removeItem(k);});}catch(e){}}
+  /*FAST*/
+  // один запрос на пачку одинаковых: пока ответ в пути, второй вызов ждёт его же
+  var FLIGHT={};
+  function once(key,fn){
+    if(FLIGHT[key])return FLIGHT[key];
+    FLIGHT[key]=Promise.resolve().then(fn).then(function(v){delete FLIGHT[key];return v;},function(e){delete FLIGHT[key];throw e;});
+    return FLIGHT[key];
+  }
+  /*FAST*/
   function call(method,path,body,retry){
     var cacheable=method==="GET"&&OC.test(path);
     return call0(method,path,body,retry).then(function(j){if(cacheable)ocSet(path,j);return j;},function(err){
@@ -795,12 +804,18 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
 
   // ---- вкладка «Готовые меню» ----
   function viewMenus(){
+    var sub0=ls("sub");
+    // день и план просим сразу, не дожидаясь overview: на медленной связи это экономит целый круг
+    var dP=(sub0==="week")?Promise.resolve(null):call("GET","/api/day").catch(function(){return null;});
+    var wP=(sub0==="day")?Promise.resolve(null):call("GET","/api/week").catch(function(){return null;});
     return call("GET","/api/overview").then(function(o){
       if(typeof o.favorites==="number")ME.favorites=o.favorites;
       if(!o.has_day&&!o.has_week) return favStrip()+'<h1>Готовые меню</h1><div class="card empty">Пока пусто. Соберите меню на день или план на несколько дней во вкладке «Создать».</div>';
       var sub=ls("sub"); if(sub!=="day"&&sub!=="week") sub=o.has_week?"week":"day"; if(sub==="day"&&!o.has_day)sub="week"; if(sub==="week"&&!o.has_week)sub="day";
       var head=favStrip()+'<h1>Готовые меню</h1><div class="seg">'+(o.has_day?'<button class="chip" data-sub="day" aria-pressed="'+(sub==="day")+'">На день</button>':'')+(o.has_week?'<button class="chip" data-sub="week" aria-pressed="'+(sub==="week")+'">План на несколько дней</button>':'')+'</div>';
-      return (sub==="day"?viewDay():viewWeek()).then(function(h){return head+h;});
+      var body=sub==="day"?Promise.resolve(dP).then(function(d){return d||call("GET","/api/day");}).then(dayHTML)
+                          :Promise.resolve(wP).then(function(w){return w||call("GET","/api/week");}).then(weekHTML);
+      return body.then(function(h){return head+h;});
     });
   }
   // кнопка «всё одним PDF»: items хранятся в window.__r, как и у одиночных рецептов
@@ -808,13 +823,15 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     var id="a"+Math.random().toString(36).slice(2,8); window.__r[id]={items:items,name:name};
     return isLocked("pdf")?'<button class="btn locked" data-gate="pdf">'+lockIc()+esc(label.replace(/^\S+\s/,""))+'</button>':'<button class="btn" data-pdfall="'+id+'">'+label+'</button>';
   }
-  function viewDay(){return call("GET","/api/day").then(function(d){
+  function dayHTML(d){
     var items=d.meals.map(function(x){return {title:x.label+": "+x.title,text:x.text};});
     if(d.shopping&&d.shopping.length) items.push({title:"Список покупок",text:d.shopping.map(function(s){return "- "+s.name;}).join("\n")});
     var h=bulkButton("📄 Всё меню — одним PDF",items,"Меню на день")+'<div style="height:12px"></div>';
     d.meals.forEach(function(x){h+=accordion(esc(x.label),esc(x.title),"",recipeHTML(x.text)+actions(x.title,x.text),false);});
-    return h+shoppingHTML(d.shopping,"Продукты на день","day")+adSlot("inline");});}
-  function viewWeek(){return call("GET","/api/week").then(function(w){
+    return h+shoppingHTML(d.shopping,"Продукты на день","day")+adSlot("inline");
+  }
+  function viewDay(){return call("GET","/api/day").then(dayHTML);}
+  function weekHTML(w){
     var h="",pdfItems=[],adv=(w.basket&&w.basket.advice)||"";
     if(adv) pdfItems.push({title:"Корзина и хранение продуктов",text:adv});
     w.days.forEach(function(day){day.meals.forEach(function(ml){pdfItems.push({title:"День "+day.day+" · "+ml.label+": "+ml.title,text:ml.text});});});
@@ -834,7 +851,9 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       inner+='</div>'+missingBox(b.items,"week")+'</div>';}
     var ti=adv.indexOf("💡"),tips=ti>=0?adv.slice(ti).replace(/\*/g,""):"";
     return h+accordion("🛒 Корзина на весь план","продукты и магазины","",inner,false)+
-      (tips?accordion("💡 Хранение и разморозка","как не испортить продукты","",'<div class="recipe">'+esc(tips)+'</div>',false):"")+adSlot("inline");});}
+      (tips?accordion("💡 Хранение и разморозка","как не испортить продукты","",'<div class="recipe">'+esc(tips)+'</div>',false):"")+adSlot("inline");
+  }
+  function viewWeek(){return call("GET","/api/week").then(weekHTML);}
 
   // ---- избранное: тонкая полоска наверху «Создать» и «Готовые меню» → отдельный экран ----
   function favStrip(){
@@ -858,7 +877,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
 
   // ---- вкладка «Профиль»: вход через Telegram, полка, подписка ----
-  function loadMe(){return call("GET","/api/me").then(function(m){ME=m;try{ls("mecache",JSON.stringify(m));}catch(e){}return m;}).catch(function(){return ME;});}
+  function loadMe(){return once("me",function(){return call("GET","/api/me").then(function(m){ME=m;try{ls("mecache",JSON.stringify(m));}catch(e){}return m;}).catch(function(){return ME;});});}
   function botLink(start){return "https://t.me/"+esc((META&&META.bot)||ME.bot||"Cookingvkusno_bot")+(start?"?start="+start:"");}
   // редкое — внизу, над настройками: свой список покупок (подписка)
   function profileNav(){return '<div class="pnav-small">'+(isLocked("mylist")?'<button class="lcheck pnav-eq" data-gate="mylist">'+lockIc()+'📝 Свой список покупок</button>':'<button class="lcheck pnav-eq" data-tab-go="mylist">📝 Свой список покупок</button>')+
@@ -1022,14 +1041,12 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     return (mem?Promise.resolve(ME):loadMe()).then(function(m){
       var h='<div class="phead" style="margin-bottom:12px"><h1>Профиль</h1><button class="lcheck" data-tab-go="label">🔬 Проверить состав</button></div>';
       if(!m.linked){
-        return linkCode().then(function(L){
         if(m.vk_app)h+='<div class="card pcard"><h2>Войти через ВКонтакте</h2><p class="sub" style="margin:0 0 10px">Подходит, если Telegram не открывается без VPN. Избранное и профиль сохранятся в вашем аккаунте.</p><div id="vk-btn"></div></div>';
         h+='<div class="card pcard"><h2>Войдите через Telegram</h2><p class="sub" style="margin:0">Избранное и подписка станут общими с ботом и не пропадут при смене телефона. Пароль не нужен — подтверждаете одной кнопкой в Telegram.</p>'+
-          '<a class="btn" data-link-go="1" href="'+esc(L.url)+'" target="_blank" rel="noopener">Войти через Telegram</a><div id="link-wait"></div></div>';
+          '<div id="tg-btn"><p class="sub" style="margin:0">Готовлю ссылку для входа…</p></div><div id="link-wait"></div></div>';
         if(m.paywall)h+='<div class="card pcard">'+esc(m.status)+'</div>';
         h+='<button class="btn ghost" data-tab-go="help">Справка</button>';
         return h;
-        });
       }
       return Promise.resolve(pP).then(function(p){return p||call("GET","/api/profile");}).then(function(p){PC.p=p;
         if(!p.consent)return h+consentCard(p)+profileNav();
@@ -1078,11 +1095,14 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   var VKST=null,VKWAITING=null;
   function vkStart(){
     if(VKST&&Date.now()-VKST.ts<8*60*1000)return Promise.resolve(VKST);
-    return call("POST","/api/vk/start").then(function(j){VKST={url:j.url,state:j.state,ts:Date.now()};return VKST;});
+    return once("vk",function(){return call("POST","/api/vk/start").then(function(j){VKST={url:j.url,state:j.state,ts:Date.now()};return VKST;});});
   }
   function vkMount(){
     var box=document.getElementById("vk-btn");if(!box||!ME||!ME.vk_app)return;
-    vkStart().then(function(v){box.innerHTML='<a class="btn" data-vk-go="1" href="'+esc(v.url)+'">Войти через ВКонтакте</a><p class="sub" style="margin:8px 0 0;font-size:13px">Если вход ходит по кругу, откройте сайт в другом браузере: в Опере на телефоне такое бывает.</p><div id="vk-wait"></div>';})
+    if(box.getAttribute("data-mounted")==="1")return;box.setAttribute("data-mounted","1");
+    // кнопка видна сразу; ссылку на ВК готовим в фоне, чтобы не ждать сеть
+    box.innerHTML='<a class="btn" data-vk-go="1" href="#" role="button">Войти через ВКонтакте</a><p class="sub" style="margin:8px 0 0;font-size:13px">Если вход ходит по кругу, откройте сайт в другом браузере: в Опере на телефоне такое бывает.</p><div id="vk-wait"></div>';
+    vkStart().then(function(v){var a=box.querySelector("[data-vk-go]");if(a)a.setAttribute("href",v.url);})
       .catch(function(e){box.innerHTML='<p class="sub" style="margin:0">'+esc(e.message)+'</p>';});
   }
   // вход мог завершиться в окне приложения ВК: эта вкладка ждёт и сама открывает профиль
@@ -1100,7 +1120,14 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   var LINK=null;
   function linkCode(){
     if(LINK&&Date.now()-LINK.ts<8*60*1000)return Promise.resolve(LINK);
-    return call("POST","/api/link/start").then(function(j){LINK={code:j.code,url:j.url,ts:Date.now()};return LINK;});
+    return once("link",function(){return call("POST","/api/link/start").then(function(j){LINK={code:j.code,url:j.url,ts:Date.now()};return LINK;});});
+  }
+  // ссылка Telegram не держит карточку профиля: вставляем, когда ответит сервер
+  function tgMount(){
+    var box=document.getElementById("tg-btn");if(!box||box.getAttribute("data-mounted")==="1")return;
+    box.setAttribute("data-mounted","1");
+    linkCode().then(function(L){box.innerHTML='<a class="btn" data-link-go="1" href="'+esc(L.url)+'" target="_blank" rel="noopener">Войти через Telegram</a>';})
+      .catch(function(e){box.innerHTML='<p class="sub" style="margin:0">'+esc(e.message)+'</p>';});
   }
   function linkWait(){
     var box=document.getElementById("link-wait"),code=LINK&&LINK.code;
@@ -1188,6 +1215,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     try{history.replaceState(null,"",location.pathname+location.search+(tab==="new"?"":"#"+tab));}catch(e){}
   }
   /*NAV*/
+  function mountButtons(){if(cur==="profile"||cur==="settings"){vkMount();tgMount();}}
   function show(tab){
     cur=tab;ls("tab",tab);setHash(tab);
     Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){t.setAttribute("aria-selected",t.getAttribute("data-tab")===(tab==="settings"||tab==="label"||tab==="friends"?"profile":tab==="combo"?"favs":tab));});
@@ -1195,14 +1223,14 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     var key=vcKey(tab),had=CACHED[tab]&&VC[key];
     main.innerHTML=had?VC[key]:'<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
     window.scrollTo(0,0);
-    if(had&&(cur==="profile"||cur==="settings"))vkMount();
+    if(had)mountButtons();
     OFFLINE=false;
     Promise.resolve(VIEWS[tab]()).then(function(h){
       if(cur!==tab)return;                                   // пока грузилось, человек ушёл на другую вкладку
       if(OFFLINE)h=offlineBanner()+h;
       if(CACHED[tab]){VC[key]=h;vcSave();}
       if(had&&h===had)return;
-      var apply=function(){if(cur!==tab)return;var y=window.scrollY;main.innerHTML=h;if(had)window.scrollTo(0,y);if(Object.keys(TM).length)tmEnsureTick();if(cur==="profile"||cur==="settings")vkMount();};
+      var apply=function(){if(cur!==tab)return;var y=window.scrollY;main.innerHTML=h;if(had)window.scrollTo(0,y);if(Object.keys(TM).length)tmEnsureTick();mountButtons();};
       if(had&&typing())main.addEventListener("focusout",function once(){main.removeEventListener("focusout",once);setTimeout(apply,0);});
       else apply();
     }).catch(function(e){if(cur===tab&&!had)fail(e);});
@@ -1210,7 +1238,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   // книгу (и профиль вошедшего) готовим заранее, пока человек на другой вкладке
   function warm(){
     if(ME&&ME.diary_on)fcatLoad();
-    ["book","profile","favs"].forEach(function(tab){
+    ["book","profile","favs","menus"].forEach(function(tab){
       if(cur===tab||(tab==="profile"&&!(ME&&ME.linked)))return;      // даже если есть сохранённое: освежаем
       Promise.resolve(VIEWS[tab]()).then(function(h){if(!OFFLINE){VC[vcKey(tab)]=h;vcSave();}}).catch(function(){});
     });
@@ -1314,7 +1342,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function profileFast(){
     if(cur!=="profile")return;
     var d=PC.d[DY.days];if(!PC.p||!d){show("profile");return;}
-    viewProfile({p:PC.p,d:d}).then(function(h){if(cur!=="profile")return;var y=window.scrollY;main.innerHTML=h;VC.profile=h;vcSave();window.scrollTo(0,y);vkMount();});
+    viewProfile({p:PC.p,d:d}).then(function(h){if(cur!=="profile")return;var y=window.scrollY;main.innerHTML=h;VC.profile=h;vcSave();window.scrollTo(0,y);mountButtons();});
   }
   function dyPrefetch(){[7,30,90].forEach(function(n){if(!PC.d[n])call("GET","/api/diary?days="+n).then(function(d){PC.d[n]=d;}).catch(function(){});});}
   function dyApply(j){if(j&&j.diary){PC.d={};PC.d[DY.days]=j.diary;profileFast();setTimeout(dyPrefetch,1500);}else profileReload();}
@@ -1568,7 +1596,12 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       return;
     }
     if(b=t.closest("[data-tab-go]")){show(b.getAttribute("data-tab-go"));return;}
-    if(b=t.closest("[data-vk-go]")){vkWait();return;}
+    if(b=t.closest("[data-vk-go]")){
+      if(VKST&&VKST.url){vkWait();return;}                     // ссылка готова — обычный переход
+      ev.preventDefault();                                      // ещё готовим: не уходим на «#»
+      vkStart().then(function(v){vkWait();location.href=v.url;},function(e){alert(e.message);});
+      return;
+    }
     if(b=t.closest("[data-link-go]")){linkWait();return;}   // ссылка откроется сама, ждём подтверждения
     if(b=t.closest("[data-unlink]")){if(confirm("Выйти из профиля на этом устройстве? В Telegram всё останется."))call("POST","/api/unlink").then(function(){vcClear();ocClear();return loadMe();}).then(function(){show("profile");}).catch(fail);return;}
     if(b=t.closest("[data-shelf-del]")){call("DELETE","/api/shelf?item="+encodeURIComponent(b.getAttribute("data-shelf-del"))).then(function(){show("profile");}).catch(fail);return;}
