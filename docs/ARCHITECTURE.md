@@ -402,7 +402,7 @@ Cooking/
 - Все секреты и параметры читаются **только** через `config.py` из `.env` (`load_dotenv()`).
 - Шаблон переменных — `.env.example`; реальный `.env` в git не попадает (см. `.gitignore`).
 - Ключевые группы настроек: `BOT_TOKEN`, провайдеры LLM и их ключи, `TAVILY_API_KEY`, лимиты и тарифы
-  (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_FEATURES` — по умолчанию `memory,pdf,cart,noads,kbju`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
+  (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_FEATURES` — по умолчанию `memory,pdf,cart,noads,tailor,mylist,kbju`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
   (`WEB_SECRET`, `WEB_APP_URL`, `WEB_DATA_DIR`, `WEB_DAILY_LIMIT`), напоминания (`REMINDER_*`),
   платежи (`PAYANYWAY_*`, `PAYMENT_*`), соцсети (`VK_*`, `SOCIAL_*`), админы (`ADMIN_TG_IDS`).
 
