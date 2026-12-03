@@ -260,7 +260,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     });
   }
   /*SHARE-HELPERS-START*/
-  var SHARE_URLS={},SHARE_WARM=new Set();
+  var SHARE_URLS={},SHARE_WARM=new Set(),SHARE_WARM_OFF=false;
   // один ключ у прогрева и у клика: иначе кэш не совпадёт байт в байт
   function shareKey(title,text){
     var s=(title||"")+"\u0001"+(text||""),h=5381;
@@ -269,11 +269,14 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
   // ссылка готовится, пока человек читает рецепт: первое нажатие сразу открывает системный лист
   function warmShare(key,title,text){
-    if(!text||SHARE_URLS[key]||SHARE_WARM.has(key))return;
+    if(SHARE_WARM_OFF||!text||SHARE_URLS[key]||SHARE_WARM.has(key))return;
     SHARE_WARM.add(key);
     call("POST","/api/share-recipe",{title:title||"",text:text}).then(function(j){
       SHARE_URLS[key]={url:j.url,title:title||""};
-    },function(e){/* тихо: клик создаст ссылку сам */});
+    },function(e){
+      // лимит: дальше не прогреваем, но клик по кнопке по-прежнему создаст ссылку сам
+      if(e&&(e.status===429||(e.status===400&&/много|ссыл|час/i.test(e.message||""))))SHARE_WARM_OFF=true;
+    });
   }
   function shareLine(url,anchorEl){
     var html='<span class="share-line"><input readonly value="'+esc(url)+'"> <button type="button" class="chip mini" data-copy-url="'+esc(url)+'">Копировать</button></span>';
@@ -382,8 +385,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
 
   // ---- разметка ----
-  function accordion(title,sub,badge,body,open){
-    return '<div class="card acc'+(open?' open':'')+'"><button class="acc-head" aria-expanded="'+(!!open)+'"><span class="acc-title">'+title+(sub?'<small>'+sub+'</small>':'')+'</span>'+(badge||'')+'<span class="chev" aria-hidden="true">▶</span></button><div class="acc-body">'+body+'</div></div>';
+  function accordion(title,sub,badge,body,open,warmKey){
+    return '<div class="card acc'+(open?' open':'')+'"'+(warmKey?' data-warm="'+warmKey+'"':'')+'><button class="acc-head" aria-expanded="'+(!!open)+'"><span class="acc-title">'+title+(sub?'<small>'+sub+'</small>':'')+'</span>'+(badge||'')+'<span class="chev" aria-hidden="true">▶</span></button><div class="acc-body">'+body+'</div></div>';
   }
 
   // ---- таймеры в шагах рецепта: у каждого шага с временем свой таймер; «5–6 мин» = сигнал на 5-й минуте, счёт до 6-й ----
@@ -727,8 +730,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     return '<div class="scalebar"><span class="sub">Порций:</span>'+opts.map(function(k){return '<button class="chip" data-scale="'+k+'" aria-pressed="'+(k===n)+'">'+k+'</button>';}).join("")+'</div>';
   }
   function shopBtn(){return '<div class="shopbox"><button class="btn ghost" data-shop-load="1">🛒 Продукты и магазины</button></div>';}
-  function favBody(f,text){warmShare(shareKey(f.title,text),f.title,text);return scaleBar(text)+recipeHTML(text)+actions(f.title,text,true)+shopBtn()+'<button class="btn ghost" data-del="'+esc(f.id)+'">🗑 Удалить</button>';}
-  function bookBody(r,text){warmShare(shareKey(r.title,text),r.title,text);return '<img class="rcard" src="'+esc(r.card)+'" alt="" loading="lazy"><div class="sub">'+esc((r.tags||[]).join(" "))+'</div>'+scaleBar(text)+recipeHTML(text)+'<div class="rate" data-rate="'+r.id+'">'+rateBtns(r.rating)+'</div>'+tailorBox(r.id)+actions(r.title,text)+shopBtn();}
+  function favBody(f,text){return scaleBar(text)+recipeHTML(text)+actions(f.title,text,true)+shopBtn()+'<button class="btn ghost" data-del="'+esc(f.id)+'">🗑 Удалить</button>';}
+  function bookBody(r,text){return '<img class="rcard" src="'+esc(r.card)+'" alt="" loading="lazy"><div class="sub">'+esc((r.tags||[]).join(" "))+'</div>'+scaleBar(text)+recipeHTML(text)+'<div class="rate" data-rate="'+r.id+'">'+rateBtns(r.rating)+'</div>'+tailorBox(r.id)+actions(r.title,text)+shopBtn();}
   // «🎯 Под меня»: рецепт из книги под исключения, цель и пожелания (подписка)
   function tailorBox(id){return '<div class="tailor" data-tl-box="'+id+'">'+(isLocked("tailor")?'<button class="btn ghost locked" data-gate="tailor">'+lockIc()+'🎯 Под меня</button>':'<button class="btn ghost" data-tl-open="'+id+'">🎯 Под меня: подстроить под мои исключения и цель</button>')+'</div>';}
   function tailorOpen(b){
@@ -888,7 +891,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       var h='<h1>❤️ Любимые рецепты</h1>'+favNote();
       h+=bulkButton("📄 Всё избранное — одним PDF",items.map(function(f){return {title:f.title,text:f.text};}),"Избранные рецепты")+'<div style="height:12px"></div>';
       if(items.length)h+='<button class="btn ghost" data-tab-go="combo" style="margin-bottom:12px">🛒 Общий список покупок</button>';
-      items.forEach(function(f){var sid="s"+Math.random().toString(36).slice(2,8);window.__r[sid]={base:f.text,fav:f};h+=accordion(esc(f.title),"","",'<div data-sc="'+sid+'">'+favBody(f,f.text)+'</div>',false);});
+      items.forEach(function(f){var sid="s"+Math.random().toString(36).slice(2,8);window.__r[sid]={base:f.text,fav:f};h+=accordion(esc(f.title),"","",'<div data-sc="'+sid+'">'+favBody(f,f.text)+'</div>',false,shareKey(f.title,f.text));});
       return h;});
   }
 
@@ -1203,7 +1206,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
         var sub=[r.kcal?r.kcal+" ккал":"",r.minutes?r.minutes+" мин":"",r.servings?r.servings+" порц.":""].filter(Boolean).join(" · ");
         if(r.rating&&r.rating.up)sub="👍 "+r.rating.up+(sub?" · "+sub:"");
         var sid="s"+Math.random().toString(36).slice(2,8);window.__r[sid]={base:r.text,book:r};
-        h+=accordion(esc(r.title),sub,"",'<div data-sc="'+sid+'">'+bookBody(r,r.text)+'</div>',false);
+        h+=accordion(esc(r.title),sub,"",'<div data-sc="'+sid+'">'+bookBody(r,r.text)+'</div>',false,shareKey(r.title,r.text));
       });
       if(d.pages>1)h+='<div class="row" style="margin-top:12px">'+(d.page>0?'<button class="btn ghost" data-bk-page="'+(d.page-1)+'">◀ Назад</button>':'')+(d.page<d.pages-1?'<button class="btn" data-bk-page="'+(d.page+1)+'">Дальше ▶</button>':'')+'</div>';
       return h;
@@ -1230,6 +1233,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function setHash(tab){
     try{history.replaceState(null,"",location.pathname+location.search+(tab==="new"?"":"#"+tab));}catch(e){}
   }
+  // убрать служебный query (?login, ?vk, ?ref), не теряя открытую вкладку
+  function dropQuery(){try{history.replaceState(null,"",location.pathname+(location.hash||""));}catch(e){}}
   /*NAV*/
   function mountButtons(){if(cur==="profile"||cur==="settings"){vkMount();tgMount();}}
   function show(tab){
@@ -1292,7 +1297,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     var f=d.querySelector(".btn");if(f)f.focus();
   }
   document.addEventListener("keydown",function(e){if(e.key==="Escape")closeGate();if(e.key==="Enter"&&e.target&&e.target.id==="bk-q"){BK.q=e.target.value||"";BK.page=0;show("book");}});
-  (function(){var q=new URLSearchParams(location.search).get("pay");if(q){try{history.replaceState(null,"",location.pathname);}catch(e){}setTimeout(function(){toast(q==="ok"?"Платёж принят. Подписка включится в течение минуты.":"Оплата не прошла или была отменена.");},900);}})();
+  (function(){var q=new URLSearchParams(location.search).get("pay");if(q){dropQuery();setTimeout(function(){toast(q==="ok"?"Платёж принят. Подписка включится в течение минуты.":"Оплата не прошла или была отменена.");},900);}})();
   document.addEventListener("change",function(ev){var s=ev.target&&ev.target.closest&&ev.target.closest("[data-bk]");if(!s)return;BK[s.getAttribute("data-bk")]=s.value;BK.page=0;show("book");});
 
   // ---- список покупок: галочки «куплено» (помним на устройстве 12 часов) ----
@@ -1561,7 +1566,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-weight-add]")){call("POST","/api/weight",{kg:val("pf-kg")}).then(profileReload).catch(function(e){alert(e.message);});return;}
     if(b=t.closest("[data-weight-del]")){call("DELETE","/api/weight?day="+encodeURIComponent(b.getAttribute("data-weight-del"))).then(profileReload).catch(function(e){alert(e.message);});return;}
     if(b=t.closest("[data-del-all]")){if(confirm("Удалить исключённые продукты, цели, вес, дневник, полку и согласие? Избранное и подписка останутся."))call("DELETE","/api/profile/data").then(profileReload).catch(function(e){alert(e.message);});return;}
-    if(b=t.closest(".acc-head")){var c=b.parentNode,o=c.classList.toggle("open");b.setAttribute("aria-expanded",o);return;}
+    if(b=t.closest(".acc-head")){var c=b.parentNode,o=c.classList.toggle("open");b.setAttribute("aria-expanded",o);if(o){var wk=c.getAttribute("data-warm"),wr=wk&&window.__r[wk];if(wr)warmShare(wk,wr.title,wr.text);}return;}
     if(b=t.closest(".step")){b.classList.toggle("checked",b.querySelector("input").checked);return;}
     if(b=t.closest(".tab")){show(b.getAttribute("data-tab"));return;}
     if(b=t.closest("[data-open-favs]")){show("favs");return;}
@@ -1705,7 +1710,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       // открыт по одноразовой ссылке из бота (Профиль → Открыть сайт): входим и убираем код из адреса
       var lg=null;try{lg=new URLSearchParams(location.search).get("login");}catch(e){}
       if(lg){
-        try{history.replaceState(null,"",location.pathname);}catch(e){}
+        dropQuery();
         // ссылку мог прислать кто угодно: входим только после подтверждения
         return loadMe().then(function(){
           main.innerHTML='<div class="card pcard"><h2>Войти через Telegram?</h2><p class="sub" style="margin:0 0 10px">Эту ссылку бот даёт только владельцу аккаунта (Настройки → Без VPN). '+
@@ -1719,14 +1724,14 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
         });
       }
       var uq=new URLSearchParams(location.search),rfq=uq.get("ref"),tq=uq.get("test");
-      if(rfq){call("POST","/api/ref",{ref:rfq}).catch(function(){});try{history.replaceState(null,"",location.pathname);}catch(e){}}
-      if(tq){try{history.replaceState(null,"",location.pathname);}catch(e){}return call("POST","/api/preview/claim",{code:tq}).then(function(j){toast(j.mode==="account"?"🧪 Чистый аккаунт: подписка как будто включена":"🧪 Чистый гость: подписка как будто включена");},function(e){alert(e.message);}).then(loadMe).then(function(){show("new");});}
+      if(rfq){call("POST","/api/ref",{ref:rfq}).catch(function(){});dropQuery();}
+      if(tq){dropQuery();return call("POST","/api/preview/claim",{code:tq}).then(function(j){toast(j.mode==="account"?"🧪 Чистый аккаунт: подписка как будто включена":"🧪 Чистый гость: подписка как будто включена");},function(e){alert(e.message);}).then(loadMe).then(function(){show("new");});}
       var rcq=null;try{rcq=new URLSearchParams(location.search).get("rc");}catch(e){}
-      if(rcq){try{history.replaceState(null,"",location.pathname);}catch(e){}           // рецепт прислали ссылкой: сохраняем в «Любимые»
+      if(rcq){dropQuery();           // рецепт прислали ссылкой: сохраняем в «Любимые»
         return call("POST","/api/favorites/from-share",{id:rcq}).then(function(j){toast("⭐ «"+j.title+"» в Любимых");cacheFavs();},function(e){toast(e.message);})
           .then(loadMe).then(function(){show("favs");});}
       var vkq=null;try{vkq=new URLSearchParams(location.search).get("vk");}catch(e){}
-      if(vkq){try{history.replaceState(null,"",location.pathname);}catch(e){}return loadMe().then(function(){toast("✅ Вход выполнен через ВКонтакте");show("profile");});}
+      if(vkq){dropQuery();return loadMe().then(function(){toast("✅ Вход выполнен через ВКонтакте");show("profile");});}
       if(ME_FRESH&&ME){show(hashTab());return;}
       return loadMe().then(function(){show(hashTab());});
     }).catch(function(e){main.innerHTML='<div class="card err">'+esc(errText(e))+'</div>';});

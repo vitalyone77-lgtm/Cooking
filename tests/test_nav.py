@@ -78,6 +78,10 @@ sw = open(os.path.join(PROJ, "web", "sw.js"), encoding="utf-8").read()
 swv = re.search(r"kitchen-shell-v(\d+)", sw)
 check("2. версия кэша SW поднята (>= v35)",
       bool(swv) and int(swv.group(1)) >= 35, swv.group(0) if swv else "нет версии")
+check("2. очистка query не теряет hash",
+      "function dropQuery()" in idx and "location.pathname+(location.hash" in idx)
+check("2. нет очистки адреса без hash",
+      'replaceState(null,"",location.pathname);' not in idx)
 
 # ---------- 3. Дефолт PREMIUM_FEATURES ----------
 cfg = open(os.path.join(PROJ, "config.py"), encoding="utf-8").read()
@@ -104,6 +108,7 @@ location.hash="#__no__"; show(hashTab()); res.bootJunk=opened;
 location.hash="#mylist"; res.whitelist=hashTab();
 setHash("kbju"); res.afterTab=calls[calls.length-1];
 setHash("new"); res.afterNew=calls[calls.length-1];
+location.hash="#menus"; dropQuery(); res.afterDrop=calls[calls.length-1];
 res.calls=calls.length;
 console.log(JSON.stringify(res));
 """
@@ -134,8 +139,10 @@ console.log(JSON.stringify(res));
               res.get("afterTab") == "/?source=pwa#kbju", str(res))
         check("4. Node: «Создать» убирает hash, query сохранён",
               res.get("afterNew") == "/?source=pwa", str(res))
-        check("4. Node: только replaceState, две записи",
-              res.get("calls") == 2, str(res))
+        check("4. Node: очистка query сохраняет #menus",
+              res.get("afterDrop") == "/#menus", str(res))
+        check("4. Node: только replaceState, три записи",
+              res.get("calls") == 3, str(res))
 
 print("ИТОГО: упало", len(fails))
 sys.exit(1 if fails else 0)

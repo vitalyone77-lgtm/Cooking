@@ -1,6 +1,7 @@
 """Скорость открытия приложения: Метрика не держит window.load, service worker отдаёт кэш после 1.8 с,
 версия кэша поднята, чтобы после выкладки не застрять на старой оболочке."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,7 +31,9 @@ check("service worker регистрируется сразу, а не посл�
       'navigator.serviceWorker.register("/sw.js")' in idx
       and 'window.addEventListener("load",function(){try{navigator.serviceWorker.register' not in idx)
 
-check("SW: версия кэша поднята", 'kitchen-shell-v34' in sw)
+_swv = re.search(r"kitchen-shell-v(\d+)", sw)
+check("SW: версия кэша поднята", bool(_swv) and int(_swv.group(1)) >= 35,
+      _swv.group(0) if _swv else "нет версии")
 check("SW: сеть ждём не дольше 1.8 с", "NET_TIMEOUT = 1800" in sw
       and "setTimeout(() => resolve(null), NET_TIMEOUT)" in sw)
 check("SW: при таймауте отдаём кэш, сеть догружается в фоне",
