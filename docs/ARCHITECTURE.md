@@ -334,19 +334,20 @@ Cooking/
 | Партнёры | `partners.py` (`ensure`, `set_share`, `stats`, `page`), `partners.share`, `partners.owner_tg` | `GET /admin/api/partners`, `POST /admin/api/partner/{code}/share`, кабинет `/partner/{token}` и `/partner/{token}/login` |
 | Пароль кабинета | `config.PARTNER_PASSWORD`, `web_api._cab_cookie` | cookie `cab` — HMAC от токена и пароля; 5 неудач за 10 минут с одного IP — пауза |
 | Единая витрина ссылок | `accounts.ref_stats`, `web_api.admin_links`, `web/admin.html` | `GET /admin/api/links?sort=…&dir=…`; флаг `aggregate` у строки «друзья» |
-| Системный лист «Поделиться» | `web/index.html` (`SHARE_URLS`, `shareSend`, `shareLink`), `web_api.py` | `POST /api/share-recipe`; системный лист основной, видимая ссылка — запасной путь |
+| Системный лист «Поделиться» | `web/index.html` (`SHARE_URLS`, `SHARE_WARM`, `shareKey`, `warmShare`, `shareSend`, `shareLink`), `recipe_share.py` | `POST /api/share-recipe`; ключ `shareKey(title,text)` общий у прогрева и клика, `warmShare` готовит ссылку заранее (стоп-флаг `SHARE_WARM_OFF` при 429/400 про лимит), `MAX_NEW_PER_HOUR=100`; системный лист основной, видимая ссылка — запасной путь |
 | Wake Lock | `web/index.html` (`k-wake`, `wakeChange`, `wakeRequest`, `wakeVisible`) | компактный чекбокс «Не гасить экран», тихая деградация без `alert` |
 
 ### 4.9. Производительность и мобильный первый экран
 
 | Приём | Где | Детали |
 |---|---|---|
-| Service worker: stale-while-revalidate | `web/sw.js` | `CACHE = "kitchen-shell-v34"`, `NET_TIMEOUT = 1800` мс; оболочка из кеша, сеть — в фоне |
+| Service worker: stale-while-revalidate | `web/sw.js` | `CACHE = "kitchen-shell-v35"`, `NET_TIMEOUT = 1800` мс; оболочка из кеша, сеть — в фоне |
 | Ленивая Метрика | `web/index.html` | `mc.yandex.ru/metrika/tag.js` подключается после `load` |
 | HTTP/2 + keepalive | сервер (nginx) | один TLS-коннект на все ресурсы; в репозитории конфига нет |
 | SSR списка + опрос | `shoplists.py` | готовый HTML `/l/{id}`, изменения — опрос раз в 10 с |
 | Серверный тайминг | сервер (`uht`) | заголовок `X-Process-Time`; в `web_api.py` не выставляется |
 | Сжатие ответов | `web_api.py` | `GZipMiddleware(minimum_size=1000)` |
+| Вкладка в адресе | `web/index.html` (`HASH_TABS`, `hashTab`, `setHash`, `dropQuery`) | boot открывает вкладку из hash; очистка `?login/?vk/?ref/?rc` не теряет `#menus` |
 | Один запрос вместо пачки | `web/index.html` (`once`, `FLIGHT`) | `loadMe`, `vkStart`, `linkCode` делят in-flight промис: два одновременных вызова дают один сетевой запрос |
 | Кнопки входа без ожидания | `web/index.html` (`vkMount`, `tgMount`) | кнопка ВК рисуется сразу, `POST /api/vk/start` идёт в фоне; карточка профиля не ждёт `link/start` |
 | Меню параллельно | `web/index.html` (`viewMenus`) | `/api/day` и `/api/week` стартуют до ответа `/api/overview`, выбранный вариант повторно не запрашивается |
