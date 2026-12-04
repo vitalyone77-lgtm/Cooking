@@ -1062,7 +1062,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       if(!m.linked){
         if(m.vk_app)h+='<div class="card pcard"><h2>Войти через ВКонтакте</h2><p class="sub" style="margin:0 0 10px">Подходит, если Telegram не открывается без VPN. Избранное и профиль сохранятся в вашем аккаунте.</p><div id="vk-btn"></div></div>';
         h+='<div class="card pcard"><h2>Войдите через Telegram</h2><p class="sub" style="margin:0">Избранное и подписка станут общими с ботом и не пропадут при смене телефона. Пароль не нужен — подтверждаете одной кнопкой в Telegram.</p>'+
-          '<div id="tg-btn"><p class="sub" style="margin:0">Готовлю ссылку для входа…</p></div><div id="link-wait"></div></div>';
+          '<div id="tg-btn"><a class="btn" data-link-go="1" href="#" role="button">Войти через Telegram</a></div><div id="link-wait"></div></div>';
         if(m.paywall)h+='<div class="card pcard">'+esc(m.status)+'</div>';
         h+='<button class="btn ghost" data-tab-go="help">Справка</button>';
         return h;
@@ -1112,13 +1112,17 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   // код входа создаём заранее (кнопка — настоящая ссылка t.me, её не блокирует браузер), живёт 10 минут
   // вход через VK ID: обычный переход на страницу ВК, код меняется на токен на сервере
   var VKST=null,VKWAITING=null;
+  // какие контейнеры уже заполнены; сбрасываем перед новой вставкой HTML (кэш или свежие данные)
+  var VK_BOX=null,TG_BOX=null;
+  function mountReset(){VK_BOX=null;TG_BOX=null;}
   function vkStart(){
     if(VKST&&Date.now()-VKST.ts<8*60*1000)return Promise.resolve(VKST);
     return once("vk",function(){return call("POST","/api/vk/start").then(function(j){VKST={url:j.url,state:j.state,ts:Date.now()};return VKST;});});
   }
   function vkMount(){
     var box=document.getElementById("vk-btn");if(!box||!ME||!ME.vk_app)return;
-    if(box.getAttribute("data-mounted")==="1")return;box.setAttribute("data-mounted","1");
+    if(VK_BOX===box||box.getAttribute("data-mounted")==="1")return;
+    VK_BOX=box;box.setAttribute("data-mounted","1");
     // кнопка видна сразу; ссылку на ВК готовим в фоне, чтобы не ждать сеть
     box.innerHTML='<a class="btn" data-vk-go="1" href="#" role="button">Войти через ВКонтакте</a><p class="sub" style="margin:8px 0 0;font-size:13px">Если вход ходит по кругу, откройте сайт в другом браузере: в Опере на телефоне такое бывает.</p><div id="vk-wait"></div>';
     vkStart().then(function(v){var a=box.querySelector("[data-vk-go]");if(a)a.setAttribute("href",v.url);})
@@ -1141,12 +1145,25 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(LINK&&Date.now()-LINK.ts<8*60*1000)return Promise.resolve(LINK);
     return once("link",function(){return call("POST","/api/link/start").then(function(j){LINK={code:j.code,url:j.url,ts:Date.now()};return LINK;});});
   }
-  // ссылка Telegram не держит карточку профиля: вставляем, когда ответит сервер
+  // кнопка Telegram видна сразу; ссылку готовим в фоне и подставляем в готовый элемент
   function tgMount(){
-    var box=document.getElementById("tg-btn");if(!box||box.getAttribute("data-mounted")==="1")return;
-    box.setAttribute("data-mounted","1");
-    linkCode().then(function(L){box.innerHTML='<a class="btn" data-link-go="1" href="'+esc(L.url)+'" target="_blank" rel="noopener">Войти через Telegram</a>';})
-      .catch(function(e){box.innerHTML='<p class="sub" style="margin:0">'+esc(e.message)+'</p>';});
+    var box=document.getElementById("tg-btn");if(!box)return;
+    if(TG_BOX===box||box.getAttribute("data-mounted")==="1")return;
+    TG_BOX=box;box.setAttribute("data-mounted","1");
+    var a=box.querySelector("[data-link-go]");
+    if(!a){   // старый кэш: контейнер без кнопки
+      box.innerHTML='<a class="btn" data-link-go="1" href="#" role="button">Войти через Telegram</a>';
+      a=box.querySelector("[data-link-go]");
+    }
+    var err=box.querySelector("[data-link-err]");if(err&&err.parentNode)err.parentNode.removeChild(err);
+    linkCode().then(function(L){if(a)a.setAttribute("href",L.url);})
+      .catch(function(e){tgErr(e);});
+  }
+  function tgErr(e){
+    var box=document.getElementById("tg-btn");if(!box)return;
+    var p=box.querySelector("[data-link-err]");
+    if(!p){p=document.createElement("p");p.className="sub";p.style.margin="8px 0 0";p.setAttribute("data-link-err","1");box.appendChild(p);}
+    p.textContent=(e&&e.message)||"Не получилось получить ссылку. Нажмите кнопку ещё раз.";
   }
   function linkWait(){
     var box=document.getElementById("link-wait"),code=LINK&&LINK.code;
@@ -1242,6 +1259,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){t.setAttribute("aria-selected",t.getAttribute("data-tab")===(tab==="settings"||tab==="label"||tab==="friends"?"profile":tab==="combo"?"favs":tab));});
     if(tab==="new"){viewNew();window.scrollTo(0,0);return;}
     var key=vcKey(tab),had=CACHED[tab]&&VC[key];
+    mountReset();
     main.innerHTML=had?VC[key]:'<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
     window.scrollTo(0,0);
     if(had)mountButtons();
@@ -1251,7 +1269,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       if(OFFLINE)h=offlineBanner()+h;
       if(CACHED[tab]){VC[key]=h;vcSave();}
       if(had&&h===had)return;
-      var apply=function(){if(cur!==tab)return;var y=window.scrollY;main.innerHTML=h;if(had)window.scrollTo(0,y);if(Object.keys(TM).length)tmEnsureTick();mountButtons();};
+      var apply=function(){if(cur!==tab)return;var y=window.scrollY;mountReset();main.innerHTML=h;if(had)window.scrollTo(0,y);if(Object.keys(TM).length)tmEnsureTick();mountButtons();};
       if(had&&typing())main.addEventListener("focusout",function once(){main.removeEventListener("focusout",once);setTimeout(apply,0);});
       else apply();
     }).catch(function(e){if(cur===tab&&!had)fail(e);});
@@ -1363,7 +1381,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function profileFast(){
     if(cur!=="profile")return;
     var d=PC.d[DY.days];if(!PC.p||!d){show("profile");return;}
-    viewProfile({p:PC.p,d:d}).then(function(h){if(cur!=="profile")return;var y=window.scrollY;main.innerHTML=h;VC.profile=h;vcSave();window.scrollTo(0,y);mountButtons();});
+    viewProfile({p:PC.p,d:d}).then(function(h){if(cur!=="profile")return;var y=window.scrollY;mountReset();main.innerHTML=h;VC.profile=h;vcSave();window.scrollTo(0,y);mountButtons();});
   }
   function dyPrefetch(){[7,30,90].forEach(function(n){if(!PC.d[n])call("GET","/api/diary?days="+n).then(function(d){PC.d[n]=d;}).catch(function(){});});}
   function dyApply(j){if(j&&j.diary){PC.d={};PC.d[DY.days]=j.diary;profileFast();setTimeout(dyPrefetch,1500);}else profileReload();}
@@ -1623,7 +1641,19 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       vkStart().then(function(v){vkWait();location.href=v.url;},function(e){alert(e.message);});
       return;
     }
-    if(b=t.closest("[data-link-go]")){linkWait();return;}   // ссылка откроется сама, ждём подтверждения
+    if(b=t.closest("[data-link-go]")){
+      if(LINK&&LINK.url){linkWait();return;}                    // ссылка готова — обычный переход
+      ev.preventDefault();                                      // ещё готовим: не уходим на «#»
+      var la=b;la.textContent="Готовлю ссылку…";la.setAttribute("aria-busy","true");
+      linkCode().then(function(L){
+        la.textContent="Войти через Telegram";la.removeAttribute("aria-busy");
+        linkWait();location.href=L.url;
+      },function(e){
+        la.textContent="Войти через Telegram";la.removeAttribute("aria-busy");
+        tgErr(e);
+      });
+      return;
+    }
     if(b=t.closest("[data-unlink]")){if(confirm("Выйти из профиля на этом устройстве? В Telegram всё останется."))call("POST","/api/unlink").then(function(){vcClear();ocClear();return loadMe();}).then(function(){show("profile");}).catch(fail);return;}
     if(b=t.closest("[data-shelf-del]")){call("DELETE","/api/shelf?item="+encodeURIComponent(b.getAttribute("data-shelf-del"))).then(function(){show("profile");}).catch(fail);return;}
     if(b=t.closest("[data-shelf-add]")){var si=document.getElementById("shelf-add");if(si&&si.value.trim())call("POST","/api/shelf",{item:si.value.trim()}).then(function(){show("profile");}).catch(function(e){alert(e.message);});return;}
