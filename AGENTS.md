@@ -42,5 +42,5 @@ ADR в `docs/decisions/` (шаблон — `docs/decisions/TEMPLATE.md`).
 
 Мелкий фикс (1–3 файла, поведение понятно, без миграций) идёт без полного дизайн-документа:
 короткая заметка «что было / что стало / как проверено», тест или явная причина, почему теста нет,
-`python scripts/check_drift.py` и Goldfish-аудит в отчёте. Drift-check информационный (exit 0)
+`python scripts/check_drift.py` и «Сверка ТЗ с кодом» в отчёте. Drift-check информационный (exit 0)
 и в `tests/run_all.sh` не включается.
