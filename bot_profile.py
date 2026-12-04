@@ -186,7 +186,10 @@ def _profile_main(uid: int, days: int = 30) -> tuple[str, InlineKeyboardMarkup, 
     lines.append("Оценка приблизительная, не врач и не диетолог.")
     png = None
     if st["logged"] or len(weights) >= 2:
-        png = charts.diary_chart(series, en["tdee"] if en else None, weights, accounts.macro_ref_get(uid))
+        try:
+            png = charts.diary_chart(series, en["tdee"] if en else None, weights, accounts.macro_ref_get(uid))
+        except Exception:
+            logger.exception("Не удалось нарисовать график профиля (uid=%s), экран без картинки", uid)
     else:
         lines.insert(2, "График появится, когда будут записи о еде или вес за разные дни.")
     b = InlineKeyboardBuilder()
