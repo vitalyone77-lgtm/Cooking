@@ -33,3 +33,24 @@
 
 **Где смотреть.** `tests/test_charts.py` — набор крайних данных и проверка высоты столбика;
 `docs/STATE.md`, запись 04.12.2026.
+
+## PowerShell показывает stderr как ошибку
+
+**Что было.** `deploy.sh` и `git push` из PowerShell возвращали код 1, хотя команда
+завершалась успешно. PowerShell считает любую запись в stderr ошибкой (`NativeCommandError`),
+а `pip` и `git` пишут туда служебные notice/progress.
+
+**Правило.** Смотреть не на код возврата PowerShell, а на итоговый вывод команды:
+`=== ГОТОВО: работает версия … ===` у `deploy.sh`, `main -> main` у `git push`.
+После выкладки отдельно проверять `git rev-parse --short HEAD`, `systemctl is-active`
+и HTTP-ответы. Не заворачивать такие команды в `&&`/`||` по коду PowerShell.
+
+## test_load без аргумента в общем цикле
+
+**Что было.** Цикл по `tests/test_*.py` запускает `test_load.py` без аргумента, а он
+требует `bot` или `web` и возвращает `rc=1`. Это выглядит как падение, хотя это режим
+ручного запуска.
+
+**Правило.** В общем цикле `test_load` — ожидаемый SKIP/rc=1; в `tests/run_all.sh` его нет.
+Нагрузку запускать отдельно: `python tests/test_load.py bot` и `python tests/test_load.py web`.
+

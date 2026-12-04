@@ -5,7 +5,7 @@
 | Статус | принято (бэкфилл 01.12.2026) |
 | Дата решения | 28.11.2026 — 01.12.2026 |
 | Код | `web/sw.js`, `web/index.html`, `shoplists.py`, конфиг nginx на сервере |
-| Тесты | `tests/test_speed.py`, `tests/test_ui_offline.py` (SKIP без `cdp`), `tests/test_perf.py` |
+| Тесты | `tests/test_speed.py`, `tests/test_page_speed.py`, `tests/test_ui_offline.py` (SKIP без `cdp`), `tests/test_perf.py` |
 
 ## Контекст
 
@@ -55,6 +55,13 @@
    X-Process-Time: req:0.002 up:0.000
    ```
 
+6. **Кнопки входа рисуются до ответа сервера.** В карточке гостя кнопка Telegram
+   (`data-link-go`, `role=button`) стоит в разметке сразу; `POST /api/link/start`
+   идёт в фоне через `once("link")`, а готовый `href` подставляется в уже видимую
+   кнопку. Клик до ответа показывает «Готовлю ссылку…» и ждёт тот же промис.
+   Так первый экран не зависит от сети, а повторный запрос не уходит: `once()`
+   удаляет ключ `FLIGHT` и при успехе, и при отказе.
+
 ## Последствия
 
 - Первый экран не зависит от Метрики и от доступности сети; данные могут быть
@@ -70,6 +77,7 @@
 ## Ссылки
 
 - `web/sw.js`: `NET_TIMEOUT`, `CACHE`, обработка навигации.
-- `web/index.html`: ленивая загрузка Метрики.
+- `web/index.html`: ленивая загрузка Метрики, `once()`, `tgMount()`/`vkMount()`.
+- `tests/test_page_speed.py`: кнопки входа, `once()` после отказа, кэш профиля.
 - `shoplists.py`: серверный `_PAGE`, `setInterval(load, 10000)`.
 - `CHANGELOG.md`: записи `cccab65`, `e534d7a`.
