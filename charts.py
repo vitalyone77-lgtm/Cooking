@@ -37,6 +37,25 @@ def _fmt(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 
 
+def _round_rect(draw, x0, y0, x1, y1, radius, fill, corners=None):
+    """Скруглённый прямоугольник с безопасным радиусом.
+
+    На крайних данных высота бывает меньше двух радиусов: PIL в этом случае
+    получает y1 < y0 и падает. Радиус ограничиваем половиной меньшей стороны,
+    а при радиусе меньше пикселя рисуем обычный прямоугольник.
+    """
+    x0, x1 = min(x0, x1), max(x0, x1)
+    y0, y1 = min(y0, y1), max(y0, y1)
+    r = min(radius, int((x1 - x0) / 2), int((y1 - y0) / 2))
+    if r >= 1:
+        if corners:
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=r, fill=fill, corners=corners)
+        else:
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=r, fill=fill)
+    else:
+        draw.rectangle((x0, y0, x1, y1), fill=fill)
+
+
 def macro_shares(series: list[dict]) -> dict | None:
     """Доли белков, жиров и углеводов в калориях за период, %. None — записей с БЖУ нет."""
     p, f, c = (sum(d.get(k, 0) or 0 for d in series) * m for k, m in (("protein", 4), ("fat", 9), ("carb", 4)))
@@ -113,10 +132,12 @@ def diary_chart(series: list[dict], tdee: int | None = None, weights: list[dict]
                 h = (bottom - top) * v / ymax
                 y2 = y - h
                 last = j == len(segs) - 1
-                if last:
-                    draw.rounded_rectangle((cx - bw / 2, y2, cx + bw / 2, y), radius=min(4, int(bw / 3)), fill=col, corners=(True, True, False, False))
-                else:
-                    draw.rectangle((cx - bw / 2, y2 + (2 if h > 5 else 0), cx + bw / 2, y), fill=col)   # зазор между частями столбика
+                if h >= 1:                                        # тоньше пикселя не рисуем, но стек не сдвигаем
+                    if last:
+                        _round_rect(draw, cx - bw / 2, y2, cx + bw / 2, y, min(4, int(bw / 3)), col, corners=(True, True, False, False))
+                    else:
+                        top_y = y2 + (2 if h > 5 else 0)          # зазор между частями столбика
+                        draw.rectangle((cx - bw / 2, min(top_y, y), cx + bw / 2, max(top_y, y)), fill=col)
                 y = y2
         else:
             draw.line((cx - bw / 4, bottom - 2, cx + bw / 4, bottom - 2), fill=LINE, width=4)
@@ -125,7 +146,7 @@ def diary_chart(series: list[dict], tdee: int | None = None, weights: list[dict]
         _dashed(draw, left, right, Y(tdee), INK, width=2)
         t = f"расход ≈ {_fmt(tdee)}"
         tw = draw.textlength(t, font=f_small)
-        draw.rounded_rectangle((right - tw - 12, Y(tdee) - 32, right, Y(tdee) - 4), radius=6, fill=BG)   # подложка: подпись не сливается со столбиками
+        _round_rect(draw, right - tw - 12, Y(tdee) - 32, right, Y(tdee) - 4, 6, BG)   # подложка: подпись не сливается со столбиками
         draw.text((right - tw - 6, Y(tdee) - 30), t, font=f_small, fill=INK)
 
     axis = bottom
@@ -167,7 +188,7 @@ def diary_chart(series: list[dict], tdee: int | None = None, weights: list[dict]
     if any_none:
         legend.append((NO_MACRO, "без БЖУ"))
     for col, name in legend:
-        draw.rounded_rectangle((x, ly + 4, x + 22, ly + 22), radius=4, fill=col)
+        _round_rect(draw, x, ly + 4, x + 22, ly + 22, 4, col)
         draw.text((x + 30, ly), name, font=f_small, fill=INK)
         x += 30 + int(draw.textlength(name, font=f_small)) + 30
     if has_w:
