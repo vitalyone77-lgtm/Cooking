@@ -81,7 +81,7 @@ check("1. beep звонит всегда",
 check("1. контракт таймеров шагов не сломан",
       all(x in html for x in ["data-tm-start", "data-tm-stop", "tm run", "tm ok", "tm end",
                               "можно снимать", "Время вышло", "сигнал на"]))
-check("1. версия кэша SW поднята до v38", 'kitchen-shell-v38' in swjs and 'kitchen-shell-v37' not in swjs)
+check("1. версия кэша SW поднята до v39", 'kitchen-shell-v39' in swjs and 'kitchen-shell-v38' not in swjs)
 check("1. test_cook_sw подключён к run_all.sh",
       "test_cook_sw" in open(os.path.join(PROJ, "tests", "run_all.sh"), encoding="utf-8").read())
 
@@ -214,6 +214,8 @@ swClick(btn("reset"));
 out.reset=SW.s==="idle"&&q(".sw-pill")===null&&activeI===0;
 
 swClick(btn("start"));
+swClick(btn("gear"));
+for(var i=0;i<4;i++)swClick(btn("dec"));
 NOW+=60000;SW.tick();
 var ringBeeps=beeps.length,ringToasts=toasts.length,ringVib=vibrations.length;
 out.ring=SW.s==="run"&&SW.ring===true&&q(".sw-pill.ring")!==null&&ringBeeps===1&&ringToasts===1;
@@ -223,6 +225,8 @@ out.ringOnce=beeps.length===ringBeeps&&toasts.length===ringToasts&&vibrations.le
 
 swClick(btn("reset"));
 swClick(btn("start"));
+swClick(btn("gear"));
+for(var i=0;i<4;i++)swClick(btn("dec"));
 NOW+=70000;document.hidden=false;
 var vis=docL["visibilitychange"]||[];
 for(var i=0;i<vis.length;i++)vis[i]();
@@ -239,18 +243,43 @@ swClick(btn("reset"));
 out.noIntervals=activeI===0;
 
 var saved={};try{saved=JSON.parse(store["cook_sw"]||"{}");}catch(e){}
-out.saved=saved.s==="idle"&&typeof saved.alarm==="number"&&saved.alarm===1&&typeof saved.touched==="boolean";
+out.saved=saved.s==="idle"&&typeof saved.alarm==="number"&&saved.alarm===0&&typeof saved.touched==="boolean";
 out.savedTouched=saved.touched===false;
 
 console.log(JSON.stringify(out));
 '''
 
+# Отдельный прогон: в localStorage уже лежит старый alarm; новый запуск должен быть чистым.
+NODE_PRELOAD = NODE.split("__SWJS__")[0] + r'''
+store["cook_sw"]=JSON.stringify({s:"idle",t0:0,acc:0,alarm:1,ring:false,touched:true});
+__SWJS__
+
+function btn(sw){return makeNode("button",{"data-sw":sw},null);}
+function q(sel){return swRoot.querySelector(sel);}
+function pct(){var p=q(".sw-pill");return p?p.style.getPropertyValue("--p"):"";}
+function pnum(){var v=pct();return v?parseFloat(v):NaN;}
+var out={};
+
+SW.mount();
+out.loadedAlarm=SW.alarm===1&&SW.touched===true;
+swClick(btn("start"));
+out.cleanAlarm=SW.alarm===0&&SW.touched===false;
+out.noBadge=q(".sw-badge")===null;
+out.savedClean=(function(){var s={};try{s=JSON.parse(store["cook_sw"]||"{}");}catch(e){}return s.alarm===0&&s.touched===false;})();
+NOW+=30000;SW.tick();
+out.noProgress=!(pnum()>0);
+swClick(btn("gear"));
+out.gearFive=SW.alarm===5&&q(".sw-badge")!==null&&q(".sw-badge").textContent==="5";
+NOW+=120000;SW.tick();
+var gp=pnum();
+out.gearScale=gp>0&&gp<=100;
+
+console.log(JSON.stringify(out));
+'''
+
 if sw_js:
-    js = NODE.replace("__SWJS__", sw_js)
-    node = shutil.which("node")
-    if not node:
-        print("PASS нет node: поведенческие проверки пропущены")
-    else:
+    def run_node(template):
+        js = template.replace("__SWJS__", sw_js)
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
             f.write(js)
             name = f.name
@@ -258,14 +287,20 @@ if sw_js:
             r = subprocess.run([node, name], capture_output=True, text=True,
                                encoding="utf-8", timeout=20)
             lines = [x for x in (r.stdout or "").splitlines() if x.strip()]
-            res = json.loads(lines[-1]) if lines else {"stderr": r.stderr[:300]}
+            return json.loads(lines[-1]) if lines else {"stderr": r.stderr[:300]}
         except Exception as e:
-            res = {"error": str(e)}
+            return {"error": str(e)}
         finally:
             try:
                 os.unlink(name)
             except OSError:
                 pass
+
+    node = shutil.which("node")
+    if not node:
+        print("PASS нет node: поведенческие проверки пропущены")
+    else:
+        res = run_node(NODE)
         check("2. Node: старт из покоя без кнопки звука, alarm 0",
               res.get("idle") and res.get("noMuteKey") and res.get("run") and res.get("t5"), res)
         check("2. Node: на кнопке запуска SVG, а не треугольник", res.get("icon"), res)
@@ -282,6 +317,13 @@ if sw_js:
         check("2. Node: возврат при сигнале повторяет вибрацию", res.get("revibrate"), res)
         check("2. Node: после сброса активных интервалов нет, touched сохранён",
               res.get("noIntervals") and res.get("saved") and res.get("savedTouched"), res)
+
+        pre = run_node(NODE_PRELOAD)
+        check("2. Node: старый alarm в cook_sw не протекает в новый запуск",
+              pre.get("loadedAlarm") and pre.get("cleanAlarm") and pre.get("noBadge") and
+              pre.get("savedClean") and pre.get("noProgress"), pre)
+        check("2. Node: после чистого старта шестерёнка даёт 5 мин",
+              pre.get("gearFive") and pre.get("gearScale"), pre)
 else:
     check("2. Node: блок COOKSW найден", False, "нет блока с var SW=")
 
