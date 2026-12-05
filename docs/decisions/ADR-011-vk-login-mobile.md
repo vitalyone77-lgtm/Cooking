@@ -5,7 +5,7 @@
 | Статус | принято |
 | Дата | 05.12.2026 |
 | Автор | команда проекта |
-| Ветка / коммит | `fix/vk-login-mobile` → `c02cd33` |
+| Ветка / коммит | `fix/vk-login-mobile` → `c02cd33` (merge `ff4d9f0`) |
 | Связанные документы | `docs/ARCHITECTURE.md` §4.9, `docs/STATE.md` |
 
 ## Контекст
