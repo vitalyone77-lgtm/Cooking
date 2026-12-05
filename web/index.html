@@ -1234,7 +1234,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       });
     });
   }
-  // код входа создаём заранее (кнопка — настоящая ссылка t.me, её не блокирует браузер), живёт 10 минут
+  // код входа создаём заранее (кнопка — ссылка на свой /api/vk/go, сервер сам уводит на ВК), живёт 10 минут
   // вход через VK ID: обычный переход на страницу ВК, код меняется на токен на сервере
   var VKST=null,VKWAITING=null;
   // какие контейнеры уже заполнены; сбрасываем перед новой вставкой HTML (кэш или свежие данные)
@@ -1242,15 +1242,15 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function mountReset(){VK_BOX=null;TG_BOX=null;}
   function vkStart(){
     if(VKST&&Date.now()-VKST.ts<8*60*1000)return Promise.resolve(VKST);
-    return once("vk",function(){return call("POST","/api/vk/start").then(function(j){VKST={url:j.url,state:j.state,ts:Date.now()};return VKST;});});
+    return once("vk",function(){return call("POST","/api/vk/start").then(function(j){VKST={go:j.go||("/api/vk/go?state="+encodeURIComponent(j.state)),state:j.state,ts:Date.now()};return VKST;});});
   }
   function vkMount(){
     var box=document.getElementById("vk-btn");if(!box||!ME||!ME.vk_app)return;
     if(VK_BOX===box||box.getAttribute("data-mounted")==="1")return;
     VK_BOX=box;box.setAttribute("data-mounted","1");
-    // кнопка видна сразу; ссылку на ВК готовим в фоне, чтобы не ждать сеть
+    // кнопка видна сразу; same-origin ссылку на /api/vk/go готовим в фоне, чтобы не ждать сеть
     box.innerHTML='<a class="btn" data-vk-go="1" href="#" role="button">Войти через ВКонтакте</a><p class="sub" style="margin:8px 0 0;font-size:13px">Если вход ходит по кругу, откройте сайт в другом браузере: в Опере на телефоне такое бывает.</p><div id="vk-wait"></div>';
-    vkStart().then(function(v){var a=box.querySelector("[data-vk-go]");if(a)a.setAttribute("href",v.url);})
+    vkStart().then(function(v){var a=box.querySelector("[data-vk-go]");if(a)a.setAttribute("href",v.go);})
       .catch(function(e){box.innerHTML='<p class="sub" style="margin:0">'+esc(e.message)+'</p>';});
   }
   // вход мог завершиться в окне приложения ВК: эта вкладка ждёт и сама открывает профиль
@@ -1765,9 +1765,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     }
     if(b=t.closest("[data-tab-go]")){show(b.getAttribute("data-tab-go"));return;}
     if(b=t.closest("[data-vk-go]")){
-      if(VKST&&VKST.url){vkWait();return;}                     // ссылка готова — обычный переход
-      ev.preventDefault();                                      // ещё готовим: не уходим на «#»
-      vkStart().then(function(v){vkWait();location.href=v.url;},function(e){alert(e.message);});
+      ev.preventDefault();                                      // всегда через свой /api/vk/go: внешнюю ссылку перехватывают Android/Opera
+      vkStart().then(function(v){vkWait();location.href=v.go;},function(e){alert(e.message);});
       return;
     }
     if(b=t.closest("[data-link-go]")){
