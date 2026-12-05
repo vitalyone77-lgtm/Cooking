@@ -1371,23 +1371,23 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   /*NAV*/
   function mountButtons(){if(cur==="profile"||cur==="settings"){vkMount();tgMount();}}
   function show(tab){
-    SW.unmount();
+    if(!main.querySelector(".acc.open .step"))SW.unmount();
     cur=tab;ls("tab",tab);setHash(tab);
     Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(t){t.setAttribute("aria-selected",t.getAttribute("data-tab")===(tab==="settings"||tab==="label"||tab==="friends"?"profile":tab==="combo"?"favs":tab));});
-    if(tab==="new"){viewNew();window.scrollTo(0,0);return;}
+    if(tab==="new"){SW.unmount();viewNew();window.scrollTo(0,0);return;}
     var key=vcKey(tab),had=CACHED[tab]&&VC[key];
     mountReset();
     main.innerHTML=had?VC[key]:'<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
     window.scrollTo(0,0);
     if(had)mountButtons();
-    if(had&&main.querySelector(".acc.open .step"))SW.mount();
+    if(had&&main.querySelector(".acc.open .step"))SW.mount();else if(had)SW.unmount();
     OFFLINE=false;
     Promise.resolve(VIEWS[tab]()).then(function(h){
       if(cur!==tab)return;                                   // пока грузилось, человек ушёл на другую вкладку
       if(OFFLINE)h=offlineBanner()+h;
       if(CACHED[tab]){VC[key]=h;vcSave();}
       if(had&&h===had)return;
-      var apply=function(){if(cur!==tab)return;var y=window.scrollY;mountReset();main.innerHTML=h;if(had)window.scrollTo(0,y);if(Object.keys(TM).length)tmEnsureTick();mountButtons();if(main.querySelector(".acc.open .step"))SW.mount();};
+      var apply=function(){if(cur!==tab)return;var y=window.scrollY;mountReset();main.innerHTML=h;if(had)window.scrollTo(0,y);if(Object.keys(TM).length)tmEnsureTick();mountButtons();if(main.querySelector(".acc.open .step"))SW.mount();else SW.unmount();};
       if(had&&typing())main.addEventListener("focusout",function once(){main.removeEventListener("focusout",once);setTimeout(apply,0);});
       else apply();
     }).catch(function(e){if(cur===tab&&!had)fail(e);});
