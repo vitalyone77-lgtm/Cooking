@@ -1,7 +1,7 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
 > На 05.12.2026. main (релиз): `c5067a6`; прод: `c5067a6` (версия из deploy.sh).
-> последний коммит `6c12988`, менявший код (его считает drift-check).
+> последний коммит `c02cd33`, менявший код (его считает drift-check).
 > Коммиты одних документов после релиза сдвигают HEAD, но не версию на проде.
 
 ---
@@ -13,7 +13,7 @@
 | **Ядро** | `search.py`, `ai.py`, `prompts.py`, `shopping.py`, `recipe_math.py`, `missing.py` | общие для бота и сайта, используются всеми режимами |
 | **Режимы** | `day_menu.py` (меню на день), `week_menu.py` (план на 3 дня), `book.py` (книга рецептов) | есть тесты `test_book`, `test_combo`, `test_shelfcook` |
 | **Telegram-бот** | `bot.py` + 11 роутеров (`bot_cook`, `bot_profile`, `bot_shop`, `bot_extras`, `bot_kbju`, `bot_vision`, `bot_diary`, `bot_social`, `bot_promo`, `bot_book`, `digest`) | тесты `test_v2_bot`, `test_buttons`, `test_diary`, `test_bot_book`, `test_kbju` и др. |
-| **Сайт** | `web_api.py` (108 маршрутов), `web/index.html`, `web_db.py`, `web_pdf.py` | тесты `test_v2_web`, `test_cards_pages`, `test_job_js` |
+| **Сайт** | `web_api.py` (119 маршрутов), `web/index.html`, `web_db.py`, `web_pdf.py` | тесты `test_v2_web`, `test_cards_pages`, `test_job_js` |
 | **Данные** | `accounts.py` (`accounts.db`, 33 таблицы, включая `promo_codes`/`promo_used`, `partners.share`/`owner_tg`, `shop_lists.saved`, `ai_foods.source`/`verified`/`suspect`), `usage.py` (`usage.db`), `web_db.py` (`web_data/web.db`), `jsonio.py`, `fsm_store.py` | SQLite + атомарная запись JSON, анкеты переживают перезапуск |
 | **Деньги** | `plans.py`, `stars_rate.py`, `payanyway.py`, `referrals.py`, `partners.py` | тесты `test_payanyway`, `test_stars`, `test_friends`, `test_promo` |
 | **Эксплуатация** | `backup.py`, `alerts.py`, `analytics.py`, `feedback.py` | ночные копии, тревоги, воронка |
@@ -24,7 +24,7 @@
 - **67 тестов** в `tests/`; **61** подключены к `tests/run_all.sh`, **6** — нет.
   Пять UI-тестов (`test_ui1`, `test_ui2`, `test_ui_missing`, `test_ui_offline`, `test_ui_timers`)
   требуют `cdp`/`pymupdf` и без них дают SKIP. `test_load` запускается отдельно для бота и сайта
-  (два режима нагрузки). Полный прогон на сервере 05.12.2026: 67 файлов, 61 rc=0, 6 SKIP, 2020 PASS.
+  (два режима нагрузки). Полный прогон на сервере 05.12.2026: 67 файлов, 61 rc=0, 6 SKIP, 2044 PASS.
 - Тесты в этой среде **не запускались**: раннер рассчитан на Linux-копию в `/tmp/ct`.
 
 ### Что вошло 05.12.2026
@@ -60,8 +60,16 @@
   сброс, сигнал один раз, вибрация, возврат на вкладку, повтор вибрации, сброс `touched`,
   старый `alarm` в `cook_sw` не протекает в новый запуск, остановка общего интервала).
   В `run_all.sh` 61 сценарий.
-- **Прогон 05.12.2026.** Цикл по `tests/test_*.py`: 67 файлов, 61 rc=0, 6 SKIP, 2036 PASS.
-  `sh tests/run_all.sh`: 61/61 rc=0, 2036 PASS; `test_load` бот 8,1 с, сайт 8,5 с.
+- **Вход ВК на мобильных.** `POST /api/vk/start` добавил в ссылку ВК `prompt=login` и сохраняет
+  готовый адрес в сессии `vkst:<state>`; клиенту отдаётся same-origin `go=/api/vk/go?state=…`.
+  Новый `GET /api/vk/go` проверяет `state` и cookie `vk_st` (`hmac.compare_digest`) и отдаёт
+  `302` на ВК с `Cache-Control: no-store`; при чужом/просроченном `state` — `400`. Кнопка
+  `[data-vk-go]` в `web/index.html` больше не получает внешний `href` на `id.vk.ru`: `vkMount`
+  ставит `v.go`, обработчик всегда `preventDefault()` → `vkWait()` → `location.href=v.go`.
+  Так Android/Opera не перехватывают переход как App Link. Новый маршрут — 119-й в `web_api.py`.
+  `web/sw.js` — `kitchen-shell-v40`. Тест `test_vk_login` — 50 проверок (было 42).
+- **Прогон 05.12.2026.** Цикл по `tests/test_*.py`: 67 файлов, 61 rc=0, 6 SKIP, 2044 PASS.
+  `sh tests/run_all.sh`: 61/61 rc=0, 2044 PASS; `test_load` бот 8,2 с, сайт 9,0 с.
 - **Выкладка.** Код `6c12988`, до этого `a32ec77`, `01f8ddf`, `d3492f0`, `a7a1e48`; merge `c5067a6`; релиз и прод — `c5067a6`.
 
 ### Что вошло 04.12.2026
@@ -90,7 +98,7 @@
 - **Единая витрина** `/admin/api/links` и флаг `aggregate` у строки «друзья».
 - **Шаринг**: системный лист основным путём, видимая ссылка — запасным.
 - **Wake Lock**: компактный чекбокс «Не гасить экран», тихая деградация.
-- **Скорость**: SW stale-while-revalidate (`kitchen-shell-v37`), ленивая Метрика, GZip, опрос вместо
+- **Скорость**: SW stale-while-revalidate (`kitchen-shell-v40`), ленивая Метрика, GZip, опрос вместо
   полной перерисовки; HTTP/2 и `X-Process-Time` (`uht`) — на сервере, не в репозитории.
 
 ### Что вошло 02.12.2026
@@ -149,6 +157,7 @@
 
 | Дата | Коммит | Что сделано |
 |---|---|---|
+| 05.12.2026 | `c02cd33` | Сайт: вход через ВК на мобильных через same-origin `/api/vk/go` |
 | 05.12.2026 | `c5067a6` | Merge: новый запуск секундомера сбрасывает старый сигнал |
 | 05.12.2026 | `6c12988` | Сайт: новый запуск секундомера сбрасывает старый сигнал |
 | 05.12.2026 | `a32ec77` | Сайт: SVG-иконка секундомера и дефолт 5 минут на шестерёнке |
