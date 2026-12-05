@@ -998,11 +998,11 @@ def vk_start(x_device: str | None = Header(default=None)):
         raise HTTPException(429, "Слишком много попыток входа — попробуйте через час.")
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    accounts.sess_set(f"vkst:{state}", {"dev": dev_id, "v": verifier, "ts": time.time()})
     url = config.VK_ID_API_URL.rstrip("/") + "/authorize?" + urlencode({
         "response_type": "code", "client_id": config.VK_CLIENT_ID, "scope": "vkid.personal_info", "redirect_uri": _vk_redirect(),
-        "state": state, "code_challenge": challenge, "code_challenge_method": "s256"})
-    resp = JSONResponse({"url": url, "state": state})
+        "state": state, "code_challenge": challenge, "code_challenge_method": "s256", "prompt": "login"})
+    accounts.sess_set(f"vkst:{state}", {"dev": dev_id, "v": verifier, "ts": time.time(), "url": url})
+    resp = JSONResponse({"url": url, "go": "/api/vk/go?" + urlencode({"state": state}), "state": state})
     resp.set_cookie("vk_st", state, max_age=VK_START_TTL, httponly=True, secure=True, samesite="lax", path="/api/vk")
     return resp
 
@@ -1017,6 +1017,26 @@ def _vk_page(title: str, text: str, form: str = "") -> HTMLResponse:
 def _vk_pending(state: str) -> dict | None:
     p = accounts.sess_get(f"vkst:{state}") if state else None
     return p if p and not p.get("done") and time.time() - p.get("ts", 0) <= VK_START_TTL else None
+
+
+@app.get("/api/vk/go")
+def vk_go(request: Request, state: str = ""):
+    """Переход на страницу ВК через свой домен.
+
+    Кнопка на сайте — обычная same-origin ссылка `/api/vk/go?state=…`: Android/Opera
+    не перехватывают её как внешнюю ссылку и не уводят в маркет. Сам переход на ВК
+    делает сервер после проверки state и cookie vk_st, которую поставил этот же браузер.
+    """
+    if not config.VK_LOGIN:
+        raise HTTPException(404, "Вход через ВКонтакте выключен")
+    p = _vk_pending(state)
+    if not p or not p.get("url"):
+        raise HTTPException(400, "Ссылка устарела — начните вход ещё раз")
+    if not hmac.compare_digest(request.cookies.get("vk_st", "").encode(), state.encode()):
+        raise HTTPException(400, "Ссылка устарела — начните вход ещё раз")
+    resp = RedirectResponse(p["url"], status_code=302)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 def _vk_finish(state: str, p: dict, code: str, device_id: str) -> None:

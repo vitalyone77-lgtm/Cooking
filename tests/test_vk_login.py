@@ -1,6 +1,7 @@
 """Вход на сайте через VK ID: сервер верит только ответу ВК, аккаунт ВК не путается с Telegram, избранное переносится."""
 import os
 import sys
+from urllib.parse import parse_qs, urlparse
 
 PROJ = "/tmp/ct"
 os.chdir(PROJ)
@@ -126,9 +127,36 @@ config.VK_LOGIN = False
 check("если вход выключен, кнопка скрыта и вход закрыт", cl.get("/api/me", headers=H).json()["vk_app"] == "" and cl.post("/api/vk/login", json={"access_token": TOKEN}, headers=H).status_code == 404)
 config.VK_LOGIN = True
 
+# ---------- мобильный вход: same-origin /api/vk/go вместо внешней ссылки ----------
+r = cl.post("/api/vk/start", headers=H)
+sj = r.json()
+q = parse_qs(urlparse(sj.get("url", "")).query)
+check("старт входа: в ссылке ВК есть prompt=login и state",
+      r.status_code == 200 and q.get("prompt") == ["login"] and q.get("state") == [sj.get("state")], str(sj)[:300])
+check("старт входа: кнопке отдаётся same-origin /api/vk/go, а не внешний адрес",
+      str(sj.get("go", "")).startswith("/api/vk/go?state=") and sj.get("state", "?") in sj.get("go", ""), str(sj)[:300])
+
+GO = sj.get("go") or "/api/vk/go?state=unknown"
+r = cl.get(GO, cookies={"vk_st": sj.get("state", "")}, follow_redirects=False)
+loc = r.headers.get("location", "")
+check("с cookie vk_st: 302 на страницу ВК с prompt=login и тем же state",
+      r.status_code in (302, 303) and loc.startswith("https://id.vk.ru/authorize")
+      and "prompt=login" in loc and ("state=" + sj.get("state", "")) in loc, f"{r.status_code} {loc}")
+cl.cookies.clear()
+r = cl.get(GO, follow_redirects=False)
+check("без cookie vk_st перехода на ВК нет", r.status_code == 400 and "location" not in r.headers, str(r.status_code))
+r = cl.get(GO, cookies={"vk_st": "wrong-state"}, follow_redirects=False)
+check("чужая cookie vk_st не пускает", r.status_code == 400 and "location" not in r.headers, str(r.status_code))
+r = cl.get("/api/vk/go?state=unknown", cookies={"vk_st": "unknown"}, follow_redirects=False)
+check("неизвестный state не пускает", r.status_code == 400 and "location" not in r.headers, str(r.status_code))
+
 # страница
 html = open("web/index.html", encoding="utf-8").read()
 check("на странице есть карточка «Войти через ВКонтакте» и вход переходом", "Войти через ВКонтакте" in html and "/api/vk/start" in html and "@vkid/sdk" not in html)
+check("на странице нет прямого href на id.vk.ru: кнопка ходит через свой /api/vk/go",
+      'setAttribute("href",v.url)' not in html and "location.href=v.go" in html and "vkMount" in html, "")
+check("кэш SW поднят до v40 под новый маршрут входа",
+      "kitchen-shell-v40" in open("web/sw.js", encoding="utf-8").read())
 
 # ---------- объединение ВК и Telegram ----------
 def vk_login(token_dev, vk_id):
