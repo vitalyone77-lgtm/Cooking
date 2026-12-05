@@ -521,10 +521,10 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function swClick(b){
     var a=b&&b.getAttribute?b.getAttribute("data-sw"):"";
     if(!a)return;
-    if(a==="start"){SW.s="run";SW.t0=Date.now();SW.acc=0;SW.ring=false;SW.setOpen=false;swSave();swRender();swLoopSync();return;}
+    if(a==="start"){SW.s="run";SW.t0=Date.now();SW.acc=0;SW.ring=false;SW.setOpen=false;SW.alarm=0;SW.touched=false;swSave();swRender();swLoopSync();return;}
     if(a==="pause"){if(SW.s!=="run")return;SW.acc=swElapsed();SW.s="pause";SW.ring=false;SW.setOpen=false;swSave();swRender();swLoopSync();return;}
     if(a==="resume"){if(SW.s!=="pause")return;SW.t0=Date.now();SW.s="run";SW.ring=false;swSave();swRender();swLoopSync();return;}
-    if(a==="reset"){SW.s="idle";SW.t0=0;SW.acc=0;SW.ring=false;SW.setOpen=false;SW.touched=false;swSave();swRender();swLoopSync();return;}
+    if(a==="reset"){SW.s="idle";SW.t0=0;SW.acc=0;SW.ring=false;SW.setOpen=false;SW.alarm=0;SW.touched=false;swSave();swRender();swLoopSync();return;}
     if(a==="gear"){
       if(!SW.setOpen&&SW.alarm===0&&!SW.touched){SW.alarm=5;swSave();}   // удобный старт: от 5 минут шагать в обе стороны
       SW.setOpen=!SW.setOpen;swRender();return;
