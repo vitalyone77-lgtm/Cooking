@@ -5,7 +5,7 @@
 | Статус | принято |
 | Дата | 05.12.2026 |
 | Автор | команда проекта |
-| Ветка / коммит | `feature/cook-stopwatch` → `d3492f0` (merge `e275b13`) |
+| Ветка / коммит | `feature/cook-stopwatch` → `d3492f0`, уточнение `a7a1e48` (merge `2f2ff10`) |
 | Связанные документы | `docs/ARCHITECTURE.md` §4.9, `docs/STATE.md`, `docs/owner_guide.md` §12 |
 
 ## Контекст
