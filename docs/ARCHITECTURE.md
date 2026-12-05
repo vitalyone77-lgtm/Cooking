@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `b3224ed` от 04.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `d3492f0` от 05.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 64 скрипта в `tests/` (58 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
+| Тесты | 67 скриптов в `tests/` (61 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
 
 ---
 
@@ -53,7 +53,7 @@ Cooking/
 ├── requirements.txt            # зависимости Python
 │
 ├── web/                        # клиентская часть сайта (без сборки)
-│   ├── index.html              # всё приложение: форма, меню, избранное, PDF, таймеры
+│   ├── index.html              # всё приложение: форма, меню, избранное, PDF, таймеры, секундомер
 │   ├── admin.html              # страница админки
 │   ├── manifest.webmanifest    # PWA-манифест
 │   ├── sw.js                   # service worker (офлайн-режим)
@@ -69,8 +69,8 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 66 тестовых скриптов
-│   ├── run_all.sh              # 60 тестов в общем прогоне
+├── tests/                      # 67 тестовых скриптов
+│   ├── run_all.sh              # 61 тест в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
 │
@@ -277,7 +277,7 @@ Cooking/
 
 | Модуль | Ответственность |
 |---|---|
-| `web/index.html` | вся клиентская часть: форма, меню, избранное, PDF, PWA, таймеры |
+| `web/index.html` | вся клиентская часть: форма, меню, избранное, PDF, PWA, таймеры шагов, свободный секундомер |
 | `web/admin.html` | интерфейс админки |
 | `web_pdf.py` | генерация PDF (reportlab + шрифт с кириллицей) |
 | `seo_pages.py` | статические страницы `/pitanie` для поисковиков и ИИ-ассистентов |
@@ -341,7 +341,7 @@ Cooking/
 
 | Приём | Где | Детали |
 |---|---|---|
-| Service worker: stale-while-revalidate | `web/sw.js` | `CACHE = "kitchen-shell-v35"`, `NET_TIMEOUT = 1800` мс; оболочка из кеша, сеть — в фоне |
+| Service worker: stale-while-revalidate | `web/sw.js` | `CACHE = "kitchen-shell-v36"`, `NET_TIMEOUT = 1800` мс; оболочка из кеша, сеть — в фоне |
 | Ленивая Метрика | `web/index.html` | `mc.yandex.ru/metrika/tag.js` подключается после `load` |
 | HTTP/2 + keepalive | сервер (nginx) | один TLS-коннект на все ресурсы; в репозитории конфига нет |
 | SSR списка + опрос | `shoplists.py` | готовый HTML `/l/{id}`, изменения — опрос раз в 10 с |
@@ -351,6 +351,7 @@ Cooking/
 | Один запрос вместо пачки | `web/index.html` (`once`, `FLIGHT`) | `loadMe`, `vkStart`, `linkCode` делят in-flight промис: два одновременных вызова дают один сетевой запрос |
 | Кнопки входа без ожидания | `web/index.html` (`vkMount`, `tgMount`) | кнопка ВК рисуется сразу, `POST /api/vk/start` идёт в фоне; карточка профиля не ждёт `link/start` |
 | Меню параллельно | `web/index.html` (`viewMenus`) | `/api/day` и `/api/week` стартуют до ответа `/api/overview`, выбранный вариант повторно не запрашивается |
+| Свободный секундомер | `web/index.html` (`SW`, `swClick`, `swLoopSync`, `SW.tick`) | отдельное состояние `cook_sw`, время только по `Date.now()`; один общий цикл 250 мс с `tmTick()`, запускается при активных таймерах шагов или `run` |
 
 ### 4.10. КБЖУ-справка (декабрь 2026)
 
