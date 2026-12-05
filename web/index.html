@@ -488,7 +488,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   document.addEventListener("visibilitychange",function(){if(!document.hidden&&Object.keys(TM).length)tmEnsureTick();});
   /*COOKSW-START*/
   // свободный секундомер на странице рецепта: отдельное состояние cook_sw, не таймеры шагов
-  var SW={s:"idle",t0:0,acc:0,alarm:0,ring:false,setOpen:false};
+  var SW={s:"idle",t0:0,acc:0,alarm:0,ring:false,setOpen:false,touched:false};
   (function(){
     try{var j=JSON.parse(ls("cook_sw")||"null");
       if(j&&typeof j==="object"){
@@ -498,11 +498,12 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
         SW.acc=+j.acc>0?+j.acc:0;
         SW.alarm=typeof j.alarm==="number"?Math.max(0,Math.min(180,Math.round(j.alarm))):0;
         SW.ring=!!j.ring;
+        SW.touched=!!j.touched;
         if(SW.s!=="run")SW.ring=false;
       }
     }catch(e){}
   })();
-  function swSave(){try{ls("cook_sw",JSON.stringify({s:SW.s,t0:SW.t0,acc:SW.acc,alarm:SW.alarm,ring:SW.ring}));}catch(e){}}
+  function swSave(){try{ls("cook_sw",JSON.stringify({s:SW.s,t0:SW.t0,acc:SW.acc,alarm:SW.alarm,ring:SW.ring,touched:SW.touched}));}catch(e){}}
   function swFmt(ms){var t=Math.max(0,Math.floor(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t%3600/60),s2=t%60;return (h?h+":"+(m<10?"0":""):(m<10?"0":""))+m+":"+(s2<10?"0":"")+s2;}
   function swElapsed(){return SW.acc+(SW.s==="run"?Date.now()-SW.t0:0);}
   function swPct(ms){return SW.alarm>0?Math.min(100,Math.max(0,ms/(SW.alarm*60000)*100)):0;}
@@ -510,21 +511,24 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function swVibrate(){try{if(navigator.vibrate)navigator.vibrate([250,120,250,120,350]);}catch(e){}}
   function swSetHTML(){return '<div class="sw-set"><button class="sw-step" data-sw="dec" aria-label="Меньше на минуту">−</button><span class="sw-set-v">'+(SW.alarm?SW.alarm+" мин":"выкл")+'</span><button class="sw-step" data-sw="inc" aria-label="Больше на минуту">+</button></div>';}
   function swHTML(){
-    if(SW.s==="idle")return '<button class="sw-round sw-start" data-sw="start" aria-label="Запустить секундомер">▶</button>';
+    if(SW.s==="idle")return '<button class="sw-round sw-start" data-sw="start" aria-label="Запустить секундомер"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 10.2v3.3l2.1 2.1"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3"/><path d="M19.2 6.2l1.5-1.5"/></svg></button>';
     if(SW.s==="pause")return '<span class="sw-pill pause" style="--p:'+swPctStr(SW.acc)+'"><b class="sw-time">'+swFmt(SW.acc)+'</b><button class="sw-round" data-sw="resume" aria-label="Продолжить">▶</button><button class="sw-round" data-sw="reset" aria-label="Сбросить">⟲</button></span>';
     if(SW.ring)return '<span class="sw-pill ring"><b class="sw-ring">🔔 '+SW.alarm+' мин · готово</b><button class="sw-x" data-sw="reset" aria-label="Сбросить сигнал">✕</button></span>';
     return '<span class="sw-pill run" style="--p:'+swPctStr(swElapsed())+'"><button class="sw-time" data-sw="pause" aria-label="Пауза">'+swFmt(swElapsed())+'</button><button class="sw-gear" data-sw="gear" aria-label="Настройки сигнала">⚙'+(SW.alarm?'<b class="sw-badge">'+SW.alarm+'</b>':'')+'</button></span>'+(SW.setOpen?swSetHTML():"");
   }
   function swRender(){var r=document.getElementById("sw");if(!r||r.hidden)return;r.innerHTML=swHTML();}
-  function swSet(d){SW.alarm=Math.max(0,Math.min(180,SW.alarm+d));swSave();swRender();}
+  function swSet(d){SW.alarm=Math.max(0,Math.min(180,SW.alarm+d));SW.touched=true;swSave();swRender();}
   function swClick(b){
     var a=b&&b.getAttribute?b.getAttribute("data-sw"):"";
     if(!a)return;
     if(a==="start"){SW.s="run";SW.t0=Date.now();SW.acc=0;SW.ring=false;SW.setOpen=false;swSave();swRender();swLoopSync();return;}
     if(a==="pause"){if(SW.s!=="run")return;SW.acc=swElapsed();SW.s="pause";SW.ring=false;SW.setOpen=false;swSave();swRender();swLoopSync();return;}
     if(a==="resume"){if(SW.s!=="pause")return;SW.t0=Date.now();SW.s="run";SW.ring=false;swSave();swRender();swLoopSync();return;}
-    if(a==="reset"){SW.s="idle";SW.t0=0;SW.acc=0;SW.ring=false;SW.setOpen=false;swSave();swRender();swLoopSync();return;}
-    if(a==="gear"){SW.setOpen=!SW.setOpen;swRender();return;}
+    if(a==="reset"){SW.s="idle";SW.t0=0;SW.acc=0;SW.ring=false;SW.setOpen=false;SW.touched=false;swSave();swRender();swLoopSync();return;}
+    if(a==="gear"){
+      if(!SW.setOpen&&SW.alarm===0&&!SW.touched){SW.alarm=5;swSave();}   // удобный старт: от 5 минут шагать в обе стороны
+      SW.setOpen=!SW.setOpen;swRender();return;
+    }
     if(a==="inc"){if(swHeld){swHeld=false;return;}swSet(1);return;}
     if(a==="dec"){if(swHeld){swHeld=false;return;}swSet(-1);return;}
   }

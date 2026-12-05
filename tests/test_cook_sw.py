@@ -1,8 +1,9 @@
 """Свободный секундомер на странице рецепта.
 
 Статика: маркеры, ключ cook_sw, отсутствие кнопки звука и cook_mute, дефолт
-alarm:0, прогресс-шкала --p, красный овал сигнала, прямой navigator.vibrate,
-степпер, состояния, контракт таймеров шагов, версия кэша. Функции: переходы
+alarm:0, SVG-иконка запуска, дефолт 5 минут на шестерёнке (touched),
+прогресс-шкала --p, красный овал сигнала, прямой navigator.vibrate, степпер,
+состояния, контракт таймеров шагов, версия кэша. Функции: переходы
 idle/run/pause/ring, границы сигнала, повторный тик, возврат из свёрнутой
 вкладки и остановка общего интервала.
 """
@@ -34,6 +35,7 @@ swjs = open(os.path.join(PROJ, "web", "sw.js"), encoding="utf-8").read()
 blocks = re.findall(r"/\*COOKSW-START\*/(.*?)/\*COOKSW-END\*/", html, re.S)
 sw_js = next((b for b in blocks if "var SW=" in b), "")
 sw_css = next((b for b in blocks if "#sw{" in b), "")
+idle = sw_js[sw_js.find('if(SW.s==="idle")return'):sw_js.find('if(SW.s==="pause")')] if sw_js else ""
 
 # ---------- 1. Статика ----------
 check("1. маркеры COOKSW-START/END есть", bool(blocks), "blocks=%d" % len(blocks))
@@ -43,6 +45,13 @@ check("1. кнопки звука и ключа cook_mute нет",
 check("1. секундомер не пишет в timers", 'ls("timers"' not in sw_js and "ls('timers'" not in sw_js)
 check("1. сигнал по умолчанию выключен (alarm:0)",
       "alarm:0" in sw_js.replace(" ", "") and "):0" in sw_js)
+check("1. кнопка запуска — SVG-иконка секундомера",
+      "<svg" in idle and "▶" not in idle and "aria-hidden=\"true\"" in idle and
+      "viewBox=\"0 0 24 24\"" in idle and "circle cx=\"12\" cy=\"13.5\"" in idle)
+check("1. шестерёнка по умолчанию даёт 5 минут",
+      "SW.touched" in sw_js and "SW.alarm=5" in sw_js.replace(" ", "") and "touched:SW.touched" in sw_js)
+check("1. reset сбрасывает touched",
+      'a==="reset"' in sw_js and "SW.touched=false" in sw_js[sw_js.find('a==="reset"'):sw_js.find('a==="gear"')])
 check("1. степпер: dec/inc без пресетов",
       'data-sw="dec"' in sw_js and 'data-sw="inc"' in sw_js and "preset" not in sw_js.lower())
 check("1. состояния idle/run/pause/ring размечены",
@@ -72,7 +81,7 @@ check("1. beep звонит всегда",
 check("1. контракт таймеров шагов не сломан",
       all(x in html for x in ["data-tm-start", "data-tm-stop", "tm run", "tm ok", "tm end",
                               "можно снимать", "Время вышло", "сигнал на"]))
-check("1. версия кэша SW поднята до v37", 'kitchen-shell-v37' in swjs and 'kitchen-shell-v36' not in swjs)
+check("1. версия кэша SW поднята до v38", 'kitchen-shell-v38' in swjs and 'kitchen-shell-v37' not in swjs)
 check("1. test_cook_sw подключён к run_all.sh",
       "test_cook_sw" in open(os.path.join(PROJ, "tests", "run_all.sh"), encoding="utf-8").read())
 
@@ -160,6 +169,7 @@ var out={};
 SW.mount();
 out.idle=SW.s==="idle"&&q(".sw-start")!==null&&q(".sw-mute")===null&&SW.alarm===0&&q(".sw-badge")===null;
 out.noMuteKey=!Object.prototype.hasOwnProperty.call(store,"cook_mute");
+out.icon=q(".sw-start").querySelector("svg")!==null&&q(".sw-start").textContent.indexOf("▶")<0;
 swClick(btn("start"));
 out.run=SW.s==="run"&&q(".sw-pill.run")!==null&&q(".sw-time").textContent==="00:00"&&q(".sw-badge")===null;
 NOW+=5000;SW.tick();
@@ -167,31 +177,38 @@ out.t5=q(".sw-time").textContent==="00:05";
 out.p0=!(pnum()>0);
 
 swClick(btn("gear"));
-out.setOpen=q(".sw-set")!==null&&!q(".sw-set").hidden;
-swClick(btn("inc"));var aInc=SW.alarm;
-var badgeInc=q(".sw-badge")!==null&&q(".sw-badge").textContent==="1";
-swClick(btn("dec"));var aDec=SW.alarm;
-var badgeOff=q(".sw-badge")===null;
-for(var i=0;i<10;i++)swClick(btn("dec"));
-var aZero=SW.alarm===0&&q(".sw-set-v").textContent==="выкл";
+out.gearDefault=SW.alarm===5&&q(".sw-set")!==null&&!q(".sw-set").hidden&&
+  q(".sw-set-v").textContent==="5 мин"&&q(".sw-badge")!==null&&q(".sw-badge").textContent==="5";
+NOW+=6000;SW.tick();
+var gp=pnum();
+out.gearProgress=gp>1&&gp<6;
+
+for(var i=0;i<5;i++)swClick(btn("dec"));
+var aZero=SW.alarm===0&&q(".sw-set-v").textContent==="выкл"&&q(".sw-badge")===null;
+out.zero=aZero;
+swClick(btn("gear"));swClick(btn("gear"));
+out.manualOff=SW.alarm===0&&q(".sw-set-v").textContent==="выкл"&&q(".sw-badge")===null;
 for(var i=0;i<200;i++)swClick(btn("inc"));
 var aMax=SW.alarm===180;
 for(var i=0;i<200;i++)swClick(btn("dec"));
 var aMin=SW.alarm===0;
-out.alarm=aInc===1&&aDec===0&&aZero&&aMax&&aMin;
-out.badge=badgeInc&&badgeOff;
+out.bounds=aMax&&aMin;
 
-for(var i=0;i<5;i++)swClick(btn("inc"));
+swClick(btn("reset"));
+out.resetTouched=SW.touched===false&&SW.s==="idle";
+swClick(btn("start"));
+swClick(btn("gear"));
+out.regain=SW.alarm===5&&q(".sw-badge")!==null&&q(".sw-badge").textContent==="5";
 for(var i=0;i<4;i++)swClick(btn("dec"));
+
 NOW+=7000;SW.tick();
-var runP=pnum();
-out.progress=runP>18&&runP<22;
 swClick(btn("pause"));
-out.pause=SW.s==="pause"&&q(".sw-pill.pause")!==null&&q(".sw-time").textContent==="00:12"&&Math.abs(pnum()-20)<1;
+out.pause=SW.s==="pause"&&q(".sw-pill.pause")!==null&&q(".sw-time").textContent==="00:07"&&
+  pnum()>10&&pnum()<13;
 NOW+=10000;SW.tick();
 var frozen=q(".sw-time").textContent;
 swClick(btn("resume"));NOW+=3000;SW.tick();
-out.resume=frozen==="00:12"&&q(".sw-time").textContent==="00:15";
+out.resume=frozen==="00:07"&&q(".sw-time").textContent==="00:10";
 
 swClick(btn("reset"));
 out.reset=SW.s==="idle"&&q(".sw-pill")===null&&activeI===0;
@@ -222,7 +239,8 @@ swClick(btn("reset"));
 out.noIntervals=activeI===0;
 
 var saved={};try{saved=JSON.parse(store["cook_sw"]||"{}");}catch(e){}
-out.saved=saved.s==="idle"&&typeof saved.alarm==="number"&&saved.alarm===1;
+out.saved=saved.s==="idle"&&typeof saved.alarm==="number"&&saved.alarm===1&&typeof saved.touched==="boolean";
+out.savedTouched=saved.touched===false;
 
 console.log(JSON.stringify(out));
 '''
@@ -250,16 +268,20 @@ if sw_js:
                 pass
         check("2. Node: старт из покоя без кнопки звука, alarm 0",
               res.get("idle") and res.get("noMuteKey") and res.get("run") and res.get("t5"), res)
+        check("2. Node: на кнопке запуска SVG, а не треугольник", res.get("icon"), res)
         check("2. Node: без сигнала прогресс не растёт", res.get("p0"), res)
-        check("2. Node: степпер, границы 0..180 и «выкл»", res.get("setOpen") and res.get("alarm"), res)
-        check("2. Node: бейдж минут появляется и исчезает", res.get("badge"), res)
-        check("2. Node: прогресс-шкала --p растёт по времени", res.get("progress"), res)
+        check("2. Node: шестерёнка даёт 5 мин, бейдж и шкалу",
+              res.get("gearDefault") and res.get("gearProgress"), res)
+        check("2. Node: ручной 0 остаётся «выкл» при повторном открытии", res.get("zero") and res.get("manualOff"), res)
+        check("2. Node: границы 0..180", res.get("bounds"), res)
+        check("2. Node: reset сбрасывает touched и возвращает 5 мин", res.get("resetTouched") and res.get("regain"), res)
         check("2. Node: пауза, продолжение и сброс", res.get("pause") and res.get("resume") and res.get("reset"), res)
         check("2. Node: сигнал один раз и висит до сброса", res.get("ring") and res.get("ringOnce"), res)
         check("2. Node: при сигнале вызывается navigator.vibrate", res.get("vibrate"), res)
         check("2. Node: возврат из свёрнутой вкладки даёт сигнал", res.get("visibility"), res)
         check("2. Node: возврат при сигнале повторяет вибрацию", res.get("revibrate"), res)
-        check("2. Node: после сброса активных интервалов нет", res.get("noIntervals") and res.get("saved"), res)
+        check("2. Node: после сброса активных интервалов нет, touched сохранён",
+              res.get("noIntervals") and res.get("saved") and res.get("savedTouched"), res)
 else:
     check("2. Node: блок COOKSW найден", False, "нет блока с var SW=")
 
