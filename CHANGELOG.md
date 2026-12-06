@@ -2,6 +2,17 @@
 
 Новые записи сверху. Каждый шаг: что сделано, где посмотреть. Роадмап — в `ROADMAP.md`, структура проекта — в `PROJECT.md`.
 
+## 06.12.2026 (ВК: страница-карточка вместо «сообщенческих» фото, честные og:image и Content-Type)
+
+- **Причина.** Живой `/postvk` на `https://vk.ru/kbzum` показал: ВК принимает фото из `photos.getMessagesUploadServer`/`saveMessagesPhoto` в `wall.post` без ошибки, но **не показывает его на стене сообщества**. Запись выходит без картинки, а фоллбэк на `/r/<slug>` не срабатывает, потому что загрузка формально успешна.
+- **Только стена.** `social.vk_photo_attachment` теперь вызывает только `photos.getWallUploadServer` → upload → `photos.saveWallPhoto` с `VK_PHOTO_TOKEN`. Без токена сразу `RuntimeError("Не задан VK_PHOTO_TOKEN для загрузки фото на стену")`, без запросов к ВК; путь через альбом сообщений удалён.
+- **Страница — основной путь.** `social.publish` и `social.publish_feature` без `VK_PHOTO_TOKEN` (или при отказе загрузки) сразу создают страницу `/r/<slug>` через `accounts.pub_recipe_add(slug, title, body, image)` и прикрепляют её ссылкой. ВК показывает большую карточку с картинкой из `og:image`. `section_photo()`/`function_photo()` — только если страницу создать не удалось.
+- **Метки и тип.** `recipe_pages.image_size` берёт реальные ширину и высоту (Pillow, фоллбэк 1200×630), `recipe_pages.image_mime` определяет PNG/JPEG/WebP/GIF по сигнатуре. `web_api` отдаёт `/rimg/<slug>.png` с правильным `Content-Type`, `og:image:width/height` совпадают с файлом. Минимум ВК 537×240 соблюдается.
+- **VK_PHOTO_TOKEN (по желанию).** Пользовательский токен админа сообщества с правами `photos`, `wall`, `offline`: VK OAuth `response_type=token`, `redirect_uri=https://oauth.vk.com/blank.html`, затем `VK_PHOTO_TOKEN=...` в `.env`. Без него всё работает через карточку-ссылку.
+- **Тесты.** Красная фаза: `test_social` 1 падение, `test_social2` 1, `test_social_images` 6 + `TypeError`, `test_cards_pages` 2. Зелёная: `test_social_images` — 59, `test_social` — 31, `test_social2` — 17, `test_cards_pages` — 22, `test_lists` — 222.
+- **Прогон 06.12.2026.** `sh tests/run_all.sh`: **61/61 rc=0**, **2065 PASS**, FAIL — 0. `test_load`: бот 8,3 с, сайт 8,5 с, ошибок 0.
+- **Выкладка.** Код `b4a6382`; merge `ddcd2d8`; релиз и прод — `ddcd2d8`. Прод: health 200, живая страница отдаёт `og:image:width/height` 1024×1024 для фактического JPEG, `/rimg/...png` — `Content-Type: image/jpeg`.
+
 ## 06.12.2026 (картинки соцсетей: живые изображения в ВК, без ошибки 27)
 
 - **Проблема.** В Telegram-канале и черновике `/postvk` картинка блюда генерировалась нейросетью, а в ВК уходили статичные шаблоны альбома или карточка: `images.make_dish_image` смотрел только на `IMAGE_PROVIDER` (по умолчанию `card`), `social.publish` ставил `section_photo` раньше переданной картинки, а `vk_photo_attachment` при `VK_IMAGE_MODE=upload` вызывал `photos.getWallUploadServer` ключом сообщества — ВК отвечал кодом 27.
@@ -14,6 +25,7 @@
 - **Тесты.** `test_social_images` — 55 проверок (красная фаза на прежнем коде: 12 падений), `test_social` — 30, `test_social2` — 16, `test_tgimage` — 6, `test_lists` — 222. Проверки: без `VK_PHOTO_TOKEN` — альбом сообщений, с ним — стена; отказ ВК — страница `/r/<slug>` без «27» в ответе; живая картинка важнее шаблона раздела; `publish_feature` грузит карточку; `pick_provider` и фоллбэк на карточку.
 - **Прогон 06.12.2026.** `sh tests/run_all.sh`: **61/61 rc=0**, **2057 PASS**, FAIL — 0. `test_load`: бот 7,1 с, сайт 8,5 с, ошибок 0.
 - **Выкладка.** Код `6a73b0b` + `8cafe47`; merge `ca941a9`; релиз и прод — `ca941a9`. Прод: `IMAGE_PROVIDER=card` + `TG_IMAGE_PROVIDER=cloudflare` → `pick_provider()=cloudflare`, `VK_PHOTO_TOKEN` не задан (загрузка через альбом сообщений), health 200; боевой `vk_photo_attachment` вернул `photo-242928153_457239049`.
+- **Заменено.** Живой пост показал, что ВК не рендерит фото из альбома сообщений на стене; путь через `getMessagesUploadServer` удалён в записи выше (ADR-014).
 
 ## 05.12.2026 (ВК на мобильных: мгновенный профиль, отклик кнопки, новая вкладка)
 - **Причина.** Живой смоук в Opera на Android показал: профиль невошедшего грузится 5–10 с (всегда ждёт `/api/me`), кнопка ВК 10 с молчит, а `302` с `/api/vk/go` всё равно перехватывается App Links и уводит в RuStore.

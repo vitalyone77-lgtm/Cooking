@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `8cafe47` от 06.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `b4a6382` от 06.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -376,10 +376,10 @@ Cooking/
 | Возможность | Код | Контракт |
 |---|---|---|
 | Единый провайдер | `images.pick_provider`, `images._available`, `images.make_dish_image` | при `IMAGE_PROVIDER=card` берётся доступный `TG_IMAGE_PROVIDER` (`free`/`cloudflare`/`leonardo`); иначе `card`; при сбое сети — `cards.make_card` |
-| Живая картинка в ВК | `social.publish`, `social.build_image`, `vk_photo_attachment` | переданная картинка грузится фото; `section_photo` — только при `image is None`; при отказе загрузки — страница `/r/<slug>` с тем же изображением |
-| Загрузка без кода 27 | `social.vk_photo_attachment` | `photos.getWallUploadServer`/`saveWallPhoto` — только с `VK_PHOTO_TOKEN`; без него `getMessagesUploadServer`/`saveMessagesPhoto` с ключом сообщества (только `group_id`, без `peer_id`) |
-| Страница-фоллбэк | `accounts.pub_recipe_add`, `accounts.pub_recipe_image`, `web_api` | `GET /r/<slug>`, `og:image` — сгенерированная картинка или карточка; новых маршрутов нет |
-| Посты о функциях | `social.publish_feature`, `cards.feature_card` | одна карточка для ВК и Telegram; `function_photo()` — только запасной вариант |
+| Живая картинка в ВК | `social.publish`, `social.build_image`, `_recipe_page_attachment` | без `VK_PHOTO_TOKEN` сразу страница `/r/<slug>` с той же картинкой; нативное фото — только с токеном; `section_photo` — лишь если страница не создалась |
+| Загрузка без кода 27 | `social.vk_photo_attachment` | только `photos.getWallUploadServer`/`saveWallPhoto` с `VK_PHOTO_TOKEN`; без токена — понятный `RuntimeError` без запросов к ВК; «сообщенческого» пути нет |
+| Страница с превью | `accounts.pub_recipe_add`, `accounts.pub_recipe_image`, `recipe_pages`, `web_api` | `GET /r/<slug>`; `og:image:width/height` — реальный размер файла; `/rimg/<slug>.png` отдаёт фактический `Content-Type` (PNG/JPEG/WebP/GIF) |
+| Посты о функциях | `social.publish_feature`, `cards.feature_card` | одна карточка для ВК и Telegram; без токена — страница `/r/<slug>`; `function_photo()` — только если страница не создалась |
 | Telegram без двойной генерации | `social.publish` | переданный `image` уходит как есть; `TG_IMAGE_PROVIDER` рисует только при `image is None` |
 | Совместимость | `config.VK_IMAGE_MODE` | больше не выбирает сервер загрузки; оставлен как старый флаг |
 

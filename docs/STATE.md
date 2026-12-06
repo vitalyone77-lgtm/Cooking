@@ -1,7 +1,7 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 06.12.2026. main (релиз): `ca941a9`; прод: `ca941a9` (версия из deploy.sh).
-> последний коммит `8cafe47`, менявший код (его считает drift-check).
+> На 06.12.2026. main (релиз): `ddcd2d8`; прод: `ddcd2d8` (версия из deploy.sh).
+> последний коммит `b4a6382`, менявший код (его считает drift-check).
 > Коммиты одних документов после релиза сдвигают HEAD, но не версию на проде.
 
 ---
@@ -24,8 +24,31 @@
 - **67 тестов** в `tests/`; **61** подключены к `tests/run_all.sh`, **6** — нет.
   Пять UI-тестов (`test_ui1`, `test_ui2`, `test_ui_missing`, `test_ui_offline`, `test_ui_timers`)
   требуют `cdp`/`pymupdf` и без них дают SKIP. `test_load` запускается отдельно для бота и сайта
-  (два режима нагрузки). Полный прогон на сервере 06.12.2026: 67 файлов, 61 rc=0, 6 SKIP, 2057 PASS.
+  (два режима нагрузки). Полный прогон на сервере 06.12.2026: 67 файлов, 61 rc=0, 6 SKIP, 2065 PASS.
 - Тесты в этой среде **не запускались**: раннер рассчитан на Linux-копию в `/tmp/ct`.
+
+### Что вошло 06.12.2026 (ВК: страница-карточка вместо «сообщенческих» фото)
+
+- **Причина.** ВК принимает фото из альбома сообщений в `wall.post`, но не показывает его
+  на стене сообщества; ошибки нет, поэтому фоллбэк на `/r/<slug>` не срабатывал.
+- **Только стена.** `social.vk_photo_attachment` грузит фото только через
+  `photos.getWallUploadServer`/`saveWallPhoto` с `VK_PHOTO_TOKEN`; без токена сразу
+  `RuntimeError` без запросов к ВК. Путь `getMessagesUploadServer`/`saveMessagesPhoto` удалён.
+- **Страница — основной путь.** `social.publish` и `social.publish_feature` без токена
+  (или при отказе загрузки) создают страницу `/r/<slug>` через `accounts.pub_recipe_add`
+  с той же картинкой и прикрепляют ссылку; `section_photo()`/`function_photo()` — только
+  запасной путь, если страницу создать не удалось.
+- **Метки и тип.** `recipe_pages.image_size`/`image_mime` отдают реальные ширину/высоту и
+  PNG/JPEG/WebP/GIF; `web_api` передаёт картинку в `render` и отдаёт `/rimg/<slug>.png`
+  с правильным `Content-Type`.
+- **Тесты.** Красная фаза: `test_social` 1, `test_social2` 1, `test_social_images` 6 +
+  `TypeError`, `test_cards_pages` 2. Зелёная: `test_social_images` — 59, `test_social` — 31,
+  `test_social2` — 17, `test_cards_pages` — 22, `test_lists` — 222.
+- **Прогон 06.12.2026.** `sh tests/run_all.sh`: 61/61 rc=0, 2065 PASS, FAIL — 0.
+  `test_load`: бот 8,3 с, сайт 8,5 с, ошибок 0.
+- **Выкладка.** Код `b4a6382`; merge `ddcd2d8`; релиз и прод — `ddcd2d8`.
+  Прод: health 200; страница `/r/<slug>` отдаёт реальные `og:image:width/height`
+  (1024×1024 для JPEG), `/rimg/<slug>.png` — `Content-Type: image/jpeg`.
 
 ### Что вошло 06.12.2026
 
