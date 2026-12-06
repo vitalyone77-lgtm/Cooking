@@ -330,7 +330,9 @@ async def main():
     check("без VK_PHOTO_TOKEN картинка идёт через альбом сообщений, потом запись",
           names[-4:] == ["photos.getMessagesUploadServer", "u", "photos.saveMessagesPhoto", "wall.post"]
           and not any("getWallUploadServer" in n or "saveWallPhoto" in n for n in names), str(names))
-    check("загрузка через сообщения: peer_id=0, файл передан", vk["calls"][-4][1].get("peer_id") == 0 and vk["calls"][-3][2]["photo"][1] == b"PNGDATA")
+    check("загрузка через сообщения: group_id сообщества, без peer_id, файл передан",
+          vk["calls"][-4][1].get("group_id") == 123456 and "peer_id" not in vk["calls"][-4][1]
+          and vk["calls"][-3][2]["photo"][1] == b"PNGDATA")
     check("к записи прикреплена картинка", posts()[-1][1]["attachments"] == "photo-123456_6" and res["vk"] == 91 and not res["errors"], str(res))
 
     config.VK_PHOTO_TOKEN = "vk1.a.USER"
