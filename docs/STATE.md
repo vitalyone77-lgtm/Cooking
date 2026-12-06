@@ -1,7 +1,7 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 05.12.2026. main (релиз): `83ef5c7`; прод: `83ef5c7` (версия из deploy.sh).
-> последний коммит `c701278`, менявший код (его считает drift-check).
+> На 06.12.2026. main (релиз): `ca941a9`; прод: `ca941a9` (версия из deploy.sh).
+> последний коммит `8cafe47`, менявший код (его считает drift-check).
 > Коммиты одних документов после релиза сдвигают HEAD, но не версию на проде.
 
 ---
@@ -24,10 +24,38 @@
 - **67 тестов** в `tests/`; **61** подключены к `tests/run_all.sh`, **6** — нет.
   Пять UI-тестов (`test_ui1`, `test_ui2`, `test_ui_missing`, `test_ui_offline`, `test_ui_timers`)
   требуют `cdp`/`pymupdf` и без них дают SKIP. `test_load` запускается отдельно для бота и сайта
-  (два режима нагрузки). Полный прогон на сервере 05.12.2026: 67 файлов, 61 rc=0, 6 SKIP, 2047 PASS.
+  (два режима нагрузки). Полный прогон на сервере 06.12.2026: 67 файлов, 61 rc=0, 6 SKIP, 2057 PASS.
 - Тесты в этой среде **не запускались**: раннер рассчитан на Linux-копию в `/tmp/ct`.
 
-### Что вошло 05.12.2026
+### Что вошло 06.12.2026
+
+- **Живые картинки в ВК.** `images.pick_provider`: при `IMAGE_PROVIDER=card` берётся доступный
+  `TG_IMAGE_PROVIDER` (`free`/`cloudflare`/`leonardo`), иначе карточка; при сбое сети —
+  `cards.make_card`. `social.build_image` теперь отдаёт то же изображение, что канал, поэтому
+  черновик `/postvk`, ВК и Telegram используют одну картинку блюда.
+- **Приоритет сгенерированной картинки.** `social.publish` грузит переданный `image`;
+  `section_photo()` — только когда `image is None`. При отказе загрузки создаётся страница
+  `/r/<slug>` (`accounts.pub_recipe_add`) с той же картинкой, в запись прикрепляется ссылка;
+  код 27 остаётся в логе и не попадает в отчёт администратору.
+- **Загрузка без ошибки 27.** `social.vk_photo_attachment` вызывает
+  `photos.getWallUploadServer`/`saveWallPhoto` только при заданном `VK_PHOTO_TOKEN`; без него
+  идёт через `photos.getMessagesUploadServer`/`saveMessagesPhoto` с ключом сообщества.
+  Для ключа сообщества передаётся только `group_id`: с `peer_id` ВК принимает файл, но
+  возвращает пустой `photo` и сохранение не проходит. `VK_IMAGE_MODE` больше не выбирает
+  сервер, оставлен как совместимый флаг.
+- **Посты о функциях.** `social.publish_feature` рисует одну `cards.feature_card` для ВК и
+  Telegram; `function_photo()` из альбома — только запасной путь.
+- **Telegram без двойной генерации.** Переданный `image` уходит в канал как есть;
+  `TG_IMAGE_PROVIDER` генерирует только при `image is None`.
+- **Тесты.** `test_social_images` — 55 проверок (красная фаза на прежнем коде: 12 падений),
+  `test_social` — 30, `test_social2` — 16, `test_tgimage` — 6, `test_lists` — 222;
+  загрузка через сообщения проверяется с `group_id` и без `peer_id`.
+- **Прогон 06.12.2026.** `sh tests/run_all.sh`: 61/61 rc=0, 2057 PASS, FAIL — 0.
+  `test_load`: бот 6,6 с, сайт 9,2 с, ошибок 0.
+- **Выкладка.** Код `6a73b0b` + `8cafe47`; merge `ca941a9`; релиз и прод — `ca941a9`.
+  Прод: `IMAGE_PROVIDER=card` + `TG_IMAGE_PROVIDER=cloudflare` → `pick_provider()=cloudflare`,
+  `VK_PHOTO_TOKEN` не задан, health 200. Боевой `vk_photo_attachment` вернул
+  `photo-242928153_457239049` — файл принят, ошибки 27 нет.
 
 - **Свободный секундомер на странице рецепта.** Отдельное состояние `localStorage["cook_sw"]`
   (`idle`/`run`/`pause`, `t0`, `acc`, `alarm`, `ring`); в `timers` секундомер не пишет.

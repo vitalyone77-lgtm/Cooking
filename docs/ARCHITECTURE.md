@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `c701278` от 05.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `8cafe47` от 06.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -292,7 +292,7 @@ Cooking/
 |---|---|
 | `cards.py` | фирменная карточка рецепта (Pillow) |
 | `charts.py` | график дневника: калории столбиками, вес линией |
-| `images.py` | выбор провайдера картинок: `card` / `free` / Leonardo |
+| `images.py` | единый выбор провайдера картинок (`pick_provider`): `card` / `free` / `cloudflare` / Leonardo; фоллбэк на карточку |
 | `vision.py` | продукты с фото (DeepSeek) и речь в текст (Whisper на Groq) |
 | `foods.py` | справочник продуктов и блюд |
 | `food_ai.py` | оценка калорийности блюд вне справочника через ИИ |
@@ -370,6 +370,18 @@ Cooking/
 | Офлайн-кэш справочника | `web_api.foods_all`, `foods.CATALOG_VERSION` | `/api/foods/all` отдаёт БЖУ, но не `source/verified/suspect`; версия — md5 от состава, стабильна между процессами, 10 975 байт gzip |
 | Бот | `bot_kbju.py`, `states.KbjuForm` | витрина с `usage.event("gate_kbju", uid)`; карточка на 100 г, порцию и количество; запись в дневник — только при `diary_on` |
 | Гейт | `config.PREMIUM_FEATURES`, `plans.DEFAULT_ROLLOUT` | `kbju` входит в «только в подписке»; `rollout` — шаг включения, а не платный гейт |
+
+### 4.11. Картинки соцсетей (декабрь 2026)
+
+| Возможность | Код | Контракт |
+|---|---|---|
+| Единый провайдер | `images.pick_provider`, `images._available`, `images.make_dish_image` | при `IMAGE_PROVIDER=card` берётся доступный `TG_IMAGE_PROVIDER` (`free`/`cloudflare`/`leonardo`); иначе `card`; при сбое сети — `cards.make_card` |
+| Живая картинка в ВК | `social.publish`, `social.build_image`, `vk_photo_attachment` | переданная картинка грузится фото; `section_photo` — только при `image is None`; при отказе загрузки — страница `/r/<slug>` с тем же изображением |
+| Загрузка без кода 27 | `social.vk_photo_attachment` | `photos.getWallUploadServer`/`saveWallPhoto` — только с `VK_PHOTO_TOKEN`; без него `getMessagesUploadServer`/`saveMessagesPhoto` с ключом сообщества (только `group_id`, без `peer_id`) |
+| Страница-фоллбэк | `accounts.pub_recipe_add`, `accounts.pub_recipe_image`, `web_api` | `GET /r/<slug>`, `og:image` — сгенерированная картинка или карточка; новых маршрутов нет |
+| Посты о функциях | `social.publish_feature`, `cards.feature_card` | одна карточка для ВК и Telegram; `function_photo()` — только запасной вариант |
+| Telegram без двойной генерации | `social.publish` | переданный `image` уходит как есть; `TG_IMAGE_PROVIDER` рисует только при `image is None` |
+| Совместимость | `config.VK_IMAGE_MODE` | больше не выбирает сервер загрузки; оставлен как старый флаг |
 
 ---
 
