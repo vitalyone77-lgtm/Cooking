@@ -206,7 +206,7 @@ async def vk_photo_attachment(image: bytes) -> str:
             else:
                 common = {"access_token": config.VK_GROUP_TOKEN, "v": config.VK_API_VERSION}
                 server_method, save_method = "photos.getMessagesUploadServer", "photos.saveMessagesPhoto"
-                server_data = {"peer_id": 0, "group_id": gid, **common}
+                server_data = {"group_id": gid, **common}      # ключу сообщества нужен group_id, peer_id даёт пустой photo
             server = (await client.post(base + server_method, data=server_data)).json()
             _photo_error(server)
             up = (await client.post(server["response"]["upload_url"], files={"photo": ("dish.png", image, "image/png")})).json()
