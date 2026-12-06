@@ -439,7 +439,12 @@ async def _fake_photo():
     return "photo-1_2"
 
 
+async def _fake_card_upload(image):
+    return None                      # карточку в тесте не грузим: проверяем запасной путь через function_photo
+
+
 _so.post_vk, _so.function_photo = _fake_post, _fake_photo
+_so.vk_photo_attachment = _fake_card_upload
 _so.configured_vk = lambda: True
 _real_open = _so.feature_open
 accounts.sess_set(_so.FEATURE_DONE_KEY, {})

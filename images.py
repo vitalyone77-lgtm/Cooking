@@ -41,6 +41,29 @@ def configured() -> bool:
     return config.IMAGE_PROVIDER != "off"
 
 
+def _available(provider: str) -> bool:
+    """Провайдер можно вызвать: у бесплатного ключ не нужен, у остальных проверяем ключи."""
+    if provider == "free":
+        return True
+    if provider == "cloudflare":
+        return bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)
+    if provider == "leonardo":
+        return bool(config.LEONARDO_API_KEY)
+    return provider == "card"
+
+
+def pick_provider() -> str:
+    """Чем рисовать блюдо. Если IMAGE_PROVIDER оставлен по умолчанию (card), но для канала задан доступный
+    нейросетевой провайдер, берём его: одно и то же живое изображение должно уходить и в ВК, и в Telegram."""
+    default = (config.IMAGE_PROVIDER or "card").strip().lower()
+    if default != "card":
+        return default
+    tg = (config.TG_IMAGE_PROVIDER or "card").strip().lower()
+    if tg in ("free", "cloudflare", "leonardo") and _available(tg):
+        return tg
+    return default
+
+
 def _ingredients(recipe_text: str, limit: int = 8) -> str:
     lines, take = [], False
     for ln in (recipe_text or "").splitlines():
@@ -155,13 +178,15 @@ async def _free(prompt: str) -> bytes | None:
 
 async def make_dish_image(title: str, recipe_text: str, provider: str | None = None) -> bytes | None:
     """Картинка к рецепту (байты) или None. card: фирменная карточка; free: pollinations.ai, leonardo: платный; если они
-    не справились, берётся карточка (она не зависит от сети)."""
+    не справились, берётся карточка (она не зависит от сети). Без provider берём pick_provider(): единый выбор для
+    черновика, ВК и Telegram-канала."""
     if not configured():
         return None
-    order = {"leonardo": ["leonardo", "card"], "free": ["free", "card"], "cloudflare": ["cloudflare", "card"]}.get(provider or config.IMAGE_PROVIDER, ["card"])
+    chosen = pick_provider() if provider is None else provider
+    order = {"leonardo": ["leonardo", "card"], "free": ["free", "card"], "cloudflare": ["cloudflare", "card"]}.get(chosen, ["card"])
     prompt = None
-    for provider in order:
-        if provider == "card":
+    for step in order:
+        if step == "card":
             try:
                 return cards.make_card(title, recipe_text)
             except Exception as e:  # noqa: BLE001
@@ -169,7 +194,7 @@ async def make_dish_image(title: str, recipe_text: str, provider: str | None = N
                 return None
         if prompt is None:
             prompt = f"{await dish_scene(title, recipe_text)}, {STYLE}"
-        img = await {"leonardo": _leonardo, "cloudflare": _cloudflare}.get(provider, _free)(prompt)
+        img = await {"leonardo": _leonardo, "cloudflare": _cloudflare}.get(step, _free)(prompt)
         if img:
             return img
     return None
