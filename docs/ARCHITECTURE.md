@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `c02cd33` от 05.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `c701278` от 05.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -341,7 +341,7 @@ Cooking/
 
 | Приём | Где | Детали |
 |---|---|---|
-| Service worker: stale-while-revalidate | `web/sw.js` | `CACHE = "kitchen-shell-v40"`, `NET_TIMEOUT = 1800` мс; оболочка из кеша, сеть — в фоне |
+| Service worker: stale-while-revalidate | `web/sw.js` | `CACHE = "kitchen-shell-v41"`, `NET_TIMEOUT = 1800` мс; оболочка из кеша, сеть — в фоне |
 | Ленивая Метрика | `web/index.html` | `mc.yandex.ru/metrika/tag.js` подключается после `load` |
 | HTTP/2 + keepalive | сервер (nginx) | один TLS-коннект на все ресурсы; в репозитории конфига нет |
 | SSR списка + опрос | `shoplists.py` | готовый HTML `/l/{id}`, изменения — опрос раз в 10 с |
@@ -350,7 +350,8 @@ Cooking/
 | Вкладка в адресе | `web/index.html` (`HASH_TABS`, `hashTab`, `setHash`, `dropQuery`) | boot открывает вкладку из hash; очистка `?login/?vk/?ref/?rc` не теряет `#menus` |
 | Один запрос вместо пачки | `web/index.html` (`once`, `FLIGHT`) | `loadMe`, `vkStart`, `linkCode` делят in-flight промис: два одновременных вызова дают один сетевой запрос |
 | Кнопки входа без ожидания | `web/index.html` (`vkMount`, `tgMount`) | кнопка ВК рисуется сразу, `POST /api/vk/start` идёт в фоне; карточка профиля не ждёт `link/start` |
-| Вход ВК на мобильных | `web_api.py` (`vk_start`, `vk_go`), `web/index.html` (`vkStart`, `vkMount`, `[data-vk-go]`) | ссылка ВК содержит `prompt=login`; кнопка ведёт на same-origin `GET /api/vk/go?state=…`, сервер проверяет `state` и cookie `vk_st` и отдаёт `302` на ВК — Android/Opera не перехватывают внешний `<a href>` |
+| Профиль невошедшего без сети | `web/index.html` (`viewProfile`, `profileLoginHTML`) | карточка входа рисуется сразу из `ME`; `loadMe()` идёт в фоне и перерисовывает вкладку только при смене `linked`/`vk_app` |
+| Вход ВК на мобильных | `web_api.py` (`vk_start`, `vk_go`), `web/index.html` (`vkStart`, `vkMount`, `vkOpen`, `[data-vk-go]`, `[data-vk-copy]`) | ссылка ВК содержит `prompt=login`; кнопка меняет текст сразу и открывает `url` в новой вкладке синхронно из прогретого `VKST` (`window.open`, фолбэк — `location.href`), исходная вкладка ждёт `vkWait()`; под кнопкой подсказка про «Войти другим способом» и копирование ссылки |
 | Меню параллельно | `web/index.html` (`viewMenus`) | `/api/day` и `/api/week` стартуют до ответа `/api/overview`, выбранный вариант повторно не запрашивается |
 | Свободный секундомер | `web/index.html` (`SW`, `swClick`, `swLoopSync`, `SW.tick`, `swPct`, `swVibrate`) | отдельное состояние `cook_sw`, время только по `Date.now()`; SVG-иконка на кнопке запуска; каждый новый `start` (и `reset`) принудительно ставит `alarm:0` и `touched:false`, поэтому старый сигнал из `localStorage` не протекает; первое открытие шестерёнки ставит 5 мин; шкала `--p` в `.sw-pill::before`, красный овал `.sw-pill.ring`; прямой `navigator.vibrate` при сигнале; один общий цикл 250 мс с `tmTick()`, запускается при активных таймерах шагов или `run` |
 
