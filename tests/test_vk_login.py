@@ -153,10 +153,18 @@ check("неизвестный state не пускает", r.status_code == 400 a
 # страница
 html = open("web/index.html", encoding="utf-8").read()
 check("на странице есть карточка «Войти через ВКонтакте» и вход переходом", "Войти через ВКонтакте" in html and "/api/vk/start" in html and "@vkid/sdk" not in html)
-check("на странице нет прямого href на id.vk.ru: кнопка ходит через свой /api/vk/go",
-      'setAttribute("href",v.url)' not in html and "location.href=v.go" in html and "vkMount" in html, "")
-check("кэш SW поднят до v40 под новый маршрут входа",
-      "kitchen-shell-v40" in open("web/sw.js", encoding="utf-8").read())
+check("вход ВК открывается новой вкладкой из прогретого VKST синхронно в клике",
+      'window.open(VKST.url,"_blank")' in html and 'window.open(v.url,"_blank")' in html
+      and "location.href=v.go" not in html, "")
+check("vkStart запоминает прямой url ВК для новой вкладки",
+      ",url:j.url,state:j.state,ts:Date.now()}" in html, "")
+check("под кнопкой есть подсказка «Войти другим способом» и копирование ссылки",
+      "Войти другим способом" in html and "по номеру телефона" in html
+      and "data-vk-copy" in html and "Скопировать ссылку для входа" in html, "")
+check("профиль невошедшего рисуется сразу из ME, сеть — в фоне",
+      "if(!mem&&ME&&!ME.linked)" in html and "profileLoginHTML" in html, "")
+check("кэш SW поднят до v41 под новое поведение входа",
+      "kitchen-shell-v41" in open("web/sw.js", encoding="utf-8").read())
 
 # ---------- объединение ВК и Telegram ----------
 def vk_login(token_dev, vk_id):

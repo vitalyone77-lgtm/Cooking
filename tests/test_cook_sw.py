@@ -81,7 +81,7 @@ check("1. beep звонит всегда",
 check("1. контракт таймеров шагов не сломан",
       all(x in html for x in ["data-tm-start", "data-tm-stop", "tm run", "tm ok", "tm end",
                               "можно снимать", "Время вышло", "сигнал на"]))
-check("1. версия кэша SW поднята до v40", 'kitchen-shell-v40' in swjs and 'kitchen-shell-v39' not in swjs)
+check("1. версия кэша SW поднята до v41", 'kitchen-shell-v41' in swjs and 'kitchen-shell-v40' not in swjs)
 check("1. test_cook_sw подключён к run_all.sh",
       "test_cook_sw" in open(os.path.join(PROJ, "tests", "run_all.sh"), encoding="utf-8").read())
 

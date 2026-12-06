@@ -1178,7 +1178,27 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
   function consentCard(p){return '<div class="card pcard"><h2>Данные профиля</h2><p class="sub" style="margin:0">'+esc(p.text||"")+'</p><button class="btn" data-consent="1">Согласен</button></div>';}
   // в профиле только то, чем пользуются каждый день; цели, функции, оплата и вход лежат в «Настройках»
+  // экран входа невошедшего: собирается из уже загруженного ME, без единого запроса
+  function profileLoginHTML(m){
+    var h='<div class="phead" style="margin-bottom:12px"><h1>Профиль</h1><button class="lcheck" data-tab-go="label">🔬 Проверить состав</button></div>';
+    if(m.vk_app)h+='<div class="card pcard"><h2>Войти через ВКонтакте</h2><p class="sub" style="margin:0 0 10px">Подходит, если Telegram не открывается без VPN. Избранное и профиль сохранятся в вашем аккаунте.</p><div id="vk-btn"></div></div>';
+    h+='<div class="card pcard"><h2>Войдите через Telegram</h2><p class="sub" style="margin:0">Избранное и подписка станут общими с ботом и не пропадут при смене телефона. Пароль не нужен — подтверждаете одной кнопкой в Telegram.</p>'+
+      '<div id="tg-btn"><a class="btn" data-link-go="1" href="#" role="button">Войти через Telegram</a></div><div id="link-wait"></div></div>';
+    if(m.paywall)h+='<div class="card pcard">'+esc(m.status)+'</div>';
+    h+='<button class="btn ghost" data-tab-go="help">Справка</button>';
+    return h;
+  }
   function viewProfile(mem){
+    // невошедшему карточку входа отдаём мгновенно из памяти; /api/me обновляем в фоне
+    // и перерисовываем, только если сменился статус входа или доступность ВК
+    if(!mem&&ME&&!ME.linked){
+      var seen={linked:ME.linked,vk_app:ME.vk_app};
+      var now=profileLoginHTML(ME);
+      loadMe().then(function(m){
+        if(m&&(m.linked!==seen.linked||m.vk_app!==seen.vk_app)&&cur==="profile")show("profile");
+      }).catch(function(){});
+      return now;
+    }
     // данные профиля и дневника просим сразу, параллельно с /api/me (раньше три запроса шли по очереди); mem: нарисовать из памяти без сети
     var pP=mem?mem.p:(ME&&ME.linked?call("GET","/api/profile").catch(function(){return null;}):null);
     var dP=mem?mem.d:(ME&&ME.linked&&ME.diary_on?call("GET","/api/diary?days="+DY.days).catch(function(){return null;}):null);
@@ -1234,24 +1254,66 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       });
     });
   }
-  // код входа создаём заранее (кнопка — ссылка на свой /api/vk/go, сервер сам уводит на ВК), живёт 10 минут
-  // вход через VK ID: обычный переход на страницу ВК, код меняется на токен на сервере
+  // код входа создаём заранее (кнопка открывает страницу ВК в новой вкладке), живёт 10 минут
+  // вход через VK ID: новая вкладка из жеста клика, код меняется на токен на сервере
   var VKST=null,VKWAITING=null;
   // какие контейнеры уже заполнены; сбрасываем перед новой вставкой HTML (кэш или свежие данные)
   var VK_BOX=null,TG_BOX=null;
   function mountReset(){VK_BOX=null;TG_BOX=null;}
   function vkStart(){
     if(VKST&&Date.now()-VKST.ts<8*60*1000)return Promise.resolve(VKST);
-    return once("vk",function(){return call("POST","/api/vk/start").then(function(j){VKST={go:j.go||("/api/vk/go?state="+encodeURIComponent(j.state)),state:j.state,ts:Date.now()};return VKST;});});
+    return once("vk",function(){return call("POST","/api/vk/start").then(function(j){VKST={go:j.go||("/api/vk/go?state="+encodeURIComponent(j.state)),url:j.url,state:j.state,ts:Date.now()};return VKST;});});
   }
   function vkMount(){
     var box=document.getElementById("vk-btn");if(!box||!ME||!ME.vk_app)return;
     if(VK_BOX===box||box.getAttribute("data-mounted")==="1")return;
     VK_BOX=box;box.setAttribute("data-mounted","1");
-    // кнопка видна сразу; same-origin ссылку на /api/vk/go готовим в фоне, чтобы не ждать сеть
-    box.innerHTML='<a class="btn" data-vk-go="1" href="#" role="button">Войти через ВКонтакте</a><p class="sub" style="margin:8px 0 0;font-size:13px">Если вход ходит по кругу, откройте сайт в другом браузере: в Опере на телефоне такое бывает.</p><div id="vk-wait"></div>';
-    vkStart().then(function(v){var a=box.querySelector("[data-vk-go]");if(a)a.setAttribute("href",v.go);})
-      .catch(function(e){box.innerHTML='<p class="sub" style="margin:0">'+esc(e.message)+'</p>';});
+    // кнопка видна сразу; ссылку ВК готовим в фоне, чтобы новую вкладку открыть уже из прогретого VKST
+    box.innerHTML='<a class="btn" data-vk-go="1" href="#" role="button">Войти через ВКонтакте</a>'+
+      '<p class="sub" style="margin:8px 0 10px;font-size:13px">Если ВК предложит открыть приложение и перекинет в магазин — вернитесь на страницу ВК и нажмите «Войти другим способом» (по номеру телефона).</p>'+
+      '<button class="btn ghost" data-vk-copy="1" style="font-size:14px">Скопировать ссылку для входа</button><div id="vk-wait"></div>';
+    vkStart().catch(function(e){box.innerHTML='<p class="sub" style="margin:0">'+esc(e.message)+'</p>';});
+  }
+  // отклик кнопки: текст меняется сразу, не дожидаясь ответа сервера
+  var VKBUSY=null;
+  function vkBusy(b,on){
+    if(!b)return;
+    if(on)VKBUSY=b;
+    if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");
+    b.textContent=on?"⏳ Открываю ВКонтакте…":"Войти через ВКонтакте";
+  }
+  // вернулись на вкладку (в т.ч. из окна ВК) — снимаем «Открываю…»
+  function vkBusyReset(){if(VKBUSY)vkBusy(VKBUSY,false);}
+  document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")vkBusyReset();});
+  window.addEventListener("pageshow",vkBusyReset);
+  // новая вкладка вместо перехода: Android/Opera не перехватывают её как App Link и не уводят в магазин
+  function vkOpen(b){
+    vkBusy(b,true);
+    var done=function(){vkBusy(b,false);};
+    if(VKST&&VKST.url){                        // прогрет в vkMount: открываем синхронно, пока жив жест клика
+      var w=window.open(VKST.url,"_blank");
+      if(!w)location.href=VKST.url;            // popup заблокирован — остаётся прямой переход
+      vkWait();done();return;
+    }
+    vkStart().then(function(v){
+      var w=window.open(v.url,"_blank");
+      if(!w)location.href=v.url;
+      vkWait();done();
+    },function(e){done();alert(e.message);});
+  }
+  function vkCopy(t){
+    return new Promise(function(ok,no){
+      function fallback(){
+        try{
+          var a=document.createElement("textarea");a.value=t;a.setAttribute("readonly","");
+          a.style.position="fixed";a.style.top="-1000px";document.body.appendChild(a);
+          a.select();a.setSelectionRange(0,t.length);
+          var r=document.execCommand("copy");document.body.removeChild(a);
+          r?ok():no(new Error("copy"));
+        }catch(e){no(e);}
+      }
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fallback);else fallback();
+    });
   }
   // вход мог завершиться в окне приложения ВК: эта вкладка ждёт и сама открывает профиль
   function vkWait(){
@@ -1765,8 +1827,17 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     }
     if(b=t.closest("[data-tab-go]")){show(b.getAttribute("data-tab-go"));return;}
     if(b=t.closest("[data-vk-go]")){
-      ev.preventDefault();                                      // всегда через свой /api/vk/go: внешнюю ссылку перехватывают Android/Opera
-      vkStart().then(function(v){vkWait();location.href=v.go;},function(e){alert(e.message);});
+      ev.preventDefault();                                      // новая вкладка из жеста клика: App Links её не перехватывают
+      vkOpen(b);
+      return;
+    }
+    if(b=t.closest("[data-vk-copy]")){
+      ev.preventDefault();
+      var cb=b;cb.disabled=true;cb.textContent="Готовлю ссылку…";
+      vkStart().then(function(v){
+        return vkCopy(v.url).then(function(){toast("✅ Ссылка для входа скопирована");},
+          function(){alert("Не получилось скопировать. Ссылка: "+v.url);});
+      }).catch(function(e){alert(e.message);}).then(function(){cb.disabled=false;cb.textContent="Скопировать ссылку для входа";});
       return;
     }
     if(b=t.closest("[data-link-go]")){
