@@ -1,4 +1,5 @@
-"""Картинка Telegram-канала генерируется отдельно (free), при сбое — обычная; шаблоны ВК меняются по дням."""
+"""Картинка Telegram-канала: уже сгенерированная уходит как есть, без неё — генерируется отдельно (free).
+Шаблоны ВК меняются по дням."""
 import asyncio
 import os
 import sys
@@ -36,25 +37,36 @@ class Bot:
         return M()
 
 
+calls = []
+
+
 async def fake_make(title, text, provider=None):
+    calls.append(provider)
     return b"GEN" if provider == "free" else None
+
 
 images.make_dish_image = fake_make
 config.TG_IMAGE_PROVIDER = "free"
 asyncio.run(social.publish(Bot(), "Т", "текст", b"CARD", "тело"))
-check("в канал уходит сгенерированная картинка", sent[-1] == b"GEN", str(sent))
+check("в канал уходит та же готовая картинка, второй раз не рисуем", sent[-1] == b"CARD" and not calls, str(sent))
+
+asyncio.run(social.publish(Bot(), "Т", "текст", None, "тело"))
+check("без готовой картинки канал генерирует свою", sent[-1] == b"GEN" and calls[-1] == "free", str(sent))
 
 
 async def fail_make(title, text, provider=None):
     return None
 
+
 images.make_dish_image = fail_make
-asyncio.run(social.publish(Bot(), "Т", "текст", b"CARD", "тело"))
-check("не вышло — обычная карточка", sent[-1] == b"CARD", str(sent))
+n_before = len(sent)
+asyncio.run(social.publish(Bot(), "Т", "текст", None, "тело"))
+check("генерация не вышла — пост выходит без фото", len(sent) == n_before)
 config.TG_IMAGE_PROVIDER = "card"
 images.make_dish_image = fake_make
+n_calls = len(calls)
 asyncio.run(social.publish(Bot(), "Т", "текст", b"CARD", "тело"))
-check("card — генерация не вызывается", sent[-1] == b"CARD")
+check("card — генерация не вызывается", sent[-1] == b"CARD" and len(calls) == n_calls)
 
 config.VK_SECTION_PHOTOS = "obed=11|22|33"
 got = social.section_photo("обед", 5)

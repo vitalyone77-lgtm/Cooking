@@ -28,6 +28,8 @@ config.TG_CHANNEL_ID = ""
 config.ADMIN_TG_IDS = [880098]
 config.IMAGE_PROVIDER = "leonardo"
 config.VK_IMAGE_MODE = "upload"      # загрузка фото в ВК проверяем в этом режиме, режим «ссылка» — в конце
+config.VK_PHOTO_TOKEN = ""           # без пользовательского ключа загрузка идёт через альбом сообщений
+config.WEB_APP_URL = "https://menu.test"
 config.POLLINATIONS_KEY = ""
 config.SOCIAL_AUTOPOST, config.SOCIAL_IMAGES = False, False
 import accounts
@@ -134,13 +136,19 @@ class FakeVK:
     async def post(self, url, data=None, files=None, **k):
         vk["calls"].append((url, dict(data or {}), files))
         if url.endswith("photos.getWallUploadServer"):
+            return Resp({"response": {"upload_url": "https://upload.test/w"}})
+        if url.endswith("photos.getMessagesUploadServer"):
             if vk["upload_error"]:
-                return Resp({"error": {"error_code": 15, "error_msg": "Access denied"}})
+                return Resp({"error": {"error_code": 27, "error_msg": "Group authorization failed"}})
             return Resp({"response": {"upload_url": "https://upload.test/u"}})
+        if url == "https://upload.test/w":
+            return Resp({"server": 11, "photo": "[{\"x\":1}]", "hash": "hw"})
         if url == "https://upload.test/u":
-            return Resp({"server": 11, "photo": "[{\"x\":1}]", "hash": "hh"})
+            return Resp({"server": 12, "photo": "[{\"x\":2}]", "hash": "hm"})
         if url.endswith("photos.saveWallPhoto"):
             return Resp({"response": [{"id": 5, "owner_id": -123456}]})
+        if url.endswith("photos.saveMessagesPhoto"):
+            return Resp({"response": [{"id": 6, "owner_id": -123456}]})
         if url.endswith("wall.post"):
             return Resp({"response": {"post_id": 91}})
         return Resp({"response": {"groups": [{"id": 123456}]}})
@@ -304,22 +312,58 @@ async def main():
     check("off: картинки выключены", not images.configured() and await images.make_dish_image("Суп", RECIPE) is None)
     config.IMAGE_PROVIDER = "leonardo"
 
+    # --- единый провайдер: картинка из TG-провайдера и для ВК/черновика ---
+    config.IMAGE_PROVIDER, config.TG_IMAGE_PROVIDER = "card", "free"
+    check("build_image: IMAGE_PROVIDER=card + TG=free берёт живую картинку",
+          await social.build_image("Суп", RECIPE) == b"FREEJPEG")
+    config.LEONARDO_API_KEY = ""
+    config.TG_IMAGE_PROVIDER = "leonardo"
+    check("build_image: недоступный TG-провайдер откатывается на карточку", is_png(await social.build_image("Суп", RECIPE)))
+    config.TG_IMAGE_PROVIDER = "free"
+    config.IMAGE_PROVIDER, config.LEONARDO_API_KEY = "leonardo", LEO_SECRET
+
     # --- публикация с картинкой ---
+    config.VK_PHOTO_TOKEN = ""
+    vk["calls"].clear()
     res = await social.publish(None, "Суп", "Текст поста", b"PNGDATA")
     names = [c[0].rsplit("/", 1)[-1] for c in vk["calls"]]
-    check("картинка загружена в ВК тремя шагами, потом запись", names[-4:] == ["photos.getWallUploadServer", "u", "photos.saveWallPhoto", "wall.post"], str(names[-4:]))
-    check("загрузка идёт от имени сообщества, файл передан", vk["calls"][-4][1]["group_id"] == 123456 and vk["calls"][-3][2]["photo"][1] == b"PNGDATA")
-    check("к записи прикреплена картинка", posts()[-1][1]["attachments"] == "photo-123456_5" and res["vk"] == 91 and not res["errors"], str(res))
+    check("без VK_PHOTO_TOKEN картинка идёт через альбом сообщений, потом запись",
+          names[-4:] == ["photos.getMessagesUploadServer", "u", "photos.saveMessagesPhoto", "wall.post"]
+          and not any("getWallUploadServer" in n or "saveWallPhoto" in n for n in names), str(names))
+    check("загрузка через сообщения: peer_id=0, файл передан", vk["calls"][-4][1].get("peer_id") == 0 and vk["calls"][-3][2]["photo"][1] == b"PNGDATA")
+    check("к записи прикреплена картинка", posts()[-1][1]["attachments"] == "photo-123456_6" and res["vk"] == 91 and not res["errors"], str(res))
+
+    config.VK_PHOTO_TOKEN = "vk1.a.USER"
+    vk["calls"].clear()
+    res = await social.publish(None, "Суп с ключом", "Текст поста", b"PNGDATA")
+    names = [c[0].rsplit("/", 1)[-1] for c in vk["calls"]]
+    check("с VK_PHOTO_TOKEN картинка грузится на стену",
+          names[-4:] == ["photos.getWallUploadServer", "w", "photos.saveWallPhoto", "wall.post"], str(names))
+    check("на стену уходит пользовательский ключ и номер сообщества",
+          vk["calls"][-4][1]["group_id"] == 123456 and vk["calls"][-4][1]["access_token"] == "vk1.a.USER", str(vk["calls"][-4][1].get("access_token")))
+    config.VK_PHOTO_TOKEN = ""
 
     n = len(posts())
     vk["upload_error"] = True
-    res = await social.publish(None, "Суп 2", "Текст без картинки", b"PNGDATA")
-    check("ВК не принял картинку: запись всё равно вышла, без вложения, с понятным советом",
-          len(posts()) == n + 1 and "attachments" not in posts()[-1][1] and res["vk"] == 91 and "Фотографии" in res["errors"][0]
-          and "без картинки" in res["errors"][0] and VK_SECRET not in res["errors"][0], str(res))
+    res = await social.publish(None, "Суп 2", "Текст без загрузки", b"PNGDATA")
+    att = posts()[-1][1].get("attachments", "")
+    slug = att.rsplit("/", 1)[-1]
+    check("ВК отказал в фото (код 27): запись вышла ссылкой на страницу, без ошибки в ответе",
+          len(posts()) == n + 1 and att.startswith("https://menu.test/r/") and res["vk"] == 91
+          and not res["errors"] and "27" not in str(res), str(res))
+    check("страница для фолбэка сохранила ту же картинку", accounts.pub_recipe_image(slug) == b"PNGDATA")
     vk["upload_error"] = False
     await social.publish(None, "Суп 3", "Без картинки вообще")
-    check("без картинки загрузка не вызывается", "attachments" not in posts()[-1][1])
+    att = posts()[-1][1].get("attachments", "")
+    check("без картинки карточка и страница рисуются сами",
+          att.startswith("https://menu.test/r/") and accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) is not None, att)
+
+    config.VK_SECTION_PHOTOS = "supy=777"
+    vk["calls"].clear()
+    res = await social.publish(None, "Суп 5", "Текст", b"PNGDATA", "Тело", "суп")
+    check("живая картинка важнее шаблона раздела",
+          posts()[-1][1].get("attachments") == "photo-123456_6" and any("getMessagesUploadServer" in c[0] for c in vk["calls"]), "")
+    config.VK_SECTION_PHOTOS = ""
 
     # --- канал ---
     config.TG_CHANNEL_ID = "@kbzum_test"
@@ -334,13 +378,14 @@ async def main():
     async def fake_build_image(title, text):
         return b"AUTOIMG"
     social.build_image = fake_build_image
-    for flag, expect in ((False, False), (True, True)):
+    for flag, expect_photo in ((False, False), (True, True)):
         config.SOCIAL_AUTOPOST, config.SOCIAL_IMAGES = True, flag
         accounts.sess_set(social.LAST_KEY, {})
         n = len(posts())
         await social.daily_job(None)
-        check(f"автопубликация при SOCIAL_IMAGES={flag}: {'с картинкой' if expect else 'без картинки'}",
-              len(posts()) == n + 1 and (("attachments" in posts()[-1][1]) == expect), str(posts()[-1][1].keys()))
+        att = posts()[-1][1].get("attachments", "")
+        check(f"автопубликация при SOCIAL_IMAGES={flag}: {'фото' if expect_photo else 'страница с карточкой'}",
+              len(posts()) == n + 1 and att.startswith("photo-" if expect_photo else "https://menu.test/r/"), str(att))
     config.SOCIAL_AUTOPOST, config.SOCIAL_IMAGES = False, False
 
     # --- кнопки владельца ---
@@ -363,7 +408,9 @@ async def main():
     await botmod.dp.feed_update(b, cb(A, "soc:img"))
     n = len(posts())
     await botmod.dp.feed_update(b, cb(A, "soc:go"))
-    check("«Опубликовать» после картинки: только текст", len(posts()) == n + 1 and "attachments" not in posts()[-1][1])
+    check("«Опубликовать» после картинки: без загруженного фото, но с превью-страницей",
+          len(posts()) == n + 1 and not posts()[-1][1].get("attachments", "").startswith("photo-")
+          and posts()[-1][1].get("attachments", "").startswith("https://menu.test/r/"), str(posts()[-1][1]))
 
     async def no_image(title, text):
         return None
@@ -382,21 +429,30 @@ async def main():
     m = [p for p in sent("SendMessage") if "Черновик" in p.get("text", "")][-1]
     check("при IMAGE_PROVIDER=off кнопки «С картинкой» нет", "🖼 С картинкой" not in btns(m))
 
-    # --- режим «ссылка»: картинка идёт страницей рецепта (ключ сообщества фото не загружает, код 27) ---
+    # --- режим «ссылка» больше не выбирает сервер: фото грузим, страница — только фолбэк ---
     config.VK_IMAGE_MODE = "link"
     config.WEB_APP_URL = "https://menu.test"
     config.IMAGE_PROVIDER = "card"
+    config.TG_IMAGE_PROVIDER = "card"      # авто-картинка в этом блоке — карточка
+    vk["upload_error"] = False
+    vk["calls"].clear()
+    res = await social.publish(None, "Куриный суп", "Текст поста", b"CARDPNG", "Тело рецепта")
+    check("режим «ссылка»: живая картинка всё равно уходит фото в ВК",
+          posts()[-1][1]["attachments"] == "photo-123456_6" and res["vk"] == 91 and not res["errors"], str(posts()[-1][1]))
+    vk["upload_error"] = True
     vk["calls"].clear()
     res = await social.publish(None, "Куриный суп", "Текст поста", b"CARDPNG", "Тело рецепта")
     att = posts()[-1][1]["attachments"]
     slug = att.rsplit("/", 1)[-1]
-    check("ссылка: к записи прикреплена страница рецепта на нашем сайте", att.startswith("https://menu.test/r/kurinyy-sup-") and res["vk"] == 91 and not res["errors"], att)
-    check("ссылка: фото в ВК не загружается", not any("WallUpload" in c[0] or "saveWallPhoto" in c[0] for c in vk["calls"]))
+    check("ссылка: при отказе загрузки прикреплена страница рецепта", att.startswith("https://menu.test/r/kurinyy-sup-") and res["vk"] == 91 and not res["errors"], att)
+    check("ссылка: на стену фото не грузится, код 27 не показывается",
+          not any("getWallUploadServer" in c[0] or "saveWallPhoto" in c[0] for c in vk["calls"]) and "27" not in str(res))
     rec = accounts.pub_recipe_get(slug)
     check("ссылка: страница сохранена с текстом и картинкой", rec and rec["body"] == "Тело рецепта" and accounts.pub_recipe_image(slug) == b"CARDPNG", str(rec))
+    vk["upload_error"] = False
     n = len(posts())
     await social.publish(None, "Без картинки", "Текст")
-    check("ссылка: без картинки карточка рисуется сама и приложена ссылка на страницу (иначе ВК не примет превью)", len(posts()) == n + 1 and posts()[-1][1].get("attachments", "").startswith("https://menu.test/r/"), str(posts()[-1][1].get("attachments")))
+    check("ссылка: без картинки карточка рисуется сама и приложена ссылка на страницу", len(posts()) == n + 1 and posts()[-1][1].get("attachments", "").startswith("https://menu.test/r/"), str(posts()[-1][1].get("attachments")))
 
     # --- автоматическая картинка в черновике ---
     async def real_build_image(title, text):
@@ -411,7 +467,7 @@ async def main():
           len(drafts) == n_draft + 1 and not drafts[-1].get("reply_markup") and {"✅ Опубликовать с картинкой", "Без картинки", "🔄 Другая картинка"} <= set(btns(photo)), str(btns(photo)))
     n = len(posts())
     await botmod.dp.feed_update(b, cb(A, "soc:goimg"))
-    check("авто: «Опубликовать с картинкой» — запись со ссылкой на страницу рецепта", len(posts()) == n + 1 and posts()[-1][1]["attachments"].startswith("https://menu.test/r/"), str(posts()[-1][1].get("attachments")))
+    check("авто: «Опубликовать с картинкой» — запись с фото", len(posts()) == n + 1 and posts()[-1][1]["attachments"] == "photo-123456_6", str(posts()[-1][1].get("attachments")))
     await botmod.dp.feed_update(b, msg(A, "/postvk"))
     n = len(posts())
     await botmod.dp.feed_update(b, cb(A, "soc:go"))
@@ -421,6 +477,20 @@ async def main():
     last_msgs = [p for p in sent("SendMessage") if "Картинка не получилась" in p.get("text", "")]
     check("авто: картинка не вышла — понятное сообщение с кнопкой «Опубликовать»", last_msgs and "✅ Опубликовать" in btns(last_msgs[-1]), str(last_msgs[-1:]))
     config.SOCIAL_IMAGES = False
+
+    # --- пост о функции: карточка уходит и в ВК ---
+    import feature_posts as _fp
+    config.VK_PHOTO_TOKEN = ""
+    vk["upload_error"], vk["calls"] = False, []
+    res = await social.publish_feature(None, _fp.POSTS[0][0])
+    names = [c[0].rsplit("/", 1)[-1] for c in vk["calls"]]
+    check("пост о функции: в ВК грузится карточка, а не фото из альбома",
+          res["vk"] == 91 and "photos.getMessagesUploadServer" in names and "photos.saveMessagesPhoto" in names
+          and "wall.post" in names, str(names)[-300:])
+    vk["upload_error"], vk["calls"] = True, []
+    res = await social.publish_feature(None, _fp.POSTS[1][0])
+    check("пост о функции: карточка не загрузилась — запись всё равно вышла", res["vk"] == 91, str(res))
+    vk["upload_error"] = False
 
 asyncio.run(main())
 print("\nИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))
