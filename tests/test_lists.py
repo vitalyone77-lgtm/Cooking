@@ -446,6 +446,15 @@ async def _fake_card_upload(image):
 _so.post_vk, _so.function_photo = _fake_post, _fake_photo
 _so.vk_photo_attachment = _fake_card_upload
 _so.configured_vk = lambda: True
+config.VK_PHOTO_TOKEN = "test"       # чтобы посты о функциях дошли до подменённой загрузки
+_real_pub_add = accounts.pub_recipe_add
+
+
+def _no_page(*a, **k):
+    raise RuntimeError("база недоступна")
+
+
+accounts.pub_recipe_add = _no_page   # проверяем запасной путь через function_photo
 _real_open = _so.feature_open
 accounts.sess_set(_so.FEATURE_DONE_KEY, {})
 accounts.sess_set(_so.FEATURE_WEEK_KEY, {})
@@ -457,6 +466,8 @@ _rollout = plans.rollout
 plans.rollout = lambda: {"photo_recipe": "testers"}
 asyncio.run(_so.weekly_feature_job(None))
 check("посты по расписанию: первый пост с картинкой", len(_posted) == 1 and _posted[0][1] == "photo-1_2" and "Не знаете, что приготовить" in _posted[0][0], str(_posted)[:200])
+accounts.pub_recipe_add = _real_pub_add
+config.VK_PHOTO_TOKEN = ""
 asyncio.run(_so.weekly_feature_job(None))
 check("посты по расписанию: за неделю один", len(_posted) == 1)
 _order = []

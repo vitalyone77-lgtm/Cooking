@@ -3,9 +3,36 @@
 под ссылкой красивое превью (метки og:*), а поисковики находили рецепт. Все данные экранируются.
 """
 import html
+import io
 import re
 
+from PIL import Image
+
 SLUG_RE = re.compile(r"^[a-z0-9-]{3,80}$")
+DEFAULT_SIZE = (1200, 630)
+
+
+def image_size(data: bytes | None) -> tuple[int, int]:
+    """Реальный размер картинки для og:image:width/height; 1200×630, если файл не читается."""
+    try:
+        with Image.open(io.BytesIO(data or b"")) as im:
+            return im.size
+    except Exception:  # noqa: BLE001
+        return DEFAULT_SIZE
+
+
+def image_mime(data: bytes | None) -> str:
+    """Тип картинки по сигнатуре: нейросети отдают JPEG, карточки — PNG."""
+    b = data or b""
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if b[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        return "image/webp"
+    if b[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return "image/png"
 
 
 def _description(title: str, body: str) -> str:
@@ -14,12 +41,13 @@ def _description(title: str, body: str) -> str:
     return f"Рецепт: {title}.{kcal} Продукты и пошаговое приготовление. Подобрать рецепт под себя можно в боте и на сайте."[:300]
 
 
-def render(recipe: dict, slug: str, base: str, bot_username: str) -> str:
+def render(recipe: dict, slug: str, base: str, bot_username: str, image: bytes | None = None) -> str:
     title = html.escape(recipe["title"])
     body = html.escape(recipe["body"])
     desc = html.escape(_description(recipe["title"], recipe["body"]))
     url = f"{base}/r/{slug}"
     img = f"{base}/rimg/{slug}.png"
+    width, height = image_size(image)
     bot = f"https://t.me/{html.escape(bot_username)}?start=ref_site"
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -29,7 +57,7 @@ def render(recipe: dict, slug: str, base: str, bot_username: str) -> str:
 <meta property="og:type" content="article"><meta property="og:site_name" content="Кухонный помощник">
 <meta property="og:title" content="{title}"><meta property="og:description" content="{desc}">
 <meta property="og:url" content="{url}"><meta property="og:image" content="{img}">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:width" content="{width}"><meta property="og:image:height" content="{height}">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 :root{{--bg:#FBF7F2;--fg:#2B2622;--muted:#6B625A;--line:#E7DED3;--primary:#2F6B4F;--on:#fff;--soft:#E6F0EA;color-scheme:light}}
@@ -45,7 +73,7 @@ img{{width:100%;height:auto;border-radius:16px;border:1px solid var(--line)}}
 </style></head><body><main>
 <p class="note"><a href="/" style="color:inherit">Кухонный помощник</a></p>
 <h1>{title}</h1>
-<img src="{img}" width="1200" height="630" alt="{title}">
+<img src="{img}" width="{width}" height="{height}" alt="{title}">
 <div class="recipe">{body}</div>
 <div class="cta"><strong>Хотите рецепт под свои продукты, время и цель по КБЖУ?</strong>
 <a class="btn" href="{base}/?utm_source=recipe">Открыть сайт</a>

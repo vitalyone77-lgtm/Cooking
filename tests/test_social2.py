@@ -16,6 +16,7 @@ os.environ["WEB_DATA_DIR"] = "web_data_s2"
 
 import config
 config.VK_GROUP_ID, config.VK_GROUP_TOKEN = 123456, "vk1.a.СЕКРЕТ"
+config.VK_PHOTO_TOKEN = ""          # без пользовательского ключа фото на стену не грузим
 config.TG_CHANNEL_ID = ""
 config.VK_IMAGE_MODE = "link"
 import accounts
@@ -100,16 +101,27 @@ async def main():
     slug = wall["attachments"].rsplit("/", 1)[-1]
     check("у страницы есть картинка-карточка", len(accounts.pub_recipe_image(slug) or b"") > 5000)
 
-    # постоянная картинка раздела из альбома
+    # постоянная картинка раздела из альбома — теперь только запасной путь
     calls.clear()
     config.VK_SECTION_PHOTOS = "zavtrak=111,desert=222"
     res = await social.publish(None, d["title"], d["text"], None, d["body"], "десерт")
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
-    check("картинка раздела из альбома прикреплена, загрузки нет", wall.get("attachments", "").endswith("_222") and wall["attachments"].startswith("photo-") and not any("photos." in c[0] for c in calls), str(wall)[:200])
+    check("страница рецепта важнее шаблона раздела",
+          res["vk"] == 5 and wall.get("attachments", "").startswith("https://menu.ymayaka.ru/r/") and not res["errors"], str(wall)[:200])
+    _add = accounts.pub_recipe_add
+    def _no_page(*a, **k):
+        raise RuntimeError("база недоступна")
+    accounts.pub_recipe_add = _no_page
+    calls.clear()
+    res = await social.publish(None, d["title"], d["text"], None, d["body"], "десерт")
+    wall = [c for c in calls if c[0] == "wall.post"][-1][1]
+    check("страница не создалась — берётся картинка раздела, загрузки нет", wall.get("attachments", "").endswith("_222") and wall["attachments"].startswith("photo-") and not any("photos." in c[0] for c in calls) and not res["errors"], str(wall)[:200])
     calls.clear()
     res = await social.publish(None, d["title"], d["text"], None, d["body"], "ужин")
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
-    check("нет номера для раздела: прежний путь, запись выходит", res["vk"] == 5 and not wall.get("attachments", "").endswith("_222"), str(res))
+    check("нет страницы и номера раздела: запись выходит без вложения, с понятной ошибкой",
+          res["vk"] == 5 and not wall.get("attachments") and res["errors"], str(res))
+    accounts.pub_recipe_add = _add
     config.VK_SECTION_PHOTOS = ""
     check("все разделы имеют картинку и тип питания известен", all(s[0] in social.SECTION_PHOTO for s in social.SECTIONS))
     import keyboards as _K

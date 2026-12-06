@@ -26,6 +26,8 @@ config.ADMIN_TG_IDS = [880099]
 config.SOCIAL_AUTOPOST = False
 config.SOCIAL_IMAGES = False
 config.VK_SECTION_PHOTOS = ""       # тест не зависит от .env сервера
+config.VK_PHOTO_TOKEN = ""          # без пользовательского ключа фото на стену не грузим
+config.WEB_APP_URL = "https://menu.test"
 import accounts
 import social
 import bot as botmod
@@ -57,6 +59,7 @@ async def fake_gen(data, q, r):
 social.search_recipes, social.generate_recipe = fake_search, fake_gen
 
 vk_calls = []
+photo_calls = []
 VK_REPLY = [{"response": {"post_id": 77}}]
 RESOLVE_REPLY = [{"response": {"groups": [{"id": 424242}]}}]
 
@@ -80,7 +83,8 @@ class FakeClient:
         return False
 
     async def post(self, url, data=None, **k):
-        if "/method/photos." in url:                # загрузка фото отдельно проверена в test_social_images: тут ключ её «не умеет»
+        if "/method/photos." in url:                # без VK_PHOTO_TOKEN сюда ходить не должны
+            photo_calls.append(url)
             return FakeResp({"error": {"error_code": 27, "error_msg": "Group authorization failed"}})
         vk_calls.append((url, dict(data or {})))
         return FakeResp(RESOLVE_REPLY[0] if url.endswith("groups.getById") else VK_REPLY[0])
@@ -106,6 +110,12 @@ async def main():
     check("название запомнено, чтобы не повторять", social._history() == [title], str(social._history()))
     await social.build_post()
     check("в следующий раз ИИ просят не повторять прошлые блюда", gen_calls[-1]["avoid_titles"] == [title])
+
+    res = await social.publish(bot, "Блюдо с картинкой", text, b"PNGDATA")
+    att = [c for c in vk_calls if c[0].endswith("wall.post")][-1][1].get("attachments", "")
+    check("без VK_PHOTO_TOKEN фото не грузим, а прикрепляем страницу с картинкой",
+          not photo_calls and att.startswith("https://menu.test/r/")
+          and accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) == b"PNGDATA", f"{photo_calls} {att}")
 
     # короткий адрес сообщества вместо номера
     posts = lambda: [c for c in vk_calls if c[0].endswith("wall.post")]
