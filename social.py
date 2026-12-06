@@ -186,36 +186,30 @@ async def build_post_full(variant: int = 0) -> dict:
 def _photo_error(data: dict) -> None:
     if "error" in data:
         raise RuntimeError(f"Картинка не загрузилась: ВКонтакте отказал, код {data['error'].get('error_code')}. "
-                           "Для картинок у ключа сообщества нужно право «Фотографии»")
+                           "Проверьте право «Фотографии» у ключа VK_PHOTO_TOKEN")
 
 
 async def vk_photo_attachment(image: bytes) -> str:
-    """Загрузить картинку для записи. -> «photo-НОМЕР_ID_КЛЮЧ». RuntimeError без ключа в тексте.
-    Ключ сообщества не может грузить фото на стену (photos.getWallUploadServer, код 27), поэтому на стену грузим
-    только с ключом пользователя VK_PHOTO_TOKEN. Без него идём через альбом сообщений (photos.getMessagesUploadServer)."""
+    """Загрузить картинку на стену сообщества. -> «photo-НОМЕР_ID_КЛЮЧ». RuntimeError без ключа в тексте.
+    Ключ сообщества ВК не может грузить фото на стену (photos.getWallUploadServer, код 27), поэтому нужен
+    пользовательский VK_PHOTO_TOKEN. Без него сразу отказываем: вызывающий код прикрепит страницу /r/<slug>."""
+    user_token = (config.VK_PHOTO_TOKEN or "").strip()
+    if not user_token:
+        raise RuntimeError("Не задан VK_PHOTO_TOKEN для загрузки фото на стену")
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             gid = await group_numeric_id(client)
             base = config.VK_API_URL.rstrip("/") + "/method/"
-            user_token = (config.VK_PHOTO_TOKEN or "").strip()
-            wall = bool(user_token)
-            if wall:
-                common = {"access_token": user_token, "v": config.VK_API_VERSION}
-                server_method, save_method = "photos.getWallUploadServer", "photos.saveWallPhoto"
-                server_data = {"group_id": gid, **common}
-            else:
-                common = {"access_token": config.VK_GROUP_TOKEN, "v": config.VK_API_VERSION}
-                server_method, save_method = "photos.getMessagesUploadServer", "photos.saveMessagesPhoto"
-                server_data = {"group_id": gid, **common}      # ключу сообщества нужен group_id, peer_id даёт пустой photo
-            server = (await client.post(base + server_method, data=server_data)).json()
+            common = {"access_token": user_token, "v": config.VK_API_VERSION}
+            server = (await client.post(base + "photos.getWallUploadServer",
+                                        data={"group_id": gid, **common})).json()
             _photo_error(server)
             up = (await client.post(server["response"]["upload_url"], files={"photo": ("dish.png", image, "image/png")})).json()
             if not up.get("photo") or up.get("photo") == "[]":
                 raise RuntimeError("Картинка не загрузилась: ВКонтакте не принял файл")
-            save_data = {"photo": up["photo"], "server": up["server"], "hash": up["hash"], **common}
-            if wall:
-                save_data["group_id"] = gid
-            saved = (await client.post(base + save_method, data=save_data)).json()
+            saved = (await client.post(base + "photos.saveWallPhoto",
+                                       data={"photo": up["photo"], "server": up["server"], "hash": up["hash"],
+                                             "group_id": gid, **common})).json()
             _photo_error(saved)
             ph = saved["response"][0]
             key = ph.get("access_key")
@@ -283,38 +277,47 @@ async def post_tg(bot, text: str, image: bytes | None = None) -> int:
     return msg.message_id
 
 
+def _recipe_page_attachment(title: str, body: str, image: bytes | None, draw_card: bool = True) -> str | None:
+    """Страница рецепта с картинкой для превью ВК. -> адрес /r/<slug> или None, если страницу создать не удалось."""
+    page_image = image
+    if page_image is None and draw_card:
+        try:
+            page_image = cards.make_card(title, body)
+        except Exception:  # noqa: BLE001
+            logger.warning("ВК: карточка для страницы рецепта не нарисовалась")
+    if page_image is None:
+        return None
+    try:
+        slug = slugify(title)
+        accounts.pub_recipe_add(slug, title, body, page_image)
+        return page_url(slug)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Страница рецепта не создана: %s", type(e).__name__)
+        return None
+
+
 async def publish(bot, title: str, text: str, image: bytes | None = None, body: str | None = None, section: str | None = None) -> dict:
     """Публикует везде, где настроено (с картинкой, если она есть). -> {"vk": id|None, "tg": id|None, "errors": [...]}.
-    В ВК сначала настоящая фотография: переданная сгенерированная картинка; шаблон раздела — только если картинки нет.
-    Если фото загрузить не удалось, прикрепляется страница рецепта /r/<slug> с той же картинкой (без ошибки 27)."""
+    В ВК без VK_PHOTO_TOKEN сразу прикрепляется страница рецепта /r/<slug>: ВК показывает её превью с картинкой
+    из og:image. Нативное фото на стене грузится только с пользовательским ключом. Шаблон раздела — запасной путь."""
     out = {"vk": None, "tg": None, "errors": []}
     if configured_vk():
         attachment = None
-        if image is not None:
+        if image is not None and (config.VK_PHOTO_TOKEN or "").strip():
             try:
                 attachment = await vk_photo_attachment(image)
             except RuntimeError as e:
-                logger.warning("ВК: фото не загрузилось, беру страницу рецепта: %s", e)
-        elif section and config.VK_SECTION_PHOTOS:
+                logger.warning("ВК: фото на стену не загрузилось, прикрепляю страницу рецепта: %s", e)
+        if not attachment:
+            attachment = _recipe_page_attachment(title, body or text, image)
+        if not attachment and section and config.VK_SECTION_PHOTOS:
             try:
                 async with httpx.AsyncClient(timeout=30) as client:
                     attachment = section_photo(section, await group_numeric_id(client))
             except (httpx.HTTPError, ValueError, RuntimeError):
                 logger.warning("ВК: не удалось узнать номер сообщества для картинки раздела")
         if not attachment:
-            page_image = image
-            if page_image is None:
-                try:
-                    page_image = cards.make_card(title, body or text)
-                except Exception:  # noqa: BLE001
-                    logger.warning("ВК: карточка для страницы рецепта не нарисовалась")
-            try:
-                slug = slugify(title)
-                accounts.pub_recipe_add(slug, title, body or text, page_image)
-                attachment = page_url(slug)
-            except Exception:  # noqa: BLE001
-                logger.exception("Страница рецепта не создана")
-                out["errors"].append("Страница рецепта не создана. Запись опубликована без картинки")
+            out["errors"].append("Страница рецепта не создана. Запись опубликована без картинки")
         try:
             out["vk"] = await post_vk(text, attachment)
         except RuntimeError as e:
@@ -377,8 +380,9 @@ def feature_text(key: str) -> str:
 
 
 async def publish_feature(bot, key: str) -> dict:
-    """Пост о функции: и в ВК, и в Telegram — своя карточка cards.feature_card. Фото из альбома сообщества
-    (function_photo) — только запасной вариант, если карточку не удалось загрузить. -> {"vk", "tg", "errors"}; сбой в одном месте не мешает другому."""
+    """Пост о функции: и в ВК, и в Telegram — своя карточка cards.feature_card. Без VK_PHOTO_TOKEN карточка
+    уходит страницей /r/<slug> с превью в ВК; фото из альбома (function_photo) — только запасной путь.
+    -> {"vk", "tg", "errors"}; сбой в одном месте не мешает другому."""
     out = {"vk": None, "tg": None, "errors": []}
     try:
         card = cards.feature_card(feature_posts.BY_KEY[key][1])
@@ -387,11 +391,13 @@ async def publish_feature(bot, key: str) -> dict:
         card = None
     if configured_vk():
         attachment = None
-        if card:
+        if card and (config.VK_PHOTO_TOKEN or "").strip():
             try:
                 attachment = await vk_photo_attachment(card)
             except RuntimeError as e:
-                logger.warning("ВК: карточка функции не загрузилась, беру фото из альбома: %s", e)
+                logger.warning("ВК: карточка функции не загрузилась, прикрепляю страницу: %s", e)
+        if not attachment:
+            attachment = _recipe_page_attachment(feature_posts.BY_KEY[key][1], feature_text(key), card, draw_card=False)
         if not attachment:
             try:
                 attachment = await function_photo()

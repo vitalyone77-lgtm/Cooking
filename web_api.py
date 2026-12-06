@@ -1873,7 +1873,7 @@ def recipe_page(slug: str):
     if not rec:
         raise HTTPException(404, "Рецепт не найден")
     base = (config.WEB_APP_URL or "https://menu.ymayaka.ru").rstrip("/")
-    return HTMLResponse(recipe_pages.render(rec, slug, base, config.BOT_USERNAME))
+    return HTMLResponse(recipe_pages.render(rec, slug, base, config.BOT_USERNAME, accounts.pub_recipe_image(slug)))
 
 
 @app.api_route("/recepty", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -1909,7 +1909,7 @@ def recipe_image(slug: str):
     img = accounts.pub_recipe_image(slug) if recipe_pages.SLUG_RE.match(slug) else None
     if not img:
         raise HTTPException(404, "Картинки нет")
-    return Response(content=img, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    return Response(content=img, media_type=recipe_pages.image_mime(img), headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/api/help")

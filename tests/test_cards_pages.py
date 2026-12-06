@@ -83,4 +83,21 @@ with TestClient(web_api.app) as cl:
           "<script>alert(1)</script>" not in x and "&lt;script&gt;" in x and "<b>жирный</b>" not in x and "&lt;b&gt;" in x)
     check("страница без картинки отдаёт 404 на картинку", cl.get("/rimg/xss-test-aaaaaa.png").status_code == 404)
 
+    square = io.BytesIO()
+    Image.new("RGB", (768, 768), (30, 100, 60)).save(square, "PNG")
+    square = square.getvalue()
+    accounts.pub_recipe_add("square-img-aaaaaa", "Квадратная картинка", R, square)
+    hs = cl.get("/r/square-img-aaaaaa").text
+    check("og:image:width/height совпадают с реальным размером картинки",
+          'og:image:width" content="768"' in hs and 'og:image:height" content="768"' in hs
+          and 'width="768" height="768"' in hs, hs[:600])
+
+    jpg = io.BytesIO()
+    Image.new("RGB", (800, 450), (200, 100, 50)).save(jpg, "JPEG")
+    jpg = jpg.getvalue()
+    accounts.pub_recipe_add("jpeg-img-aaaaaa", "Картинка в JPEG", R, jpg)
+    ji = cl.get("/rimg/jpeg-img-aaaaaa.png")
+    check("картинка в JPEG отдаётся с правильным Content-Type", ji.status_code == 200 and ji.content == jpg
+          and ji.headers["content-type"] == "image/jpeg")
+
 print("\nИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))
