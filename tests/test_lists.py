@@ -427,11 +427,12 @@ for _f2 in ("bot.py", "bot_profile.py", "bot_shop.py", "bot_diary.py", "bot_visi
 check("людям не показываются технические подробности", "Техническая причина" not in open("bot.py", encoding="utf-8").read() and ".env и попробуй" not in open("ai.py", encoding="utf-8").read())
 
 # ---------- посты о функциях по расписанию ----------
+config.VK_SECTION_PHOTOS = ""       # проверяем запасной путь через function_photo, а не обложки из .env
 _posted = []
 
 
-async def _fake_post(text, attachment=None):
-    _posted.append((text, attachment))
+async def _fake_post(text, attachment=None, publish_date=None, fallback_attachment=None):
+    _posted.append((text, attachment, fallback_attachment))
     return 100 + len(_posted)
 
 

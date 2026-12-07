@@ -124,7 +124,7 @@ images._sleep = no_sleep
 images.call_llm_with_fallback = fake_llm
 
 # ---------- ВК ----------
-vk = {"calls": [], "upload_error": False, "link_error_once": False}
+vk = {"calls": [], "upload_error": False, "link_error_once": False, "link_errors": 0}
 
 
 class FakeVK:
@@ -158,6 +158,9 @@ class FakeVK:
         if url.endswith("utils.checkLink"):
             return Resp({"response": {"status": "not_banned"}})
         if url.endswith("wall.post"):
+            if vk.get("link_errors"):
+                vk["link_errors"] -= 1
+                return Resp({"error": {"error_code": 100, "error_msg": "Violated: link_photo_sizing_rule. No photo given"}})
             if vk.get("link_error_once"):
                 vk["link_error_once"] = False
                 return Resp({"error": {"error_code": 100, "error_msg": "Violated: link_photo_sizing_rule. No photo given"}})
@@ -353,6 +356,18 @@ async def main():
     check("первый link_photo: повтор с вложением, карточка сохраняется",
           res["vk"] == 91 and len(atts) == 2 and atts[0] == atts[1]
           and atts[1].startswith("https://menu.test/r/") and not res["errors"], f"{atts} {res}")
+
+    # два link_photo: третья попытка с готовой обложкой раздела
+    vk["link_errors"] = 2
+    config.VK_SECTION_PHOTOS = "supy=777"
+    vk["calls"].clear()
+    res = await social.publish(None, "Суп с обложкой", "Текст поста", b"PNGDATA", "Тело", "суп")
+    atts = [c[1].get("attachments") for c in vk["calls"] if c[0].endswith("wall.post")]
+    check("два link_photo: третья попытка с photo-... и ссылкой в тексте",
+          res["vk"] == 91 and len(atts) == 3 and atts[2] == "photo-123456_777"
+          and "https://menu.test/r/" in posts()[-1][1].get("message", "") and not res["errors"],
+          f"{atts} {res}")
+    config.VK_SECTION_PHOTOS = ""
 
     # квадратная картинка нейросети приводится к горизонтальному превью 1200×630
     from PIL import Image as _SQ
