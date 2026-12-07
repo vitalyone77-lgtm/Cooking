@@ -125,11 +125,23 @@ async def main():
     calls.clear()
     res = await social.publish(None, d["title"], d["text"], None, d["body"], "ужин")
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
-    check("нет страницы и номера раздела: запись выходит без вложения, с понятной ошибкой",
+    check("нет ключа раздела — берётся первая доступная обложка",
+          res["vk"] == 5 and wall.get("attachments") == "photo-123456_111" and not res["errors"], str(res))
+    calls.clear()
+    config.VK_SECTION_PHOTOS = ""
+    res = await social.publish(None, d["title"], d["text"], None, d["body"], "ужин")
+    wall = [c for c in calls if c[0] == "wall.post"][-1][1]
+    check("нет страницы и ни одной обложки: запись выходит без вложения, с понятной ошибкой",
           res["vk"] == 5 and not wall.get("attachments") and res["errors"], str(res))
     accounts.pub_recipe_add = _add
     config.VK_SECTION_PHOTOS = ""
     check("все разделы имеют картинку и тип питания известен", all(s[0] in social.SECTION_PHOTO for s in social.SECTIONS))
+    config.VK_SECTION_PHOTOS = "obed=11,obed_winter=21|22"
+    winter = [social.section_photo("обед", 5, datetime.date(2026, 12, d)) for d in (7, 8)]
+    check("сезонный ключ зимой и ротация |", set(winter) == {"photo-5_21", "photo-5_22"}, str(winter))
+    check("нет сезонного ключа — обычный ключ раздела",
+          social.section_photo("обед", 5, datetime.date(2026, 4, 7)) == "photo-5_11")
+    config.VK_SECTION_PHOTOS = ""
     import keyboards as _K
     check("типы питания разделов существуют", all(v in _K.CUISINE_BUTTONS for v in social.SECTION_CUISINE.values()))
     _g = config.VK_GROUP_ID
@@ -161,6 +173,19 @@ async def main():
           and "attachments" in posts2[0] and "attachments" in posts2[1]
           and "attachments" not in posts2[2] and "/r/" in posts2[2]["message"] and not res["errors"],
           str(posts2) + str(res))
+
+    # два отказа, но есть обложка раздела: третья попытка с photo-... и ссылкой в тексте
+    calls.clear()
+    config.VK_SECTION_PHOTOS = "zavtrak=111,desert=222"
+    QUEUE[:] = [LINK_ERR, LINK_ERR]
+    res = await social.publish(None, d["title"], d["text"], None, d["body"], "десерт")
+    posts2 = [c[1] for c in calls if c[0] == "wall.post"]
+    check("два отказа + обложка: третья попытка с photo-... и ссылкой в тексте",
+          res["vk"] == 5 and len(posts2) == 3
+          and posts2[2].get("attachments") == "photo-123456_222"
+          and "/r/" in posts2[2]["message"] and not res["errors"],
+          str(posts2) + str(res))
+    config.VK_SECTION_PHOTOS = ""
 
     # три отказа подряд: запись не выходит, ошибка понятная
     calls.clear()

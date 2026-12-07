@@ -65,7 +65,9 @@ vk_calls = []
 photo_calls = []
 check_calls = []
 VK_REPLY = [{"response": {"post_id": 77}}]
+VK_QUEUE = []
 RESOLVE_REPLY = [{"response": {"groups": [{"id": 424242}]}}]
+LINK_ERR = {"error": {"error_code": 100, "error_msg": "Violated: link_photo_sizing_rule. No photo given"}}
 
 
 class FakeResp:
@@ -94,7 +96,7 @@ class FakeClient:
             photo_calls.append(url)
             return FakeResp({"error": {"error_code": 27, "error_msg": "Group authorization failed"}})
         vk_calls.append((url, dict(data or {})))
-        return FakeResp(RESOLVE_REPLY[0] if url.endswith("groups.getById") else VK_REPLY[0])
+        return FakeResp(VK_QUEUE.pop(0) if VK_QUEUE and url.endswith("wall.post") else (RESOLVE_REPLY[0] if url.endswith("groups.getById") else VK_REPLY[0]))
 
 
 social.httpx.AsyncClient = FakeClient
@@ -126,6 +128,18 @@ async def main():
     check("перед ссылкой на страницу ВК проверяет её через utils.checkLink (служебный вызов, не запись)",
           check_calls and check_calls[-1][0].endswith("utils.checkLink")
           and check_calls[-1][1]["url"].startswith("https://menu.test/r/"))
+
+    # два отказа ВК: с готовой обложкой запись выходит с photo-..., без неё — текстом
+    VK_QUEUE[:] = [LINK_ERR, LINK_ERR]
+    res = await social.post_vk("Текст", "https://menu.test/r/test-fallback", fallback_attachment="photo-123456_7")
+    wall = [c for c in vk_calls if c[0].endswith("wall.post")][-1][1]
+    check("post_vk: после двух отказов прикрепляет fallback-обложку",
+          wall.get("attachments") == "photo-123456_7" and "/r/test-fallback" in wall["message"] and res == 77, str(wall)[:200])
+    VK_QUEUE[:] = [LINK_ERR, LINK_ERR]
+    res = await social.post_vk("Текст", "https://menu.test/r/test-fallback")
+    wall = [c for c in vk_calls if c[0].endswith("wall.post")][-1][1]
+    check("post_vk: без fallback после двух отказов выходит без вложения",
+          "attachments" not in wall and "/r/test-fallback" in wall["message"] and res == 77, str(wall)[:200])
 
     # короткий адрес сообщества вместо номера
     posts = lambda: [c for c in vk_calls if c[0].endswith("wall.post")]

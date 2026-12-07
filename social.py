@@ -12,7 +12,7 @@ import random
 import re
 import secrets
 import time
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -49,6 +49,8 @@ SECTION_CUISINE = {"подготовка к забегу": "athlete_endurance", 
                    "по КБЖУ": "balanced", "аюрведа": "ayurveda"}
 SECTION_PHOTO = {"завтрак": "zavtrak", "обед": "obed", "ужин": "uzhin", "перекус": "perekus", "десерт": "desert", "суп": "supy", "по КБЖУ": "kbzhu",
                  "подготовка к забегу": "zabeg", "набор массы": "massa", "сбалансированное блюдо": "balans", "аюрведа": "ayurveda"}
+SEASON_SUFFIX = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring", 5: "spring",
+                 6: "summer", 7: "summer", 8: "summer", 9: "autumn", 10: "autumn", 11: "autumn"}
 BASE_TAGS = "#рецепты #рецептдня #едадома #чтоприготовить #кбжу"
 
 
@@ -65,13 +67,27 @@ def hashtags(section_tags: str) -> str:
     return f"{BASE_TAGS} {section_tags}{own}"
 
 
-def section_photo(section: str | None, gid: int) -> str | None:
-    """Вложение с постоянной картинкой раздела из альбома сообщества или None, если её номер не задан."""
+def section_photo(section: str | None, gid: int, day: date | None = None) -> str | None:
+    """Вложение с картинкой раздела из альбома сообщества или None, если её номер не задан.
+    Ключ сезона (`obed_winter`/`obed_spring`/`obed_summer`/`obed_autumn`) важнее обычного `obed`;
+    несколько ID через `|` (`obed=1|2|3`) ротируются по дню."""
     code = SECTION_PHOTO.get(section or "", section)
     pairs = dict(p.split("=", 1) for p in config.VK_SECTION_PHOTOS.split(",") if "=" in p)
-    ids = [x.strip() for x in pairs.get(code or "", "").split("|") if x.strip().isdigit()]   # «obed=1|2|3»: несколько шаблонов, меняются по дням
-    pid = ids[datetime.now().toordinal() % len(ids)] if ids else ""
+    d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
+    season = SEASON_SUFFIX.get(d.month)
+    ids = [x.strip() for x in (pairs.get(f"{code}_{season}") or pairs.get(code or "") or "").split("|")
+           if x.strip().isdigit()]
+    pid = ids[d.toordinal() % len(ids)] if ids else ""
     return f"photo-{gid}_{pid}" if pid.isdigit() else None
+
+
+def first_section_photo(gid: int, day: date | None = None) -> str | None:
+    """Первая доступная обложка из VK_SECTION_PHOTOS: страховка, если раздела нет в настройках."""
+    for code in dict.fromkeys(SECTION_PHOTO.values()):
+        photo = section_photo(code, gid, day)
+        if photo:
+            return photo
+    return None
 HISTORY_KEY = "social:history"
 LAST_KEY = "social:last"
 LINK_WARM_PAUSE = 1.5    # пауза после проверки ссылки, перед wall.post
@@ -235,6 +251,25 @@ async def function_photo() -> str | None:
         raise RuntimeError(f"ВКонтакте не ответил ({type(e).__name__})") from None
 
 
+async def _fallback_photo(section: str | None) -> str | None:
+    """Готовая обложка для поста: раздел, сезонный ключ, первая доступная или фото функций.
+    Нужна, когда ВК дважды не принял ссылку и запись иначе осталась бы без картинки."""
+    if config.VK_SECTION_PHOTOS:
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                gid = await group_numeric_id(client)
+        except (httpx.HTTPError, ValueError, RuntimeError):
+            gid = None
+        if gid:
+            photo = section_photo(section, gid) or first_section_photo(gid)
+            if photo:
+                return photo
+    try:
+        return await function_photo()
+    except RuntimeError:
+        return None
+
+
 async def _check_link(client, url: str) -> None:
     """Проверяет ссылку ключом сообщества (utils.checkLink). Это проверка на бан, а не прогрев
     OG-кэша: метод не вызывает краулер vkShare. Ошибка проверки не мешает публикации."""
@@ -250,12 +285,13 @@ async def _check_link(client, url: str) -> None:
         logger.warning("ВК: не удалось проверить ссылку")
 
 
-async def post_vk(text: str, attachment: str | None = None, publish_date: int | None = None) -> int:
+async def post_vk(text: str, attachment: str | None = None, publish_date: int | None = None,
+                  fallback_attachment: str | None = None) -> int:
     """Запись на стену сообщества от имени сообщества. -> номер записи. RuntimeError — без ключа в тексте.
     publish_date — unix-время отложенной записи (без него публикуем сразу).
     Перед ссылкой на страницу проверяем её через utils.checkLink и ждём LINK_WARM_PAUSE.
     При первом отказе link_photo повторяем wall.post с тем же вложением через LINK_RETRY_PAUSE;
-    сбрасываем вложение только если и вторая попытка вернула link_photo."""
+    после второго отказа ставим fallback_attachment (обложку раздела) или публикуем без вложения."""
     if not configured_vk():
         raise RuntimeError("ВКонтакте не настроен: нет VK_GROUP_ID или VK_GROUP_TOKEN")
     try:
@@ -282,10 +318,14 @@ async def post_vk(text: str, attachment: str | None = None, publish_date: int | 
                     err = data.get("error") or {}
                     link_error = err.get("error_code") == 100 and "link_photo" in str(err.get("error_msg", ""))
                     if link_error:
-                        logger.warning("ВК: ссылка не принята повторно (код %s, %s), публикую без вложения",
-                                       err.get("error_code"), err.get("error_msg"))
+                        logger.warning("ВК: ссылка не принята повторно (код %s, %s), %s",
+                                       err.get("error_code"), err.get("error_msg"),
+                                       "прикрепляю обложку раздела" if fallback_attachment else "публикую без вложения")
                 if link_error:
-                    payload.pop("attachments", None)
+                    if fallback_attachment:
+                        payload["attachments"] = fallback_attachment
+                    else:
+                        payload.pop("attachments", None)
                     if attachment.startswith("http") and attachment not in text:
                         payload["message"] = f"{text}\n\nРецепт с картинкой: {attachment}"
                     data = (await client.post(url, data=payload)).json()
@@ -346,16 +386,13 @@ async def publish(bot, title: str, text: str, image: bytes | None = None, body: 
                 logger.warning("ВК: фото на стену не загрузилось, прикрепляю страницу рецепта: %s", e)
         if not attachment:
             attachment = _recipe_page_attachment(title, body or text, image)
-        if not attachment and section and config.VK_SECTION_PHOTOS:
-            try:
-                async with httpx.AsyncClient(timeout=30) as client:
-                    attachment = section_photo(section, await group_numeric_id(client))
-            except (httpx.HTTPError, ValueError, RuntimeError):
-                logger.warning("ВК: не удалось узнать номер сообщества для картинки раздела")
+        if not attachment:
+            attachment = await _fallback_photo(section)
+        fallback = await _fallback_photo(section) if attachment and attachment.startswith("http") else None
         if not attachment:
             out["errors"].append("Страница рецепта не создана. Запись опубликована без картинки")
         try:
-            out["vk"] = await post_vk(text, attachment)
+            out["vk"] = await post_vk(text, attachment, fallback_attachment=fallback)
         except RuntimeError as e:
             out["errors"].append(str(e))
     if configured_tg():
@@ -435,12 +472,10 @@ async def publish_feature(bot, key: str) -> dict:
         if not attachment:
             attachment = _recipe_page_attachment(feature_posts.BY_KEY[key][1], feature_text(key), card, draw_card=False)
         if not attachment:
-            try:
-                attachment = await function_photo()
-            except RuntimeError as e:
-                logger.warning("ВК: фото из альбома не получено: %s", e)
+            attachment = await _fallback_photo("funkcii")
+        fallback = await _fallback_photo("funkcii") if attachment and attachment.startswith("http") else None
         try:
-            out["vk"] = await post_vk(feature_text(key), attachment)
+            out["vk"] = await post_vk(feature_text(key), attachment, fallback_attachment=fallback)
         except RuntimeError as e:
             out["errors"].append(str(e))
     if configured_tg():
