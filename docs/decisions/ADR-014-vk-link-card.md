@@ -5,7 +5,7 @@
 | Статус | принято |
 | Дата | 06.12.2026 |
 | Автор | команда проекта |
-| Ветка / коммит | `fix/vk-wall-card-fallback` → `b4a6382` (merge `ddcd2d8`) |
+| Ветка / коммит | `fix/vk-og-1200x630` → `9cbd313` (merge `8328986`) |
 | Связанные документы | `docs/ARCHITECTURE.md` §4.5, §4.11, `docs/STATE.md`, `docs/decisions/ADR-013-vk-images.md` |
 
 ## Контекст
@@ -21,6 +21,11 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
 а `/rimg/<slug>.png` всегда отвечал `Content-Type: image/png`, даже когда внутри JPEG.
 Для парсера ссылок ВК это риск: размеры в метках не совпадают с файлом, тип не соответствует
 содержимому.
+
+После релиза ADR-014 живой пост показал второй риск: ВК отклоняет ссылку с квадратной
+картинкой (`1024×1024`) правилом `link_photo_sizing_rule` — запись выходит без превью.
+ВК ждёт горизонтальный кадр с пропорциями около 1.91:1 (1200×630, минимум 537×240).
+Нужны подготовка превью до 1200×630 и прогрев кэша ссылки перед `wall.post`.
 
 ## Решение
 
@@ -42,6 +47,17 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
 4. **Совместимость.** `VK_PHOTO_TOKEN` остаётся необязательным: без него работает
    карточка-ссылка, с ним — нативное фото на стене. `VK_IMAGE_MODE` по-прежнему ни на что
    не влияет.
+5. **Горизонтальное превью 1200×630.** `recipe_pages.prepare_og_image(data)` через Pillow:
+   уже готовый 1200×630 и нечитаемые байты возвращаются как есть; иначе
+   `ImageOps.fit(..., (1200, 630), Image.Resampling.LANCZOS)` с центральным кропом.
+   PNG остаётся PNG, остальные форматы сохраняются как JPEG качества 90 (альфа — на белом).
+   `social._recipe_page_attachment` применяет функцию до `accounts.pub_recipe_add`, поэтому
+   `og:image:width/height` и `/rimg/<slug>.png` для новых страниц всегда 1200×630 и проходят
+   `link_photo_sizing_rule`.
+6. **Прогрев ссылки.** В `social.post_vk` для `http`-вложения вызывается
+   `pages.clearCache(url=attachment)` (best-effort, ошибка только в лог) и пауза
+   `LINK_WARM_PAUSE = 1.5` секунды перед `wall.post`. Для нативного `photo-...` прогрев
+   не нужен. Повтор при коде 100 / `link_photo_sizing_rule` остаётся последним рубежом.
 
 ## Последствия
 
@@ -55,16 +71,22 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
   Инструкция — в отчёте и `CHANGELOG.md`.
 - Новых маршрутов нет: `/r/{slug}` и `/rimg/{slug}.png` уже существовали, в `web_api.py`
   по-прежнему 119 маршрутов.
+- Новые страницы `/r/<slug>` получают горизонтальное превью 1200×630; старые записи
+  `pub_recipes` не мигрируются — у них остаётся прежний размер.
+- Публикация ссылки стала примерно на 1,5 секунды дольше из-за прогрева. Если
+  `pages.clearCache` недоступен ключу сообщества, ошибка пишется в лог, а запись всё равно выходит.
 
 ## Ссылки
 
 - Код: `social.vk_photo_attachment`, `social._recipe_page_attachment`, `social.publish`,
-  `social.publish_feature`; `recipe_pages.image_size`, `recipe_pages.image_mime`,
-  `recipe_pages.render`; `web_api.recipe_page`, `web_api.recipe_image`;
+  `social.publish_feature`, `social.post_vk`, `social._warm_link`; `recipe_pages.image_size`,
+  `recipe_pages.image_mime`, `recipe_pages.prepare_og_image`, `recipe_pages.render`;
+  `web_api.recipe_page`, `web_api.recipe_image`;
   `accounts.pub_recipe_add`, `accounts.pub_recipe_image`.
 - Настройки: `config.VK_PHOTO_TOKEN`, `config.VK_GROUP_TOKEN`, `config.VK_GROUP_ID`,
-  `config.VK_SECTION_PHOTOS`, `config.WEB_APP_URL`.
-- Тесты: `tests/test_social_images.py` (59), `tests/test_social.py` (31),
-  `tests/test_social2.py` (17), `tests/test_cards_pages.py` (22),
+  `config.VK_SECTION_PHOTOS`, `config.WEB_APP_URL`; константа `social.LINK_WARM_PAUSE`.
+- Внешний вызов: `pages.clearCache` (best-effort прогрев превью ссылки).
+- Тесты: `tests/test_social_images.py` (60), `tests/test_social.py` (32),
+  `tests/test_social2.py` (18), `tests/test_cards_pages.py` (26),
   `tests/test_lists.py` (222).
-- Коммит `b4a6382`, merge `ddcd2d8`.
+- Коммит `9cbd313`, merge `8328986`.
