@@ -5,7 +5,7 @@
 | Статус | принято |
 | Дата | 06.12.2026 |
 | Автор | команда проекта |
-| Ветка / коммит | `fix/vk-og-1200x630` → `9cbd313` (merge `8328986`) |
+| Ветка / коммит | `fix/vk-og-1200x630` → `9cbd313` (merge `8328986`); уточнение — `fix/vk-link-retry` → `5fb0432` (merge `518a901`) |
 | Связанные документы | `docs/ARCHITECTURE.md` §4.5, §4.11, `docs/STATE.md`, `docs/decisions/ADR-013-vk-images.md` |
 
 ## Контекст
@@ -26,6 +26,15 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
 картинкой (`1024×1024`) правилом `link_photo_sizing_rule` — запись выходит без превью.
 ВК ждёт горизонтальный кадр с пропорциями около 1.91:1 (1200×630, минимум 537×240).
 Нужны подготовка превью до 1200×630 и прогрев кэша ссылки перед `wall.post`.
+
+Живой пост 07.12.2026 в 09:59 MSK снова вышел без карточки, хотя превью было 1200×630.
+Проверка 07.12.2026 в 10:32 MSK на отложенной записи (`publish_date` +24 ч) дала тот же
+`link_photo_sizing_rule`: ВК не сделал ни одного запроса `vkShare` к `/r/<slug>` и
+`/rimg/<slug>.png`. Документация ВК (`wall.post`) прямо говорит: «Если передать ссылку
+без изображения, сниппет не сформируется. Чтобы получить изображение, используйте метод
+`wall.parseAttachedLink`». Этот метод, как и `photos.getWallUploadServer` /
+`photos.getUploadServer`, требует **пользовательский** токен; с ключом сообщества все три
+возвращают код 27. Значит, без `VK_PHOTO_TOKEN` карточка-ссылка в ВК сейчас недоступна.
 
 ## Решение
 
@@ -54,15 +63,21 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
    `social._recipe_page_attachment` применяет функцию до `accounts.pub_recipe_add`, поэтому
    `og:image:width/height` и `/rimg/<slug>.png` для новых страниц всегда 1200×630 и проходят
    `link_photo_sizing_rule`.
-6. **Прогрев ссылки.** В `social.post_vk` для `http`-вложения вызывается
-   `pages.clearCache(url=attachment)` (best-effort, ошибка только в лог) и пауза
-   `LINK_WARM_PAUSE = 1.5` секунды перед `wall.post`. Для нативного `photo-...` прогрев
-   не нужен. Повтор при коде 100 / `link_photo_sizing_rule` остаётся последним рубежом.
+6. **Проверка и повтор ссылки.** В `social.post_vk` для `http`-вложения вызывается
+   `utils.checkLink(url=attachment)` (проверка на бан; ошибка только в лог) и пауза
+   `LINK_WARM_PAUSE = 1.5` секунды перед `wall.post`. `pages.clearCache` убран: с ключом
+   сообщества он возвращает код 27. При первом коде 100 / `link_photo_sizing_rule` ВК
+   получает точный ответ в лог, пауза `LINK_RETRY_PAUSE = 3.5` секунды и повторный
+   `wall.post` **с тем же вложением**. Вложение сбрасывается только после второго отказа;
+   тогда запись выходит без картинки, со ссылкой в тексте.
 
 ## Последствия
 
-- Без `VK_PHOTO_TOKEN` запись ВК всегда выходит с картинкой: превью страницы `/r/<slug>`
-  с той же сгенерированной картинкой или фирменной карточкой.
+- Без `VK_PHOTO_TOKEN` карточка-ссылка в ВК **не гарантирована**: с 07.12.2026 ключ
+  сообщества не формирует сниппет, ВК требует `wall.parseAttachedLink` с пользовательским
+  токеном. Запись выходит без картинки, со ссылкой в тексте; в журнал пишется точный ответ ВК.
+- С `VK_PHOTO_TOKEN` картинка загружается нативно (`photo-...`), и стена показывает её
+  независимо от парсера ссылок. Это рекомендуемый путь для карточки.
 - `photos.getMessagesUploadServer` больше не используется; «тихих» постов без картинки,
   которые ВК не рендерит, нет. Ошибка 27 остаётся только в логе и не попадает в отчёт.
 - В старых записях `pub_recipes` картинки могли быть JPEG при метках 1200×630 — теперь
@@ -73,20 +88,37 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
   по-прежнему 119 маршрутов.
 - Новые страницы `/r/<slug>` получают горизонтальное превью 1200×630; старые записи
   `pub_recipes` не мигрируются — у них остаётся прежний размер.
-- Публикация ссылки стала примерно на 1,5 секунды дольше из-за прогрева. Если
-  `pages.clearCache` недоступен ключу сообщества, ошибка пишется в лог, а запись всё равно выходит.
+- Публикация ссылки стала примерно на 1,5 секунды дольше из-за паузы после `utils.checkLink`.
+  Если ссылка отклонена дважды, добавляется ещё 3,5 секунды на повтор с вложением.
+
+## Проверка 07.12.2026
+
+- Отложенная запись (`publish_date` +24 ч) с новой страницей
+  `/r/proverka-otlozhennoy-kartochki-vk-07-12-74378b` и превью 1200×630.
+- `utils.checkLink` для страницы и картинки — `200`, `not_banned`.
+- `wall.post` дважды вернул код 100 / `link_photo_sizing_rule` («No photo given»), в том
+  числе после паузы 3,5 с и с сохранённым `attachments`; третья попытка вышла без вложения.
+- В nginx за это время **нет ни одного запроса** `vkShare` к `/r/<slug>` или
+  `/rimg/<slug>.png`; внешний `curl` с тем же User-Agent отдаёт страницу и картинку `200`.
+- `pages.clearCache`, `photos.getWallUploadServer`, `photos.getUploadServer`,
+  `wall.parseAttachedLink` с ключом сообщества — код 27. `link_photo_id` с готовым фото
+  сообщества ВК тоже отклонил тем же `link_photo_sizing_rule`.
+- Вывод: повтор с вложением и `utils.checkLink` оставлены как безопасная страховка и
+  диагностика, но карточку без `VK_PHOTO_TOKEN` они не включают. Нужен пользовательский
+  токен админа (`photos`, `wall`) либо согласие на запасное фото раздела.
 
 ## Ссылки
 
 - Код: `social.vk_photo_attachment`, `social._recipe_page_attachment`, `social.publish`,
-  `social.publish_feature`, `social.post_vk`, `social._warm_link`; `recipe_pages.image_size`,
+  `social.publish_feature`, `social.post_vk`, `social._check_link`; `recipe_pages.image_size`,
   `recipe_pages.image_mime`, `recipe_pages.prepare_og_image`, `recipe_pages.render`;
   `web_api.recipe_page`, `web_api.recipe_image`;
   `accounts.pub_recipe_add`, `accounts.pub_recipe_image`.
 - Настройки: `config.VK_PHOTO_TOKEN`, `config.VK_GROUP_TOKEN`, `config.VK_GROUP_ID`,
-  `config.VK_SECTION_PHOTOS`, `config.WEB_APP_URL`; константа `social.LINK_WARM_PAUSE`.
-- Внешний вызов: `pages.clearCache` (best-effort прогрев превью ссылки).
-- Тесты: `tests/test_social_images.py` (60), `tests/test_social.py` (32),
-  `tests/test_social2.py` (18), `tests/test_cards_pages.py` (26),
+  `config.VK_SECTION_PHOTOS`, `config.WEB_APP_URL`; константы `social.LINK_WARM_PAUSE`,
+  `social.LINK_RETRY_PAUSE`.
+- Внешние вызовы: `utils.checkLink` (проверка на бан), `wall.post` (повтор с вложением).
+- Тесты: `tests/test_social_images.py` (61), `tests/test_social.py` (32),
+  `tests/test_social2.py` (20), `tests/test_cards_pages.py` (26),
   `tests/test_lists.py` (222).
-- Коммит `9cbd313`, merge `8328986`.
+- Коммит `5fb0432`, merge `518a901`.
