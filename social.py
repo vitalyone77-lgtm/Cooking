@@ -74,8 +74,8 @@ def section_photo(section: str | None, gid: int) -> str | None:
     return f"photo-{gid}_{pid}" if pid.isdigit() else None
 HISTORY_KEY = "social:history"
 LAST_KEY = "social:last"
-RETRY_PAUSE = 3          # секунд до повторной попытки, если ВК не взял превью ссылки
-LINK_WARM_PAUSE = 1.5    # секунд, чтобы ВК успел забрать превью новой страницы перед wall.post
+LINK_WARM_PAUSE = 1.5    # пауза после проверки ссылки, перед wall.post
+LINK_RETRY_PAUSE = 3.5   # секунд перед повтором wall.post с тем же вложением-ссылкой
 
 
 _gid_cache: dict[str, int] = {}
@@ -235,19 +235,27 @@ async def function_photo() -> str | None:
         raise RuntimeError(f"ВКонтакте не ответил ({type(e).__name__})") from None
 
 
-async def _warm_link(client, url: str) -> None:
-    """Просит ВК перечитать превью новой страницы до публикации. Ошибка прогрева не мешает записи."""
+async def _check_link(client, url: str) -> None:
+    """Проверяет ссылку ключом сообщества (utils.checkLink). Это проверка на бан, а не прогрев
+    OG-кэша: метод не вызывает краулер vkShare. Ошибка проверки не мешает публикации."""
     try:
-        await client.post(f"{config.VK_API_URL.rstrip('/')}/method/pages.clearCache", data={
+        r = await client.post(f"{config.VK_API_URL.rstrip('/')}/method/utils.checkLink", data={
             "url": url, "access_token": config.VK_GROUP_TOKEN, "v": config.VK_API_VERSION})
+        data = r.json()
+        response = data.get("response")
+        status = response.get("status") if isinstance(response, dict) else None
+        if status != "not_banned":
+            logger.warning("ВК: ссылка %s — статус %s", url, status or data.get("error"))
     except Exception:  # noqa: BLE001
-        logger.warning("ВК: не удалось прогреть кэш превью ссылки")
+        logger.warning("ВК: не удалось проверить ссылку")
 
 
-async def post_vk(text: str, attachment: str | None = None) -> int:
+async def post_vk(text: str, attachment: str | None = None, publish_date: int | None = None) -> int:
     """Запись на стену сообщества от имени сообщества. -> номер записи. RuntimeError — без ключа в тексте.
-    Перед ссылкой на страницу прогреваем её превью в ВК (pages.clearCache) и ждём LINK_WARM_PAUSE.
-    Если ВК всё равно не принял вложение-ссылку (код 100, link_photo_sizing_rule), запись выходит без вложения, со ссылкой в тексте."""
+    publish_date — unix-время отложенной записи (без него публикуем сразу).
+    Перед ссылкой на страницу проверяем её через utils.checkLink и ждём LINK_WARM_PAUSE.
+    При первом отказе link_photo повторяем wall.post с тем же вложением через LINK_RETRY_PAUSE;
+    сбрасываем вложение только если и вторая попытка вернула link_photo."""
     if not configured_vk():
         raise RuntimeError("ВКонтакте не настроен: нет VK_GROUP_ID или VK_GROUP_TOKEN")
     try:
@@ -257,18 +265,30 @@ async def post_vk(text: str, attachment: str | None = None) -> int:
                        "access_token": config.VK_GROUP_TOKEN, "v": config.VK_API_VERSION}
             if attachment:
                 payload["attachments"] = attachment
+            if publish_date:
+                payload["publish_date"] = int(publish_date)
             url = f"{config.VK_API_URL.rstrip('/')}/method/wall.post"
             if attachment and attachment.startswith("http"):
-                await _warm_link(client, attachment)
+                await _check_link(client, attachment)
                 await asyncio.sleep(LINK_WARM_PAUSE)
             data = (await client.post(url, data=payload)).json()
             err = data.get("error") or {}
-            if err.get("error_code") == 100 and "link_photo" in str(err.get("error_msg", "")) and attachment:
-                payload.pop("attachments")
-                if attachment.startswith("http") and attachment not in text:
-                    payload["message"] = f"{text}\n\nРецепт с картинкой: {attachment}"
-                await asyncio.sleep(RETRY_PAUSE)
-                data = (await client.post(url, data=payload)).json()
+            link_error = err.get("error_code") == 100 and "link_photo" in str(err.get("error_msg", ""))
+            if link_error and attachment:
+                logger.warning("ВК: ссылка не принята (код %s, %s)", err.get("error_code"), err.get("error_msg"))
+                if attachment.startswith("http"):
+                    await asyncio.sleep(LINK_RETRY_PAUSE)
+                    data = (await client.post(url, data=payload)).json()
+                    err = data.get("error") or {}
+                    link_error = err.get("error_code") == 100 and "link_photo" in str(err.get("error_msg", ""))
+                    if link_error:
+                        logger.warning("ВК: ссылка не принята повторно (код %s, %s), публикую без вложения",
+                                       err.get("error_code"), err.get("error_msg"))
+                if link_error:
+                    payload.pop("attachments", None)
+                    if attachment.startswith("http") and attachment not in text:
+                        payload["message"] = f"{text}\n\nРецепт с картинкой: {attachment}"
+                    data = (await client.post(url, data=payload)).json()
     except (httpx.HTTPError, ValueError) as e:
         raise RuntimeError(f"ВКонтакте не ответил ({type(e).__name__})") from None
     if "error" in data:

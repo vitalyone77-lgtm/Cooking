@@ -69,14 +69,16 @@ class FakeClient:
 
     async def post(self, url, data=None, **k):
         calls.append((url.rsplit("/", 1)[-1], dict(data or {})))
+        if url.endswith("utils.checkLink"):
+            return R({"response": {"status": "not_banned"}})
         if url.endswith("wall.post"):
             return R(QUEUE.pop(0) if QUEUE else {"response": {"post_id": 5}})
         return R({"response": 1})
 
 
 social.httpx.AsyncClient = FakeClient
-social.RETRY_PAUSE = 0
 social.LINK_WARM_PAUSE = 0
+social.LINK_RETRY_PAUSE = 0
 LINK_ERR = {"error": {"error_code": 100, "error_msg": "One of the parameters specified was missing or invalid: Violated: link_photo_sizing_rule. No photo given"}}
 
 
@@ -100,8 +102,8 @@ async def main():
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
     check("публикация без картинки: прикреплена ссылка на страницу рецепта", res["vk"] == 5 and wall.get("attachments", "").startswith("https://menu.ymayaka.ru/r/") and not res["errors"], str(res))
     names0 = [c[0] for c in calls]
-    check("свежая ссылка прогревается один раз до публикации",
-          names0.count("pages.clearCache") == 1 and names0.index("pages.clearCache") < names0.index("wall.post"), str(names0))
+    check("свежая ссылка проверяется через utils.checkLink до публикации",
+          names0.count("utils.checkLink") == 1 and names0.index("utils.checkLink") < names0.index("wall.post"), str(names0))
     slug = wall["attachments"].rsplit("/", 1)[-1]
     check("у страницы есть картинка-карточка", len(accounts.pub_recipe_image(slug) or b"") > 5000)
 
@@ -119,7 +121,7 @@ async def main():
     calls.clear()
     res = await social.publish(None, d["title"], d["text"], None, d["body"], "десерт")
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
-    check("страница не создалась — берётся картинка раздела, загрузки нет", wall.get("attachments", "").endswith("_222") and wall["attachments"].startswith("photo-") and not any("photos." in c[0] for c in calls) and "pages.clearCache" not in [c[0] for c in calls] and not res["errors"], str(wall)[:200])
+    check("страница не создалась — берётся картинка раздела, загрузки нет", wall.get("attachments", "").endswith("_222") and wall["attachments"].startswith("photo-") and not any("photos." in c[0] for c in calls) and "utils.checkLink" not in [c[0] for c in calls] and not res["errors"], str(wall)[:200])
     calls.clear()
     res = await social.publish(None, d["title"], d["text"], None, d["body"], "ужин")
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
@@ -135,24 +137,51 @@ async def main():
     check("хештег для поиска внутри сообщества", "#завтрак@kbzum" in social.hashtags(social.SECTIONS[0][2]))
     config.VK_GROUP_ID = _g
 
-    # отказ ВК в превью: запись всё равно выходит, без вложения и со ссылкой в тексте
+    # первый отказ ВК: повторяем с вложением, карточка сохраняется
     calls.clear()
     QUEUE[:] = [LINK_ERR]
     res = await social.publish(None, d["title"], d["text"], None, d["body"])
     names2 = [c[0] for c in calls]
     posts2 = [c[1] for c in calls if c[0] == "wall.post"]
-    check("отказ ВК (код 100, link_photo): запись выходит без вложения, ссылка в тексте",
-          res["vk"] == 5 and names2.count("pages.clearCache") == 1 and len(posts2) == 2 and "attachments" not in posts2[1] and "/r/" in posts2[1]["message"] and not res["errors"], str(names2) + str(res))
+    check("первый отказ ВК (link_photo): повтор с вложением, карточка сохраняется",
+          res["vk"] == 5 and names2.count("utils.checkLink") == 1 and len(posts2) == 2
+          and posts2[0].get("attachments") == posts2[1].get("attachments")
+          and posts2[1].get("attachments", "").startswith("https://menu.ymayaka.ru/r/")
+          and "Рецепт с картинкой" not in posts2[1]["message"] and not res["errors"],
+          str(names2) + str(posts2) + str(res))
     check("токен не попал в запросы кроме служебных полей и не в ошибки", "СЕКРЕТ" not in str(res))
+
+    # два отказа подряд: только тогда публикуем без вложения
     calls.clear()
     QUEUE[:] = [LINK_ERR, LINK_ERR]
     res = await social.publish(None, d["title"], d["text"], None, d["body"])
-    check("если и второй раз отказ — ошибка понятная, без ключа, одна повторная попытка", res["vk"] is None and any("link_photo" in e for e in res["errors"])
-          and [c[0] for c in calls].count("wall.post") == 2 and "СЕКРЕТ" not in str(res), str(res))
+    posts2 = [c[1] for c in calls if c[0] == "wall.post"]
+    check("два отказа ВК (link_photo): третья попытка без вложения, ссылка в тексте",
+          res["vk"] == 5 and len(posts2) == 3
+          and "attachments" in posts2[0] and "attachments" in posts2[1]
+          and "attachments" not in posts2[2] and "/r/" in posts2[2]["message"] and not res["errors"],
+          str(posts2) + str(res))
+
+    # три отказа подряд: запись не выходит, ошибка понятная
+    calls.clear()
+    QUEUE[:] = [LINK_ERR, LINK_ERR, LINK_ERR]
+    res = await social.publish(None, d["title"], d["text"], None, d["body"])
+    check("если и третья попытка с отказом — ошибка понятная, без ключа",
+          res["vk"] is None and any("link_photo" in e for e in res["errors"])
+          and [c[0] for c in calls].count("wall.post") == 3 and "СЕКРЕТ" not in str(res), str(res))
+
     calls.clear()
     QUEUE[:] = [{"error": {"error_code": 214, "error_msg": "Access to adding post denied"}}]
     res = await social.publish(None, d["title"], d["text"], None, d["body"])
     check("другие ошибки ВК не повторяются", [c[0] for c in calls].count("wall.post") == 1 and res["vk"] is None)
+
+    # отложенная запись: publish_date доходит до wall.post
+    calls.clear()
+    QUEUE[:] = []
+    await social.post_vk("Тест отложенной записи", "https://menu.ymayaka.ru/r/test-otlozhennoy-123456", publish_date=1234567890)
+    wall = [c for c in calls if c[0] == "wall.post"][-1][1]
+    check("publish_date уходит в wall.post вместе с вложением",
+          wall.get("publish_date") == 1234567890 and wall.get("attachments", "").startswith("https://menu.ymayaka.ru/r/"), str(wall))
 
 asyncio.run(main())
 print("\nИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))

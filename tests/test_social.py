@@ -33,6 +33,7 @@ import social
 import bot as botmod
 
 social.LINK_WARM_PAUSE = 0          # прогрев превью в тестах без задержки
+social.LINK_RETRY_PAUSE = 0         # повтор с вложением без задержки
 
 fails = []
 
@@ -62,7 +63,7 @@ social.search_recipes, social.generate_recipe = fake_search, fake_gen
 
 vk_calls = []
 photo_calls = []
-cache_calls = []
+check_calls = []
 VK_REPLY = [{"response": {"post_id": 77}}]
 RESOLVE_REPLY = [{"response": {"groups": [{"id": 424242}]}}]
 
@@ -86,9 +87,9 @@ class FakeClient:
         return False
 
     async def post(self, url, data=None, **k):
-        if url.endswith("pages.clearCache"):        # прогрев превью — служебный вызов, не запись
-            cache_calls.append((url, dict(data or {})))
-            return FakeResp({"response": 1})
+        if url.endswith("utils.checkLink"):          # проверка ссылки — служебный вызов, не запись
+            check_calls.append((url, dict(data or {})))
+            return FakeResp({"response": {"status": "not_banned"}})
         if "/method/photos." in url:                # без VK_PHOTO_TOKEN сюда ходить не должны
             photo_calls.append(url)
             return FakeResp({"error": {"error_code": 27, "error_msg": "Group authorization failed"}})
@@ -122,9 +123,9 @@ async def main():
     check("без VK_PHOTO_TOKEN фото не грузим, а прикрепляем страницу с картинкой",
           not photo_calls and att.startswith("https://menu.test/r/")
           and accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) == b"PNGDATA", f"{photo_calls} {att}")
-    check("перед ссылкой на страницу ВК прогревает превью (служебный вызов, не запись)",
-          cache_calls and cache_calls[-1][0].endswith("pages.clearCache")
-          and cache_calls[-1][1]["url"].startswith("https://menu.test/r/"))
+    check("перед ссылкой на страницу ВК проверяет её через utils.checkLink (служебный вызов, не запись)",
+          check_calls and check_calls[-1][0].endswith("utils.checkLink")
+          and check_calls[-1][1]["url"].startswith("https://menu.test/r/"))
 
     # короткий адрес сообщества вместо номера
     posts = lambda: [c for c in vk_calls if c[0].endswith("wall.post")]
