@@ -40,6 +40,7 @@ import social
 import bot as botmod
 
 social.LINK_WARM_PAUSE = 0          # прогрев превью в тестах без задержки
+social.LINK_RETRY_PAUSE = 0         # повтор с вложением без задержки
 
 fails = []
 
@@ -123,7 +124,7 @@ images._sleep = no_sleep
 images.call_llm_with_fallback = fake_llm
 
 # ---------- ВК ----------
-vk = {"calls": [], "upload_error": False}
+vk = {"calls": [], "upload_error": False, "link_error_once": False}
 
 
 class FakeVK:
@@ -154,7 +155,12 @@ class FakeVK:
             return Resp({"response": [{"id": 5, "owner_id": -123456}]})
         if url.endswith("photos.saveMessagesPhoto"):
             return Resp({"response": [{"id": 6, "owner_id": -123456}]})
+        if url.endswith("utils.checkLink"):
+            return Resp({"response": {"status": "not_banned"}})
         if url.endswith("wall.post"):
+            if vk.get("link_error_once"):
+                vk["link_error_once"] = False
+                return Resp({"error": {"error_code": 100, "error_msg": "Violated: link_photo_sizing_rule. No photo given"}})
             return Resp({"response": {"post_id": 91}})
         return Resp({"response": {"groups": [{"id": 123456}]}})
 
@@ -334,10 +340,19 @@ async def main():
     names = [c[0].rsplit("/", 1)[-1] for c in vk["calls"]]
     att = posts()[-1][1].get("attachments", "")
     check("без VK_PHOTO_TOKEN фото в ВК не грузим: прикреплена страница рецепта",
-          names == ["pages.clearCache", "wall.post"] and att.startswith("https://menu.test/r/")
+          names == ["utils.checkLink", "wall.post"] and att.startswith("https://menu.test/r/")
           and res["vk"] == 91 and not res["errors"], f"{names} {att} {res}")
     check("страница без VK_PHOTO_TOKEN сохранила ту же картинку",
           accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) == b"PNGDATA")
+
+    # первый link_photo: повторяем с вложением, карточка сохраняется
+    vk["link_error_once"] = True
+    vk["calls"].clear()
+    res = await social.publish(None, "Суп с повтором", "Текст поста", b"PNGDATA")
+    atts = [c[1].get("attachments") for c in vk["calls"] if c[0].endswith("wall.post")]
+    check("первый link_photo: повтор с вложением, карточка сохраняется",
+          res["vk"] == 91 and len(atts) == 2 and atts[0] == atts[1]
+          and atts[1].startswith("https://menu.test/r/") and not res["errors"], f"{atts} {res}")
 
     # квадратная картинка нейросети приводится к горизонтальному превью 1200×630
     from PIL import Image as _SQ
@@ -536,7 +551,7 @@ async def main():
     names = [c[0].rsplit("/", 1)[-1] for c in vk["calls"]]
     att = posts()[-1][1].get("attachments", "")
     check("пост о функции без VK_PHOTO_TOKEN: карточка уходит страницей, без загрузки фото",
-          res["vk"] == 91 and att.startswith("https://menu.test/r/") and names == ["pages.clearCache", "wall.post"]
+          res["vk"] == 91 and att.startswith("https://menu.test/r/") and names == ["utils.checkLink", "wall.post"]
           and "photos.getMessagesUploadServer" not in names and "photos.saveWallPhoto" not in names, f"{names} {att}")
     check("страница функции получила карточку", accounts.pub_recipe_image(att.rsplit("/", 1)[-1])[:4] == b"\x89PNG")
 
