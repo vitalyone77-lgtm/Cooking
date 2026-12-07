@@ -84,17 +84,24 @@ with TestClient(web_api.app) as cl:
     check("страница без картинки отдаёт 404 на картинку", cl.get("/rimg/xss-test-aaaaaa.png").status_code == 404)
 
     square = io.BytesIO()
-    Image.new("RGB", (768, 768), (30, 100, 60)).save(square, "PNG")
+    Image.new("RGB", (1024, 1024), (30, 100, 60)).save(square, "PNG")
     square = square.getvalue()
-    accounts.pub_recipe_add("square-img-aaaaaa", "Квадратная картинка", R, square)
+    prepared = recipe_pages.prepare_og_image(square)
+    ps = Image.open(io.BytesIO(prepared)).size
+    check("prepare_og_image: квадрат 1024×1024 приводится к 1200×630", ps == (1200, 630), str(ps))
+    check("prepare_og_image: готовый 1200×630 не пережимается", recipe_pages.prepare_og_image(png) == png)
+    check("prepare_og_image: битые байты не ломают публикацию", recipe_pages.prepare_og_image(b"PNGDATA") == b"PNGDATA")
+    accounts.pub_recipe_add("square-img-aaaaaa", "Квадратная картинка", R, prepared)
     hs = cl.get("/r/square-img-aaaaaa").text
-    check("og:image:width/height совпадают с реальным размером картинки",
-          'og:image:width" content="768"' in hs and 'og:image:height" content="768"' in hs
-          and 'width="768" height="768"' in hs, hs[:600])
+    check("og:image:width/height подготовленного превью — 1200×630",
+          'og:image:width" content="1200"' in hs and 'og:image:height" content="630"' in hs
+          and 'width="1200" height="630"' in hs, hs[:600])
 
     jpg = io.BytesIO()
     Image.new("RGB", (800, 450), (200, 100, 50)).save(jpg, "JPEG")
-    jpg = jpg.getvalue()
+    jpg = recipe_pages.prepare_og_image(jpg.getvalue())
+    check("prepare_og_image: JPEG остаётся JPEG 1200×630",
+          recipe_pages.image_mime(jpg) == "image/jpeg" and Image.open(io.BytesIO(jpg)).size == (1200, 630))
     accounts.pub_recipe_add("jpeg-img-aaaaaa", "Картинка в JPEG", R, jpg)
     ji = cl.get("/rimg/jpeg-img-aaaaaa.png")
     check("картинка в JPEG отдаётся с правильным Content-Type", ji.status_code == 200 and ji.content == jpg

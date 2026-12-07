@@ -76,6 +76,7 @@ class FakeClient:
 
 social.httpx.AsyncClient = FakeClient
 social.RETRY_PAUSE = 0
+social.LINK_WARM_PAUSE = 0
 LINK_ERR = {"error": {"error_code": 100, "error_msg": "One of the parameters specified was missing or invalid: Violated: link_photo_sizing_rule. No photo given"}}
 
 
@@ -98,6 +99,9 @@ async def main():
     res = await social.publish(None, d["title"], d["text"], None, d["body"])
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
     check("публикация без картинки: прикреплена ссылка на страницу рецепта", res["vk"] == 5 and wall.get("attachments", "").startswith("https://menu.ymayaka.ru/r/") and not res["errors"], str(res))
+    names0 = [c[0] for c in calls]
+    check("свежая ссылка прогревается один раз до публикации",
+          names0.count("pages.clearCache") == 1 and names0.index("pages.clearCache") < names0.index("wall.post"), str(names0))
     slug = wall["attachments"].rsplit("/", 1)[-1]
     check("у страницы есть картинка-карточка", len(accounts.pub_recipe_image(slug) or b"") > 5000)
 
@@ -115,7 +119,7 @@ async def main():
     calls.clear()
     res = await social.publish(None, d["title"], d["text"], None, d["body"], "десерт")
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
-    check("страница не создалась — берётся картинка раздела, загрузки нет", wall.get("attachments", "").endswith("_222") and wall["attachments"].startswith("photo-") and not any("photos." in c[0] for c in calls) and not res["errors"], str(wall)[:200])
+    check("страница не создалась — берётся картинка раздела, загрузки нет", wall.get("attachments", "").endswith("_222") and wall["attachments"].startswith("photo-") and not any("photos." in c[0] for c in calls) and "pages.clearCache" not in [c[0] for c in calls] and not res["errors"], str(wall)[:200])
     calls.clear()
     res = await social.publish(None, d["title"], d["text"], None, d["body"], "ужин")
     wall = [c for c in calls if c[0] == "wall.post"][-1][1]
@@ -138,7 +142,7 @@ async def main():
     names2 = [c[0] for c in calls]
     posts2 = [c[1] for c in calls if c[0] == "wall.post"]
     check("отказ ВК (код 100, link_photo): запись выходит без вложения, ссылка в тексте",
-          res["vk"] == 5 and "pages.clearCache" not in names2 and len(posts2) == 2 and "attachments" not in posts2[1] and "/r/" in posts2[1]["message"] and not res["errors"], str(names2) + str(res))
+          res["vk"] == 5 and names2.count("pages.clearCache") == 1 and len(posts2) == 2 and "attachments" not in posts2[1] and "/r/" in posts2[1]["message"] and not res["errors"], str(names2) + str(res))
     check("токен не попал в запросы кроме служебных полей и не в ошибки", "СЕКРЕТ" not in str(res))
     calls.clear()
     QUEUE[:] = [LINK_ERR, LINK_ERR]

@@ -1,5 +1,6 @@
 """Картинки к рецепту дня: Leonardo (запросы подменены), загрузка в ВК, канал, кнопки владельца, автокартинка."""
 import asyncio
+import io
 import os
 import sys
 from datetime import datetime
@@ -37,6 +38,8 @@ import images
 import profile_ctx
 import social
 import bot as botmod
+
+social.LINK_WARM_PAUSE = 0          # прогрев превью в тестах без задержки
 
 fails = []
 
@@ -331,10 +334,20 @@ async def main():
     names = [c[0].rsplit("/", 1)[-1] for c in vk["calls"]]
     att = posts()[-1][1].get("attachments", "")
     check("без VK_PHOTO_TOKEN фото в ВК не грузим: прикреплена страница рецепта",
-          names == ["wall.post"] and att.startswith("https://menu.test/r/")
+          names == ["pages.clearCache", "wall.post"] and att.startswith("https://menu.test/r/")
           and res["vk"] == 91 and not res["errors"], f"{names} {att} {res}")
     check("страница без VK_PHOTO_TOKEN сохранила ту же картинку",
           accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) == b"PNGDATA")
+
+    # квадратная картинка нейросети приводится к горизонтальному превью 1200×630
+    from PIL import Image as _SQ
+    sq = io.BytesIO()
+    _SQ.new("RGB", (1024, 1024), (10, 120, 60)).save(sq, "PNG")
+    await social.publish(None, "Квадратный суп", "Текст поста", sq.getvalue())
+    sq_slug = posts()[-1][1]["attachments"].rsplit("/", 1)[-1]
+    stored = accounts.pub_recipe_image(sq_slug)
+    check("квадратная картинка сохраняется на странице как 1200×630",
+          _SQ.open(io.BytesIO(stored)).size == (1200, 630), str(stored[:4]))
 
     try:
         vk["calls"].clear()
@@ -523,7 +536,7 @@ async def main():
     names = [c[0].rsplit("/", 1)[-1] for c in vk["calls"]]
     att = posts()[-1][1].get("attachments", "")
     check("пост о функции без VK_PHOTO_TOKEN: карточка уходит страницей, без загрузки фото",
-          res["vk"] == 91 and att.startswith("https://menu.test/r/") and names == ["wall.post"]
+          res["vk"] == 91 and att.startswith("https://menu.test/r/") and names == ["pages.clearCache", "wall.post"]
           and "photos.getMessagesUploadServer" not in names and "photos.saveWallPhoto" not in names, f"{names} {att}")
     check("страница функции получила карточку", accounts.pub_recipe_image(att.rsplit("/", 1)[-1])[:4] == b"\x89PNG")
 
