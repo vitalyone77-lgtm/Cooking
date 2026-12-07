@@ -24,6 +24,7 @@ import feature_posts
 import plans
 import config
 import images
+import recipe_pages
 from ai import generate_recipe
 from search import format_results_for_prompt, search_recipes
 from shopping import extract_dish_title, extract_shopping_terms
@@ -74,6 +75,7 @@ def section_photo(section: str | None, gid: int) -> str | None:
 HISTORY_KEY = "social:history"
 LAST_KEY = "social:last"
 RETRY_PAUSE = 3          # секунд до повторной попытки, если ВК не взял превью ссылки
+LINK_WARM_PAUSE = 1.5    # секунд, чтобы ВК успел забрать превью новой страницы перед wall.post
 
 
 _gid_cache: dict[str, int] = {}
@@ -233,9 +235,19 @@ async def function_photo() -> str | None:
         raise RuntimeError(f"ВКонтакте не ответил ({type(e).__name__})") from None
 
 
+async def _warm_link(client, url: str) -> None:
+    """Просит ВК перечитать превью новой страницы до публикации. Ошибка прогрева не мешает записи."""
+    try:
+        await client.post(f"{config.VK_API_URL.rstrip('/')}/method/pages.clearCache", data={
+            "url": url, "access_token": config.VK_GROUP_TOKEN, "v": config.VK_API_VERSION})
+    except Exception:  # noqa: BLE001
+        logger.warning("ВК: не удалось прогреть кэш превью ссылки")
+
+
 async def post_vk(text: str, attachment: str | None = None) -> int:
     """Запись на стену сообщества от имени сообщества. -> номер записи. RuntimeError — без ключа в тексте.
-    Если ВК не принял вложение-ссылку (код 100, link_photo_sizing_rule), запись всё равно выходит: без вложения, со ссылкой в тексте."""
+    Перед ссылкой на страницу прогреваем её превью в ВК (pages.clearCache) и ждём LINK_WARM_PAUSE.
+    Если ВК всё равно не принял вложение-ссылку (код 100, link_photo_sizing_rule), запись выходит без вложения, со ссылкой в тексте."""
     if not configured_vk():
         raise RuntimeError("ВКонтакте не настроен: нет VK_GROUP_ID или VK_GROUP_TOKEN")
     try:
@@ -246,6 +258,9 @@ async def post_vk(text: str, attachment: str | None = None) -> int:
             if attachment:
                 payload["attachments"] = attachment
             url = f"{config.VK_API_URL.rstrip('/')}/method/wall.post"
+            if attachment and attachment.startswith("http"):
+                await _warm_link(client, attachment)
+                await asyncio.sleep(LINK_WARM_PAUSE)
             data = (await client.post(url, data=payload)).json()
             err = data.get("error") or {}
             if err.get("error_code") == 100 and "link_photo" in str(err.get("error_msg", "")) and attachment:
@@ -287,6 +302,7 @@ def _recipe_page_attachment(title: str, body: str, image: bytes | None, draw_car
             logger.warning("ВК: карточка для страницы рецепта не нарисовалась")
     if page_image is None:
         return None
+    page_image = recipe_pages.prepare_og_image(page_image)
     try:
         slug = slugify(title)
         accounts.pub_recipe_add(slug, title, body, page_image)

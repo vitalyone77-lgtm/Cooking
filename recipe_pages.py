@@ -6,7 +6,7 @@ import html
 import io
 import re
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 SLUG_RE = re.compile(r"^[a-z0-9-]{3,80}$")
 DEFAULT_SIZE = (1200, 630)
@@ -33,6 +33,39 @@ def image_mime(data: bytes | None) -> str:
     if b[:6] in (b"GIF87a", b"GIF89a"):
         return "image/gif"
     return "image/png"
+
+
+def prepare_og_image(data: bytes | None) -> bytes:
+    """Готовит превью для ВК: горизонтальный кадр 1200×630 (пропорции 1.91:1), иначе ВК отклоняет
+    ссылку правилом link_photo_sizing_rule. Квадратные картинки нейросети обрезаются по центру.
+    Уже готовый 1200×630 и нечитаемые байты возвращаются как есть — публикация не ломается."""
+    if not data:
+        return b""
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im.load()
+            if im.size == DEFAULT_SIZE:
+                return data
+            fmt = (im.format or "").upper()
+            im = ImageOps.exif_transpose(im)
+            fitted = ImageOps.fit(im, DEFAULT_SIZE, Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            if fmt == "PNG":
+                if fitted.mode not in ("RGB", "RGBA", "L"):
+                    fitted = fitted.convert("RGBA")
+                fitted.save(out, "PNG", optimize=True)
+            else:
+                if fitted.mode in ("RGBA", "LA", "P"):
+                    fitted = fitted.convert("RGBA")
+                    bg = Image.new("RGB", fitted.size, (255, 255, 255))
+                    bg.paste(fitted, mask=fitted.split()[-1])
+                    fitted = bg
+                elif fitted.mode != "RGB":
+                    fitted = fitted.convert("RGB")
+                fitted.save(out, "JPEG", quality=90, optimize=True)
+            return out.getvalue()
+    except Exception:  # noqa: BLE001
+        return data
 
 
 def _description(title: str, body: str) -> str:
