@@ -30,6 +30,13 @@ POLL_ATTEMPTS = 24
 POLL_DELAY = 3.0
 STYLE = ("professional food photography, appetizing, natural window light, rustic wooden table, shallow depth of field, "
          "the finished dish served on a plate, realistic, no text, no watermark, no people, no hands, no logo")
+# Обложки календаря: горизонтальная атмосферная композиция, а не одно готовое блюдо крупным планом.
+COVER_SIZE = (1024, 768)
+COVER_STYLE = ("professional editorial food photography, wide horizontal 4:3 composition, "
+               "atmospheric culinary still life with ingredients, tableware and seasonal decor, "
+               "no single finished dish in the center, no close-up plate, no specific recipe, "
+               "natural light, rustic table, shallow depth of field, realistic, "
+               "no text, no watermark, no people, no hands, no logo")
 
 
 async def _sleep(seconds: float) -> None:
@@ -97,11 +104,41 @@ async def dish_scene(title: str, recipe_text: str) -> str:
     return scene or f"{title}, served on a plate"
 
 
-async def _leonardo(prompt: str) -> bytes | None:
+def _landscape(img: bytes, size: tuple[int, int] = COVER_SIZE) -> bytes:
+    """Привести картинку к горизонтальному 4:3 без квадратной обрезки: поля по центру + ресайз."""
+    if not img:
+        return img
+    try:
+        import io
+
+        from PIL import Image
+
+        im = Image.open(io.BytesIO(img)).convert("RGB")
+        w, h = im.size
+        target = size[0] / size[1]
+        if w / h > target:                       # слишком широко — режем бока
+            new_w = max(1, int(h * target))
+            left = (w - new_w) // 2
+            im = im.crop((left, 0, left + new_w, h))
+        elif w / h < target:                     # квадрат или вертикаль — режем верх/низ
+            new_h = max(1, int(w / target))
+            top = (h - new_h) // 2
+            im = im.crop((0, top, w, top + new_h))
+        if im.size != size:
+            im = im.resize(size, Image.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=92)
+        return out.getvalue()
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Не удалось обрезать обложку под 4:3: %s", type(e).__name__)
+        return img
+
+
+async def _leonardo(prompt: str, size: tuple[int, int] = COVER_SIZE) -> bytes | None:
     if not config.LEONARDO_API_KEY:
         return None
     headers = {"Authorization": f"Bearer {config.LEONARDO_API_KEY}", "Content-Type": "application/json"}
-    payload = {"height": config.RECIPE_IMAGE_SIZE, "width": config.RECIPE_IMAGE_SIZE,
+    payload = {"height": size[1], "width": size[0],
                "modelId": config.LEONARDO_MODEL_ID, "num_images": 1, "prompt": prompt[:1500]}
     try:
         async with httpx.AsyncClient(timeout=60) as client:
@@ -133,8 +170,9 @@ async def _leonardo(prompt: str) -> bytes | None:
         return None
 
 
-async def _cloudflare(prompt: str) -> bytes | None:
-    """Cloudflare Workers AI, модель flux-1-schnell: JSON в ответ, картинка в base64. Ключ только в заголовке."""
+async def _cloudflare(prompt: str, size: tuple[int, int] | None = None) -> bytes | None:
+    """Cloudflare Workers AI, модель flux-1-schnell: JSON в ответ, картинка в base64. Ключ только в заголовке.
+    Модель рисует фиксированный квадрат (в схеме нет width/height), поэтому обложку потом режет _landscape."""
     if not (config.CF_ACCOUNT_ID and config.CF_API_TOKEN):
         return None
     url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
@@ -151,9 +189,9 @@ async def _cloudflare(prompt: str) -> bytes | None:
         return None
 
 
-async def _free(prompt: str) -> bytes | None:
+async def _free(prompt: str, size: tuple[int, int] = COVER_SIZE) -> bytes | None:
     """Бесплатный pollinations.ai: обычный запрос, в ответ картинка. Лимит без ключа: одна в 45 секунд с адреса."""
-    url = (f"{POLLINATIONS_URL}{urllib.parse.quote(prompt[:900])}?width={config.RECIPE_IMAGE_SIZE}&height={config.RECIPE_IMAGE_SIZE}"
+    url = (f"{POLLINATIONS_URL}{urllib.parse.quote(prompt[:900])}?width={size[0]}&height={size[1]}"
            f"&nologo=true&model={config.FREE_IMAGE_MODEL}&seed={random.randint(1, 99999)}&negative={urllib.parse.quote(NEGATIVE)}")
     headers = {"Authorization": f"Bearer {config.POLLINATIONS_KEY}"} if config.POLLINATIONS_KEY else {}
     try:
@@ -185,6 +223,7 @@ async def make_dish_image(title: str, recipe_text: str, provider: str | None = N
         return None
     chosen = pick_provider() if provider is None else provider
     order = {"leonardo": ["leonardo", "card"], "free": ["free", "card"], "cloudflare": ["cloudflare", "card"]}.get(chosen, ["card"])
+    size = COVER_SIZE if scene else (config.RECIPE_IMAGE_SIZE, config.RECIPE_IMAGE_SIZE)
     prompt = None
     for step in order:
         if step == "card":
@@ -194,8 +233,9 @@ async def make_dish_image(title: str, recipe_text: str, provider: str | None = N
                 logger.warning("Карточка рецепта не нарисовалась: %s", type(e).__name__)
                 return None
         if prompt is None:
-            prompt = f"{scene or await dish_scene(title, recipe_text)}, {STYLE}"
-        img = await {"leonardo": _leonardo, "cloudflare": _cloudflare}.get(step, _free)(prompt)
+            prompt = (f"{scene}, {COVER_STYLE}" if scene
+                      else f"{await dish_scene(title, recipe_text)}, {STYLE}")
+        img = await {"leonardo": _leonardo, "cloudflare": _cloudflare}.get(step, _free)(prompt, size)
         if img:
-            return img
+            return _landscape(img, size) if scene else img
     return None
