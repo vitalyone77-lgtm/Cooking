@@ -62,6 +62,13 @@ check("6 мая — май", calendar_themes.theme_for(D(2027, 5, 6))["key"] == 
 check("сезон есть в теме месяца", calendar_themes.theme_for(D(2026, 7, 1))["season"] == "summer")
 check("у месяца есть промпт обложки", all(m.get("cover_prompt") for m in calendar_themes.MONTHS.values()))
 check("у сезона есть промпт обложки", all(s.get("cover_prompt") for s in calendar_themes.SEASONS.values()))
+check("месяцы и сезоны — атмосферный натюрморт, а не блюдо",
+      all("still life" in m["scene"] for m in calendar_themes.MONTHS.values())
+      and all("still life" in s["scene"] for s in calendar_themes.SEASONS.values()))
+check("праздники — сервировка стола, а не одно блюдо",
+      all("table setting" in h["scene"] for h in calendar_themes.HOLIDAYS.values()))
+check("праздничные карточки тоже про сервировку",
+      all("setting" in d["scene"] for h in calendar_themes.HOLIDAYS.values() for d in h["days"]))
 check("12 разделов в сете", len(calendar_themes.SECTION_CODES) == 12)
 check("все разделы social входят в календарь", set(social.SECTION_PHOTO.values()) <= set(calendar_themes.SECTION_CODES))
 
@@ -125,6 +132,11 @@ async def test_queue():
     slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
     check("праздник в пределах 21 дня первым", slot and slot["slot"] == "holiday_newyear"
           and slot["target"] == 7 and slot["index"] == 0, str(slot))
+    check("промпт слота запрещает одно блюдо крупным планом",
+          slot and "без одного конкретного готового блюда" in slot["prompt"], str(slot and slot["prompt"]))
+    check("сцена слота — широкий натюрморт без готового блюда",
+          slot and "wide atmospheric" in slot["scene"] and "no single finished dish" in slot["scene"]
+          and "no close-up plate" in slot["scene"], str(slot and slot["scene"]))
 
     fill(["holiday_newyear"], 7)
     slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
@@ -213,6 +225,48 @@ async def test_link():
     check("ответ числом на сообщение генератора", res["ok"] and "457239032" in calendar_themes.slot_ids("obed_winter"), str(res))
 
 
+# ---------- размер обложки и стиль кадра ----------
+async def test_cover_size():
+    import io
+
+    from PIL import Image
+
+    import images
+
+    captured = {}
+    buf = io.BytesIO()
+    Image.new("RGB", (1024, 1024), (200, 120, 80)).save(buf, "PNG")
+    square = buf.getvalue()
+
+    async def fake_cf(prompt, size=None):
+        captured["prompt"], captured["size"] = prompt, size
+        return square
+
+    async def fake_scene(title, text):
+        return "a bowl of soup on a plate"
+
+    orig = (config.IMAGE_PROVIDER, getattr(config, "CF_ACCOUNT_ID", ""),
+            getattr(config, "CF_API_TOKEN", ""), images._cloudflare, images.dish_scene)
+    images._cloudflare, images.dish_scene = fake_cf, fake_scene
+    config.IMAGE_PROVIDER = "cloudflare"
+    config.CF_ACCOUNT_ID, config.CF_API_TOKEN = "acc", "tok"
+    try:
+        img = await images.make_dish_image("Обложка", "промпт", scene="wide atmospheric still life")
+        check("обложке заказан горизонтальный 1024×768", captured.get("size") == (1024, 768), str(captured.get("size")))
+        check("в промпте обложки натюрморт без готового блюда",
+              "no single finished dish" in captured.get("prompt", "") and "food photography" in captured.get("prompt", ""))
+        check("квадрат провайдера обрезан в горизонталь 1024×768",
+              bool(img) and Image.open(io.BytesIO(img)).size == (1024, 768),
+              str(Image.open(io.BytesIO(img)).size) if img else "none")
+        captured.clear()
+        await images.make_dish_image("Суп", "рецепт")
+        check("у рецепта остаётся квадрат 768×768", captured.get("size") == (768, 768), str(captured.get("size")))
+        check("у рецепта прежний стиль готового блюда", "served on a plate" in captured.get("prompt", ""))
+    finally:
+        (config.IMAGE_PROVIDER, config.CF_ACCOUNT_ID, config.CF_API_TOKEN,
+         images._cloudflare, images.dish_scene) = orig
+
+
 # ---------- разнообразие рецепта дня ----------
 _captured = []
 RECIPE = "🍽 Тест\n\n*Продукты:*\n- яйцо — 2\n\n1. Приготовить"
@@ -268,6 +322,7 @@ async def main():
     await test_pick()
     await test_queue()
     await test_link()
+    await test_cover_size()
     await test_variety()
     social.first_section_photo, social.function_photo = _orig_first, _orig_func
 
