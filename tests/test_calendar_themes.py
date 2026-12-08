@@ -1,0 +1,278 @@
+"""Годовой календарь, сеты обложек, очередь генерации и разнообразие рецепта дня."""
+import asyncio
+import datetime
+import os
+import sys
+
+PROJ = "/tmp/ct"
+os.chdir(PROJ)
+sys.path.insert(0, PROJ)
+for f in ("usage_cal.db", "accounts_cal.db", "accounts_cal.db-wal", "accounts_cal.db-shm", "user_data.json"):
+    if os.path.exists(f):
+        os.remove(f)
+os.environ["USAGE_DB"] = PROJ + "/usage_cal.db"
+os.environ["ACCOUNTS_DB"] = PROJ + "/accounts_cal.db"
+os.environ["WEB_DATA_DIR"] = "web_data_cal"
+
+import config
+config.VK_GROUP_ID, config.VK_GROUP_TOKEN = 242928153, "vk1.a.СЕКРЕТ"
+config.VK_SECTION_PHOTOS = ""
+config.REMINDER_TIMEZONE = "Europe/Moscow"
+import accounts
+import calendar_themes
+import social
+
+fails = []
+D = datetime.date
+
+
+def check(n, c, x=""):
+    print(("PASS " if c else "FAIL ") + n + ("" if c else f"  [{x}]"))
+    if not c:
+        fails.append(n)
+
+
+def covers(data):
+    accounts.sess_set("vk:covers", data)
+    accounts.sess_mark_forever("vk:covers")
+
+
+def reset():
+    covers({})
+    config.VK_SECTION_PHOTOS = ""
+
+
+# ---------- календарь: окна и приоритет ----------
+for key, h in calendar_themes.HOLIDAYS.items():
+    start, end = D(2026, *h["start"]), D(2026, *h["end"])
+    check(f"{key}: длина окна = числу карточек", (end - start).days + 1 == len(h["days"]))
+
+check("24 декабря — Новый год", calendar_themes.theme_for(D(2026, 12, 24))["key"] == "holiday_newyear")
+check("30 декабря — ещё Новый год", calendar_themes.theme_for(D(2026, 12, 30))["key"] == "holiday_newyear")
+check("31 декабря — декабрь, не праздник", calendar_themes.theme_for(D(2026, 12, 31))["key"] == "m12")
+check("1 января — январь, не после НГ", calendar_themes.theme_for(D(2027, 1, 1))["key"] == "m01")
+check("3 января — после Нового года", calendar_themes.theme_for(D(2027, 1, 3))["key"] == "holiday_post_ny")
+check("7 января — январь", calendar_themes.theme_for(D(2027, 1, 7))["key"] == "m01")
+check("20 февраля — 23 февраля", calendar_themes.theme_for(D(2027, 2, 20))["key"] == "holiday_feb23")
+check("24 февраля — февраль", calendar_themes.theme_for(D(2027, 2, 24))["key"] == "m02")
+check("5 марта — 8 Марта", calendar_themes.theme_for(D(2027, 3, 5))["key"] == "holiday_mar8")
+check("9 марта — март", calendar_themes.theme_for(D(2027, 3, 9))["key"] == "m03")
+check("1 мая — майские", calendar_themes.theme_for(D(2027, 5, 1))["key"] == "holiday_may")
+check("6 мая — май", calendar_themes.theme_for(D(2027, 5, 6))["key"] == "m05")
+check("сезон есть в теме месяца", calendar_themes.theme_for(D(2026, 7, 1))["season"] == "summer")
+check("у месяца есть промпт обложки", all(m.get("cover_prompt") for m in calendar_themes.MONTHS.values()))
+check("у сезона есть промпт обложки", all(s.get("cover_prompt") for s in calendar_themes.SEASONS.values()))
+check("12 разделов в сете", len(calendar_themes.SECTION_CODES) == 12)
+check("все разделы social входят в календарь", set(social.SECTION_PHOTO.values()) <= set(calendar_themes.SECTION_CODES))
+
+# ---------- хранение и обратная совместимость ----------
+reset()
+config.VK_SECTION_PHOTOS = "obed=11|22,obed_winter=44|11"
+check("slot_ids читает .env", calendar_themes.slot_ids("obed") == ["11", "22"])
+covers({"obed_winter": {"ids": ["33", "11"]}})
+check("sess важнее .env и без дублей", calendar_themes.slot_ids("obed_winter") == ["33", "11", "44"],
+      str(calendar_themes.slot_ids("obed_winter")))
+check("sess хранится вечно", accounts.sess_get("vk:covers") is not None)
+row = accounts._q("SELECT ts FROM sess WHERE key=?", ("vk:covers",), one=True)
+check("sess_mark_forever выставил большой ts", row and row[0] >= 4e12, str(row))
+
+# ---------- pick_cover: праздник → месяц → сезон → база → запасной ----------
+_orig_first, _orig_func = social.first_section_photo, social.function_photo
+
+
+async def test_pick():
+    reset()
+    covers({"holiday_newyear": {"ids": ["101", "102"]}})
+    got = [await social.pick_cover("обед", 5, D(2026, 12, 24 + i)) for i in (0, 1)]
+    check("праздник важнее месяца, карточки по дням окна", got == ["photo-5_101", "photo-5_102"], str(got))
+
+    covers({"obed_m12": {"ids": ["201"]}, "obed_winter": {"ids": ["301"]}, "obed": {"ids": ["401"]}})
+    check("месяц важнее сезона и базы",
+          await social.pick_cover("обед", 5, D(2026, 12, 7)) == "photo-5_201")
+    check("пустой праздничный слот падает на месяц",
+          await social.pick_cover("обед", 5, D(2026, 12, 25)) == "photo-5_201")
+
+    covers({"obed_winter": {"ids": ["301"]}, "obed": {"ids": ["401"]}})
+    check("сезон важнее базы", await social.pick_cover("обед", 5, D(2027, 2, 7)) == "photo-5_301")
+
+    covers({"obed": {"ids": ["401"]}})
+    check("база из .env", await social.pick_cover("обед", 5, D(2027, 2, 7)) == "photo-5_401")
+
+    covers({"obed_m12": {"ids": ["11", "22", "33"]}})
+    got = [await social.pick_cover("обед", 5, D(2026, 12, d)) for d in (6, 7, 8)]
+    check("внутри слота ротация по кругу", set(got) == {"photo-5_11", "photo-5_22", "photo-5_33"} and got[0] != got[1], str(got))
+
+    covers({})
+    social.first_section_photo = lambda gid, day=None: "photo-5_501"
+    check("нет ничего — первая обложка", await social.pick_cover("обед", 5, D(2027, 2, 7)) == "photo-5_501")
+
+    async def fake_func():
+        return "photo-5_502"
+    social.first_section_photo, social.function_photo = (lambda gid, day=None: None), fake_func
+    check("и её нет — фото функций", await social.pick_cover("обед", 5, D(2027, 2, 7)) == "photo-5_502")
+
+
+# ---------- очередь генерации ----------
+def fill(slots, count=1):
+    data = accounts.sess_get("vk:covers") or {}
+    for s in slots:
+        data[s] = {"ids": [str(i + 1) for i in range(count)]}
+    covers(data)
+
+
+async def test_queue():
+    reset()
+    slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
+    check("праздник в пределах 21 дня первым", slot and slot["slot"] == "holiday_newyear"
+          and slot["target"] == 7 and slot["index"] == 0, str(slot))
+
+    fill(["holiday_newyear"], 7)
+    slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
+    check("после праздника — текущий сезон, первый раздел", slot and slot["slot"] == "zavtrak_winter", str(slot))
+
+    fill([f"{c}_winter" for c in calendar_themes.SECTION_CODES])
+    slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
+    check("после текущего сезона — следующий сезон", slot and slot["slot"] == "zavtrak_spring", str(slot))
+
+    fill([f"{c}_spring" for c in calendar_themes.SECTION_CODES])
+    slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
+    check("после сезонов — месяцы текущего сезона", slot and slot["slot"] == "zavtrak_m12", str(slot))
+
+    fill([f"{c}_{m}" for m in ("m12", "m01", "m02") for c in calendar_themes.SECTION_CODES])
+    slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
+    check("после месяцев текущего сезона — месяцы следующего", slot and slot["slot"] == "zavtrak_m03", str(slot))
+
+    fill([f"{c}_{m}" for m in ("m03", "m04", "m05") for c in calendar_themes.SECTION_CODES])
+    slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
+    check("дальше — дальний сезон", slot and slot["slot"] == "zavtrak_summer", str(slot))
+
+    reset()
+    check("праздник за 22 дня не прыгает вперёд",
+          calendar_themes.next_needed_cover(D(2027, 1, 29))["slot"] == "zavtrak_winter")
+    check("праздник за 21 день уже первый",
+          calendar_themes.next_needed_cover(D(2027, 1, 30))["slot"] == "holiday_feb23")
+
+    reset()
+    calendar_themes.skip_slot("zavtrak_winter", D(2027, 1, 10))
+    check("пропуск скрывает слот на 7 дней",
+          calendar_themes.next_needed_cover(D(2027, 1, 10))["slot"] == "obed_winter"
+          and calendar_themes.next_needed_cover(D(2027, 1, 17))["slot"] == "zavtrak_winter")
+
+    data = {k: {"ids": [str(i + 1) for i in range(len(h["days"]))]} for k, h in calendar_themes.HOLIDAYS.items()}
+    for s in calendar_themes.SEASONS:
+        for c in calendar_themes.SECTION_CODES:
+            data[f"{c}_{s}"] = {"ids": ["1"]}
+    for m in calendar_themes.MONTHS:
+        for c in calendar_themes.SECTION_CODES:
+            data[f"{c}_{m}"] = {"ids": ["1"]}
+    covers(data)
+    check("все слоты заполнены — очередь молчит", calendar_themes.next_needed_cover(D(2026, 12, 7)) is None)
+
+    reset()
+    p = calendar_themes.progress(D(2026, 12, 7))
+    check("прогресс: 217 целей", p["total"] == 217 and p["done"] == 0, str(p))
+    calendar_themes.save_cover("zavtrak_winter", "777")
+    p = calendar_themes.progress(D(2026, 12, 7))
+    check("прогресс растёт", p["done"] == 1, str(p))
+
+
+# ---------- парсинг ссылок и сохранение ----------
+check("vk.com", calendar_themes.parse_photo_link("https://vk.com/photo-242928153_457239031") == (-242928153, "457239031"))
+check("vk.ru", calendar_themes.parse_photo_link("https://vk.ru/photo-242928153_457239031") == (-242928153, "457239031"))
+check("m.vk.com", calendar_themes.parse_photo_link("https://m.vk.com/photo-242928153_457239031") == (-242928153, "457239031"))
+check("без схемы", calendar_themes.parse_photo_link("photo-242928153_457239031") == (-242928153, "457239031"))
+check("query не мешает", calendar_themes.parse_photo_link("https://vk.com/photo-242928153_457239031?c=1") == (-242928153, "457239031"))
+check("мусор", calendar_themes.parse_photo_link("просто текст") == (None, None))
+
+
+async def test_link():
+    reset()
+    calendar_themes.set_pending(880098, 555, {"slot": "obed_winter", "title": "Обед, зима",
+                                              "prompt": "p", "scene": "s", "index": 0,
+                                              "done": 0, "target": 1, "label": "Обед, зима 0/1"})
+    res = calendar_themes.save_cover_link(880098, "https://vk.ru/photo-242928153_457239031", gid=242928153)
+    check("ссылка сохранена в ожидающий слот", res["ok"] and calendar_themes.slot_ids("obed_winter") == ["457239031"]
+          and "1/1" in res["text"], str(res))
+
+    calendar_themes.set_pending(880098, 556, {"slot": "obed_winter", "title": "Обед, зима",
+                                              "prompt": "p", "scene": "s", "index": 0,
+                                              "done": 1, "target": 1, "label": "Обед, зима 1/1"})
+    res = calendar_themes.save_cover_link(880098, "https://vk.ru/photo-242928153_457239031", gid=242928153)
+    check("повторная ссылка не дублирует", res["ok"] and len(calendar_themes.slot_ids("obed_winter")) == 1, str(res))
+
+    calendar_themes.set_pending(880098, 557, {"slot": "obed_winter", "title": "Обед, зима",
+                                              "prompt": "p", "scene": "s", "index": 0,
+                                              "done": 1, "target": 1, "label": "Обед, зима 1/1"})
+    res = calendar_themes.save_cover_link(880098, "https://vk.com/photo-999_123", gid=242928153)
+    check("чужое фото отклонено", not res["ok"] and "сообщества" in res["text"], str(res))
+
+    calendar_themes.set_pending(880098, 558, {"slot": "obed_winter", "title": "Обед, зима",
+                                              "prompt": "p", "scene": "s", "index": 0,
+                                              "done": 1, "target": 1, "label": "Обед, зима 1/1"})
+    res = calendar_themes.save_cover_link(880098, "457239032", reply_message_id=558, gid=242928153)
+    check("ответ числом на сообщение генератора", res["ok"] and "457239032" in calendar_themes.slot_ids("obed_winter"), str(res))
+
+
+# ---------- разнообразие рецепта дня ----------
+_captured = []
+RECIPE = "🍽 Тест\n\n*Продукты:*\n- яйцо — 2\n\n1. Приготовить"
+
+
+async def fake_search(data):
+    return "q", []
+
+
+async def fake_gen(data, q, r):
+    _captured.append(dict(data))
+    return RECIPE
+
+
+async def test_variety():
+    social.search_recipes, social.generate_recipe = fake_search, fake_gen
+    social.extract_shopping_terms = lambda t: (t, [])
+    social.extract_dish_title = lambda t: "Тест"
+    social.book.add = lambda *a, **k: None
+    _captured.clear()
+    mon = D(2026, 12, 7)
+    await social.build_post_full(day=mon)
+    d = _captured[-1]
+    check("будни: время из 15/20/30", d["time"] in ("15 мин", "20 мин", "30 мин"), d["time"])
+    check("будни: техника из ротации", d["appliance"] in (["stove"], ["multicooker"], ["airfryer"], [])
+          and (d["appliance"] or "без варки" in d["variety_hint"].lower()), str(d["appliance"]))
+    check("в подсказке есть тема месяца", "Тема:" in d["variety_hint"] and "декабрь" in d["variety_hint"].lower(), d["variety_hint"])
+
+    _captured.clear()
+    await social.build_post_full(day=D(2026, 12, 12))
+    d = _captured[-1]
+    check("выходные: духовка/аэрогриль и длинное время",
+          d["appliance"] in (["oven"], ["airfryer"]) and d["time"] in ("45 мин", "60 мин", "90 мин"),
+          f"{d['appliance']} {d['time']}")
+
+    _captured.clear()
+    await social.build_post_full(day=D(2026, 12, 25))
+    d = _captured[-1]
+    check("праздник: духовка, длинное время и новогодняя тема",
+          d["appliance"] == ["oven"] and d["time"] in ("45 мин", "60 мин", "90 мин")
+          and "новогод" in d["variety_hint"].lower(), f"{d['appliance']} {d['time']} {d['variety_hint']}")
+
+    _captured.clear()
+    combos = set()
+    for i in range(7):
+        await social.build_post_full(day=D(2026, 12, 7 + i))
+        d = _captured[-1]
+        combos.add((tuple(d["appliance"]), d["time"]))
+    check("за неделю техника и время меняются", len(combos) >= 4, str(combos))
+
+
+async def main():
+    await test_pick()
+    await test_queue()
+    await test_link()
+    await test_variety()
+    social.first_section_photo, social.function_photo = _orig_first, _orig_func
+
+
+asyncio.run(main())
+print()
+print("ИТОГ:", "ВСЁ ОК" if not fails else f"ОШИБКИ: {fails}")
+sys.exit(1 if fails else 0)

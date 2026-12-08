@@ -95,7 +95,7 @@ async def main():
     sec = d["section"]
     check("пост: раздел в заголовке, общие и свои хештеги", f"Рецепт дня ({sec})" in d["text"] and "#рецептдня" in d["text"]
           and social.section_for()[2].split()[0] in d["text"], d["text"][-200:])
-    check("в запросе к ИИ подсказка раздела", hints[-1] == social.section_for()[1])
+    check("в запросе к ИИ подсказка раздела", social.section_for()[1] in hints[-1], hints[-1])
 
     # без картинки карточка рисуется сама и страница получает og:image
     res = await social.publish(None, d["title"], d["text"], None, d["body"])

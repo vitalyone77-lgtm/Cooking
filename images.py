@@ -176,10 +176,11 @@ async def _free(prompt: str) -> bytes | None:
     return None
 
 
-async def make_dish_image(title: str, recipe_text: str, provider: str | None = None) -> bytes | None:
+async def make_dish_image(title: str, recipe_text: str, provider: str | None = None,
+                          scene: str | None = None) -> bytes | None:
     """Картинка к рецепту (байты) или None. card: фирменная карточка; free: pollinations.ai, leonardo: платный; если они
     не справились, берётся карточка (она не зависит от сети). Без provider берём pick_provider(): единый выбор для
-    черновика, ВК и Telegram-канала."""
+    черновика, ВК и Telegram-канала. scene — готовое английское описание кадра (для обложек календаря)."""
     if not configured():
         return None
     chosen = pick_provider() if provider is None else provider
@@ -193,7 +194,7 @@ async def make_dish_image(title: str, recipe_text: str, provider: str | None = N
                 logger.warning("Карточка рецепта не нарисовалась: %s", type(e).__name__)
                 return None
         if prompt is None:
-            prompt = f"{await dish_scene(title, recipe_text)}, {STYLE}"
+            prompt = f"{scene or await dish_scene(title, recipe_text)}, {STYLE}"
         img = await {"leonardo": _leonardo, "cloudflare": _cloudflare}.get(step, _free)(prompt)
         if img:
             return img
