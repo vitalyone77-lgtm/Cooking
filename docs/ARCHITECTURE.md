@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `ca6f0cd` от 07.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `1ca7546` от 08.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 67 скриптов в `tests/` (61 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
+| Тесты | 68 скриптов в `tests/` (62 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
 
 ---
 
@@ -69,8 +69,8 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 67 тестовых скриптов
-│   ├── run_all.sh              # 61 тест в общем прогоне
+├── tests/                      # 68 тестовых скриптов
+│   ├── run_all.sh              # 62 теста в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
 │
@@ -385,6 +385,19 @@ Cooking/
 | Посты о функциях | `social.publish_feature`, `cards.feature_card` | одна карточка для ВК и Telegram; без токена — страница `/r/<slug>`; `function_photo()` — если страница не создалась; после двух отказов ссылки — обложка `funkcii` |
 | Telegram без двойной генерации | `social.publish` | переданный `image` уходит как есть; `TG_IMAGE_PROVIDER` рисует только при `image is None` |
 | Совместимость | `config.VK_IMAGE_MODE` | больше не выбирает сервер загрузки; оставлен как старый флаг |
+
+### 4.12. Годовой календарь и обложки ВК (декабрь 2026)
+
+| Возможность | Код | Контракт |
+|---|---|---|
+| Календарь | `calendar_themes.HOLIDAYS`, `MONTHS`, `SEASONS`, `SECTION_CODES` | 5 праздничных окон (24–30.12, 2–6.01, 20–23.02, 5–8.03, 1–5.05), 12 месяцев `m01..m12`, 4 сезона; в каждом месяце и сезоне по 12 слотов разделов; всего 217 слотов |
+| Тема дня | `calendar_themes.theme_for`, `holiday_at`, `month_key`, `season_key` | приоритет от частного к общему: активный праздник → месяц → сезон; `season` и `month` всегда в ответе |
+| Хранение обложек | `accounts.sess_get/sess_set`, `sess_mark_forever`, ключ `vk:covers` | `ids` по слотам, `pending` (слот, ждущий ссылку), `skipped` (до какой даты), `quota` (за день); после каждой записи — `sess_mark_forever`, иначе `sess_prune` удалит через 3 дня |
+| Выбор обложки | `social.pick_cover`, `social._fallback_photo` | праздник → `<code>_m12` → `m12` → `<code>_winter` → `winter` → база раздела (`vk:covers[code]` или `VK_SECTION_PHOTOS`) → `first_section_photo` → `function_photo`; внутри слота фото ротируются по дню |
+| Разнообразие рецепта | `social.build_post_full(day=...)`, `social._variety_for` | будни: Плита/Мультиварка/Аэрогриль/без варки и 15/20/30 мин; выходные: Духовка/аэрогриль и 45/60/90 мин; праздник: Духовка и 60/90/45 мин; `variety_hint` содержит тему календаря |
+| Очередь | `calendar_themes.next_needed_cover` | праздник ≤21 дня → 12 слотов текущего сезона → следующего → месяцы текущего сезона → следующего → дальние сезоны → остальные месяцы; `None`, когда всё заполнено |
+| Утренний генератор | `bot_social.daily_cover_job`, `reminders.setup_scheduler` | задача `vk_covers` в 10:00 `REMINDER_TIMEZONE`; одна обложка в день (`COVER_DAILY_LIMIT`), ручной запуск — сверх лимита; при сбое провайдера счётчик не растёт |
+| Ручная загрузка | `bot_social.cmd_covers`, `cv:next/redo/skip/show`, `calendar_themes.save_cover_link` | `/covers` — прогресс и кнопка генерации; бот присылает фото с подписью и кнопками; ссылка `vk.com/vk.ru/photo-...` или `pid` ответом сохраняется в ожидающий слот, owner проверяется по `VK_GROUP_ID`, дубли не добавляются |
 
 ---
 
