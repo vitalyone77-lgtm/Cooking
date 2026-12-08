@@ -19,6 +19,7 @@ import httpx
 
 import accounts
 import book
+import calendar_themes
 import cards
 import feature_posts
 import plans
@@ -49,8 +50,7 @@ SECTION_CUISINE = {"подготовка к забегу": "athlete_endurance", 
                    "по КБЖУ": "balanced", "аюрведа": "ayurveda"}
 SECTION_PHOTO = {"завтрак": "zavtrak", "обед": "obed", "ужин": "uzhin", "перекус": "perekus", "десерт": "desert", "суп": "supy", "по КБЖУ": "kbzhu",
                  "подготовка к забегу": "zabeg", "набор массы": "massa", "сбалансированное блюдо": "balans", "аюрведа": "ayurveda"}
-SEASON_SUFFIX = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring", 5: "spring",
-                 6: "summer", 7: "summer", 8: "summer", 9: "autumn", 10: "autumn", 11: "autumn"}
+SEASON_SUFFIX = calendar_themes.SEASON_BY_MONTH
 BASE_TAGS = "#рецепты #рецептдня #едадома #чтоприготовить #кбжу"
 
 
@@ -88,6 +88,49 @@ def first_section_photo(gid: int, day: date | None = None) -> str | None:
         if photo:
             return photo
     return None
+
+
+def _cover_from_ids(gid: int, ids: list[str], index: int) -> str | None:
+    if not ids:
+        return None
+    return f"photo-{gid}_{ids[index % len(ids)]}"
+
+
+async def pick_cover(section: str | None, gid: int, day: date | None = None) -> str | None:
+    """Обложка для поста: праздник → карточка раздела в текущем месяце → в текущем сезоне →
+    старая заглушка раздела из .env → первая доступная → фото функций.
+    Внутри слота несколько фото ротируются по дню."""
+    d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
+    code = SECTION_PHOTO.get(section or "", section or "")
+
+    holiday = calendar_themes.holiday_at(d)
+    if holiday:
+        ids = calendar_themes.slot_ids(holiday["key"])
+        if ids:
+            return _cover_from_ids(gid, ids, (d - holiday["start_date"]).days)
+
+    month = calendar_themes.month_key(d)
+    season = calendar_themes.season_key(d)
+    for key in ((f"{code}_{month}" if code else ""), month,
+                (f"{code}_{season}" if code else ""), season):
+        if not key:
+            continue
+        ids = calendar_themes.slot_ids(key)
+        if ids:
+            return _cover_from_ids(gid, ids, d.toordinal())
+
+    if code:
+        ids = calendar_themes.slot_ids(code)
+        if ids:
+            return _cover_from_ids(gid, ids, d.toordinal())
+
+    photo = section_photo(section, gid, d) or first_section_photo(gid, d)
+    if photo:
+        return photo
+    try:
+        return await function_photo()
+    except RuntimeError:
+        return None
 HISTORY_KEY = "social:history"
 LAST_KEY = "social:last"
 LINK_WARM_PAUSE = 1.5    # пауза после проверки ссылки, перед wall.post
@@ -177,18 +220,49 @@ def _remember(title: str) -> None:
     accounts.sess_mark_forever(HISTORY_KEY)
 
 
+WEEKDAY_APPLIANCES = [(["stove"], ["Плита"]), (["multicooker"], ["Мультиварка"]),
+                      (["airfryer"], ["Аэрогриль"]), ([], [])]
+WEEKEND_APPLIANCES = [(["oven"], ["Духовка"]), (["oven"], ["Духовка"]), (["airfryer"], ["Аэрогриль"])]
+WEEKDAY_TIMES = ["15 мин", "20 мин", "30 мин"]
+WEEKEND_TIMES = ["45 мин", "60 мин", "90 мин"]
+HOLIDAY_TIMES = ["60 мин", "90 мин", "45 мин"]
+
+
+def _variety_for(day: date, variant: int, hint: str) -> dict:
+    """Техника, время и подсказка дня: будни быстрее, выходные и праздники — основательнее.
+    Индексы независимые, чтобы одна и та же пара не повторялась каждую неделю."""
+    holiday = calendar_themes.holiday_at(day)
+    if holiday:
+        appliances, times = [(["oven"], ["Духовка"])], HOLIDAY_TIMES
+        note = "Праздник — блюдо интереснее и основательнее."
+    elif day.weekday() >= 5:
+        appliances, times = WEEKEND_APPLIANCES, WEEKEND_TIMES
+        note = "Выходной — можно посложнее."
+    else:
+        appliances, times = WEEKDAY_APPLIANCES, WEEKDAY_TIMES
+        note = "Будний день — быстрое блюдо."
+    appliance, labels = appliances[(day.toordinal() + variant) % len(appliances)]
+    time_value = times[(day.toordinal() // 2 + variant) % len(times)]
+    if not appliance:
+        note += " Без варки — только сборка, без плиты."
+    theme = calendar_themes.theme_for(day)
+    variety = f"{hint.rstrip('.')}. Тема: {theme['title'].lower()} — {theme['hint'].rstrip('.')}. {note}"
+    return {"time": time_value, "appliance": list(appliance), "appliance_labels": list(labels),
+            "variety_hint": variety}
+
+
 async def build_post(variant: int = 0) -> tuple[str, str]:
     """-> (название блюда, готовый текст поста). RuntimeError, если ИИ не ответил."""
     d = await build_post_full(variant)
     return d["title"], d["text"]
 
 
-async def build_post_full(variant: int = 0) -> dict:
+async def build_post_full(variant: int = 0, day: "date | None" = None) -> dict:
     """-> {"title", "body" (рецепт без ссылок, для страницы), "text" (пост)}. RuntimeError, если ИИ не ответил."""
-    section, hint, tags = section_for(variant)
-    data = {"cuisine": SECTION_CUISINE.get(section, "classic"), "macro_goal": "", "preferred": "", "excluded": "", "time": "30 мин", "servings": 2,
-            "portion": "normal", "appliance": ["stove"], "appliance_labels": ["Плита"],
-            "variety_hint": hint, "avoid_titles": _history()}
+    d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
+    section, hint, tags = section_for(variant, d)
+    data = {"cuisine": SECTION_CUISINE.get(section, "classic"), "macro_goal": "", "preferred": "", "excluded": "",
+            "servings": 2, "portion": "normal", "avoid_titles": _history(), **_variety_for(d, variant, hint)}
     query, results = await search_recipes(data)
     recipe = await generate_recipe(data, query, format_results_for_prompt(results))
     recipe, _terms = extract_shopping_terms(recipe)
@@ -252,22 +326,18 @@ async def function_photo() -> str | None:
 
 
 async def _fallback_photo(section: str | None) -> str | None:
-    """Готовая обложка для поста: раздел, сезонный ключ, первая доступная или фото функций.
+    """Готовая обложка для поста из календаря, старого .env или фото функций.
     Нужна, когда ВК дважды не принял ссылку и запись иначе осталась бы без картинки."""
-    if config.VK_SECTION_PHOTOS:
-        try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                gid = await group_numeric_id(client)
-        except (httpx.HTTPError, ValueError, RuntimeError):
-            gid = None
-        if gid:
-            photo = section_photo(section, gid) or first_section_photo(gid)
-            if photo:
-                return photo
     try:
-        return await function_photo()
-    except RuntimeError:
-        return None
+        async with httpx.AsyncClient(timeout=30) as client:
+            gid = await group_numeric_id(client)
+    except (httpx.HTTPError, ValueError, RuntimeError):
+        gid = None
+    if gid:
+        photo = await pick_cover(section, gid)
+        if photo:
+            return photo
+    return None
 
 
 async def _check_link(client, url: str) -> None:

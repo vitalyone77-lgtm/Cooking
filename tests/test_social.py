@@ -108,7 +108,7 @@ async def main():
     check("текст поста без разметки Telegram и служебных строк", "*" not in text and "ПРОДУКТЫ_СПИСОК" not in text, text[:200])
     check("в посте ссылка на бота с меткой ref_vk, ссылка на сайт и хештеги",
           f"t.me/{config.BOT_USERNAME}?start=ref_vk" in text and "utm_source=vk" in text and "#рецептдня" in text, text[-300:])
-    check("в запросе к ИИ тема дня и список прошлых блюд", gen_calls[-1]["variety_hint"] in [h for _, h, _ in social.SECTIONS] and gen_calls[-1]["avoid_titles"] == [])
+    check("в запросе к ИИ тема дня и список прошлых блюд", any(h in gen_calls[-1]["variety_hint"] for _, h, _ in social.SECTIONS) and gen_calls[-1]["avoid_titles"] == [])
 
     bot = None
     res = await social.publish(bot, title, text)

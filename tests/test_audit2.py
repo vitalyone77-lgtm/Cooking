@@ -236,7 +236,7 @@ async def sched():
 
 
 ids = asyncio.run(sched())
-check("14: без напоминаний остальное расписание работает", "daily_reminder" not in ids and {"admin_alerts", "friend_rewards", "weekly_digest"} <= ids, str(ids))
+check("14: без напоминаний остальное расписание работает", "daily_reminder" not in ids and {"admin_alerts", "friend_rewards", "weekly_digest", "vk_covers"} <= ids, str(ids))
 
 # ---- 23–25. количества и упаковки ----
 from stores import units, optimizer

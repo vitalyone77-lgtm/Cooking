@@ -139,6 +139,10 @@ def setup_scheduler(bot: Bot, dp: Dispatcher) -> AsyncIOScheduler:
                       args=[bot], id="social_weekly_feature", replace_existing=True)
     scheduler.add_job(social.daily_job, trigger=CronTrigger(hour=config.SOCIAL_POST_HOUR, minute=config.SOCIAL_POST_MINUTE),
                       args=[bot], id="social_daily", replace_existing=True)
+    # обложки календаря: одна карточка в день владельцу, чтобы он загрузил её в альбом ВК
+    import bot_social
+    scheduler.add_job(bot_social.daily_cover_job, trigger=CronTrigger(hour=10, minute=0),
+                      args=[bot], id="vk_covers", replace_existing=True)
     scheduler.add_job(trial_nudge_job, trigger=CronTrigger(hour=12, minute=30), args=[bot], id="trial_nudge", replace_existing=True)
     import referrals
     import partners

@@ -14,8 +14,10 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 import accounts
 import analytics
+import calendar_themes
 import config
 import feature_posts
+import httpx
 import images
 import partners
 import social
@@ -81,6 +83,161 @@ async def _draft(bot, chat_id: int, variant: int = 0) -> None:
                            reply_markup=None if auto else _kb())
     if auto:
         await _send_image(bot, chat_id, draft)
+
+
+# ---------- обложки календаря: одна карточка в день владельцу, загрузка в альбом ВК вручную ----------
+
+def _covers_kb() -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text="🎨 Сгенерировать следующую обложку сейчас", callback_data="cv:next")
+    b.button(text="🔄 Обновить", callback_data="cv:show")
+    b.adjust(1)
+    return b.as_markup()
+
+
+def _cover_kb() -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text="🔄 Перерисовать", callback_data="cv:redo")
+    b.button(text="⏭ Пропустить", callback_data="cv:skip")
+    b.adjust(2)
+    return b.as_markup()
+
+
+def _cover_caption(slot: dict) -> str:
+    gid = social.normalize_group(config.VK_GROUP_ID) or "242928153"
+    return (f"🎨 Обложка ВК: {slot['label']}\n"
+            f"Слот: {slot['slot']}\n\n"
+            f"Промпт: {slot['prompt']}\n\n"
+            f"Загрузите фото в альбом сообщества ВК и пришлите ссылку вида\n"
+            f"https://vk.ru/photo-{gid}_457239031\n"
+            f"или ответьте этой ссылкой на это сообщение.")
+
+
+async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
+    try:
+        img = await images.make_dish_image(slot["title"], slot["prompt"], scene=slot.get("scene"))
+    except Exception:  # noqa: BLE001
+        logger.exception("Обложка ВК не получилась")
+        return False
+    if not img:
+        logger.warning("Обложка ВК не получилась: провайдер вернул пусто (%s)", slot.get("slot"))
+        return False
+    try:
+        sent = await bot.send_photo(chat_id, BufferedInputFile(img, "cover.png"),
+                                    caption=_cover_caption(slot), parse_mode=None, reply_markup=_cover_kb())
+    except Exception:  # noqa: BLE001
+        logger.exception("Не удалось отправить обложку ВК владельцу")
+        return False
+    calendar_themes.set_pending(chat_id, sent.message_id, slot)
+    return True
+
+
+async def daily_cover_job(bot, force: bool = False):
+    """Одна обложка из очереди календаря каждому админу. force — ручной запуск из /covers."""
+    if not config.ADMIN_TG_IDS or not social.configured_vk() or not images.configured():
+        return None
+    if not force and calendar_themes.quota_used() >= calendar_themes.COVER_DAILY_LIMIT:
+        return None
+    slot = calendar_themes.next_needed_cover()
+    if not slot:
+        return None
+    sent_any = False
+    for admin in config.ADMIN_TG_IDS:
+        try:
+            sent_any = await _send_cover(bot, admin, slot) or sent_any
+        except Exception:  # noqa: BLE001
+            logger.exception("Ошибка отправки обложки ВК")
+    if sent_any:
+        calendar_themes.bump_quota()
+    return slot if sent_any else None
+
+
+def _cover_link_filter(message: Message) -> bool:
+    if not message.chat or not _is_admin(message.chat.id):
+        return False
+    if calendar_themes.parse_photo_link(message.text or "")[1]:
+        return True
+    reply = getattr(message, "reply_to_message", None)
+    return bool(reply and calendar_themes.get_pending_by_message(message.chat.id, reply.message_id))
+
+
+async def _vk_gid() -> int | None:
+    raw = social.normalize_group(config.VK_GROUP_ID)
+    if raw.isdigit():
+        return int(raw)
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            return await social.group_numeric_id(client)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@router.message(Command("covers"))
+async def cmd_covers(message: Message):
+    if not _is_admin(message.chat.id):
+        return
+    await message.answer(calendar_themes.progress_text(), reply_markup=_covers_kb(), parse_mode=None)
+
+
+@router.callback_query(F.data == "cv:show")
+async def covers_show(callback: CallbackQuery):
+    if not _is_admin(callback.message.chat.id):
+        await callback.answer()
+        return
+    await callback.answer()
+    await callback.message.edit_text(calendar_themes.progress_text(), reply_markup=_covers_kb(), parse_mode=None)
+
+
+@router.callback_query(F.data == "cv:next")
+async def covers_next(callback: CallbackQuery):
+    if not _is_admin(callback.message.chat.id):
+        await callback.answer()
+        return
+    await callback.answer()
+    slot = await daily_cover_job(callback.bot, force=True)
+    if not slot:
+        await callback.message.answer("Нечего генерировать: все слоты заполнены или картинки выключены.",
+                                      parse_mode=None, reply_markup=_covers_kb())
+
+
+@router.callback_query(F.data == "cv:redo")
+async def covers_redo(callback: CallbackQuery):
+    if not _is_admin(callback.message.chat.id):
+        await callback.answer()
+        return
+    slot = calendar_themes.get_pending(callback.message.chat.id)
+    if not slot:
+        await callback.answer("Нет ожидающего слота", show_alert=True)
+        return
+    await callback.answer("Перерисовываю…")
+    if not await _send_cover(callback.bot, callback.message.chat.id, slot):
+        await callback.message.answer("Картинка не получилась. Попробуйте ещё раз.", parse_mode=None)
+
+
+@router.callback_query(F.data == "cv:skip")
+async def covers_skip(callback: CallbackQuery):
+    if not _is_admin(callback.message.chat.id):
+        await callback.answer()
+        return
+    slot = calendar_themes.get_pending(callback.message.chat.id)
+    if not slot:
+        await callback.answer("Нет ожидающего слота", show_alert=True)
+        return
+    until = calendar_themes.skip_slot(slot["slot"])
+    calendar_themes.clear_pending(callback.message.chat.id)
+    nxt = calendar_themes.next_needed_cover()
+    tail = f" Следующее по плану: «{nxt['title']}»." if nxt else " Больше нечего генерировать."
+    await callback.answer()
+    await callback.message.answer(f"⏭ Пропустил «{slot['title']}» до {until}.{tail}", parse_mode=None)
+
+
+@router.message(_cover_link_filter)
+async def cover_link(message: Message):
+    gid = await _vk_gid()
+    reply = getattr(message, "reply_to_message", None)
+    res = calendar_themes.save_cover_link(message.chat.id, message.text or "",
+                                          reply_message_id=reply.message_id if reply else None, gid=gid)
+    await message.answer(res["text"], parse_mode=None)
 
 
 # ---------- посты о функциях (/postfunc): только по нажатию владельца, по одному ----------
