@@ -2,6 +2,17 @@
 
 Новые записи сверху. Каждый шаг: что сделано, где посмотреть. Роадмап — в `ROADMAP.md`, структура проекта — в `PROJECT.md`.
 
+## 08.12.2026 (ВК: обложка раздела как фоллбэк, сезонные ключи и ротация)
+
+- **Что было.** После двух отказов `link_photo_sizing_rule` запись выходила голым текстом. `section_photo` читал только один ID на раздел из `VK_SECTION_PHOTOS` и не знал сезонов; путь через документ не проверялся.
+- **Документы закрыты.** `docs.getWallUploadServer(group_id=242928153)` с боевым `VK_GROUP_TOKEN` — код 15 «User can't upload docs to this group», хотя право `docs` в `groups.getTokenPermissions` есть; `docs.getUploadServer` — код 27. Валидного `doc-242928153_...` нет, документ как вложение отпал.
+- **Фоллбэк на обложку.** `social.post_vk(..., fallback_attachment=...)`: первые два `wall.post` идут со ссылкой, после второго отказа `attachments` заменяется на `photo-<gid>_<id>`, ссылка остаётся в тексте. `social.publish` и `social.publish_feature` передают `social._fallback_photo(section)` — раздел, затем первая доступная обложка, затем `function_photo()`. Пост без `section` тоже получает обложку.
+- **Сезоны и ротация.** `social.section_photo(section, gid, day=None)`: `obed=1|2|3` ротируется по дню, `SEASON_SUFFIX` выбирает `_winter`/`_spring`/`_summer`/`_autumn` по месяцу (сезонный ключ важнее обычного, при отсутствии — обычный). `social.first_section_photo` берёт первую доступную обложку. Формат `obed=1` работает как раньше.
+- **Тесты.** Красная фаза: `test_social2` — `TypeError` на сезонном ключе, `test_social_images` — 1 падение (фоллбэка нет), `test_social` — новые проверки `post_vk` падали. Зелёная: `test_social2` — 23, `test_social_images` — 62, `test_social` — 34, `test_lists` — 222 (фейк `post_vk` обновлён под `fallback_attachment`).
+- **Прогон 08.12.2026.** `sh tests/run_all.sh`: **61/61 rc=0**, **2082 PASS**, FAIL — 0. `test_load`: бот 7,4 с, сайт 9,6 с, ошибок 0. `check_drift.py` — расхождений нет.
+- **Выкладка.** Код `ca6f0cd`; merge и прод — `5644ec1`; `Cooking`/`cooking-web` active, health 200.
+- **Живая проверка.** Отложенная запись (`publish_date` +24 ч, 08.12.2026 11:39 MSK, без Telegram) на странице `/r/proverka-oblozhki-razdela-vk-07-12-a55a47`: два `wall.post` вернули код 100 / `link_photo_sizing_rule`, третий ушёл с `attachments=photo-242928153_457239031` и вернул `{"response":{"post_id":53}}`. В журнале — «ссылка не принята повторно (код 100, ...), прикрепляю обложку раздела».
+
 ## 07.12.2026 (ВК: повтор с вложением при `link_photo`, проверка ссылки `utils.checkLink`)
 
 - **Что было.** При первом коде 100 / `link_photo_sizing_rule` `social.post_vk` сразу убирал вложение и публиковал запись без картинки. `social._warm_link` вызывал `pages.clearCache`, который с ключом сообщества возвращает код 27; ответ не разбирался, поэтому в `journalctl` не было причины.

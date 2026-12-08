@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `5fb0432` от 07.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `ca6f0cd` от 07.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -376,12 +376,13 @@ Cooking/
 | Возможность | Код | Контракт |
 |---|---|---|
 | Единый провайдер | `images.pick_provider`, `images._available`, `images.make_dish_image` | при `IMAGE_PROVIDER=card` берётся доступный `TG_IMAGE_PROVIDER` (`free`/`cloudflare`/`leonardo`); иначе `card`; при сбое сети — `cards.make_card` |
-| Живая картинка в ВК | `social.publish`, `social.build_image`, `_recipe_page_attachment` | без `VK_PHOTO_TOKEN` создаётся страница `/r/<slug>` с той же картинкой и прикрепляется ссылкой; нативное фото — только с токеном; `section_photo` — лишь если страница не создалась. С 07.12.2026 ключ сообщества не формирует сниппет ссылки (см. строку «Ограничение ВК») |
+| Живая картинка в ВК | `social.publish`, `social.build_image`, `_recipe_page_attachment` | без `VK_PHOTO_TOKEN` создаётся страница `/r/<slug>` с той же картинкой и прикрепляется ссылкой; нативное фото — только с токеном; после двух отказов ВК прикрепляется обложка раздела (`section_photo`), поэтому запись не выходит голым текстом. С 07.12.2026 ключ сообщества не формирует сниппет ссылки (см. строку «Ограничение ВК») |
 | Загрузка без кода 27 | `social.vk_photo_attachment` | только `photos.getWallUploadServer`/`saveWallPhoto` с `VK_PHOTO_TOKEN`; без токена — понятный `RuntimeError` без запросов к ВК; «сообщенческого» пути нет |
 | Страница с превью | `accounts.pub_recipe_add`, `accounts.pub_recipe_image`, `recipe_pages`, `web_api` | `GET /r/<slug>`; `recipe_pages.prepare_og_image` приводит новое превью к 1200×630 (центральный кроп, PNG→PNG, остальное→JPEG 90); `og:image:width/height` — реальный размер файла; `/rimg/<slug>.png` отдаёт фактический `Content-Type` (PNG/JPEG/WebP/GIF) |
-| Проверка и повтор ссылки | `social.post_vk`, `social._check_link` | для `http`-вложения перед `wall.post`: `utils.checkLink(url=...)` (проверка на бан, ошибки только в лог) и пауза `LINK_WARM_PAUSE` (1,5 с); `pages.clearCache` убран — с ключом сообщества даёт код 27. При коде 100 / `link_photo` — точный ответ в лог, пауза `LINK_RETRY_PAUSE` (3,5 с) и повтор с тем же вложением; сброс вложения — только после второго отказа |
-| Ограничение ВК (07.12.2026) | `wall.post`, `wall.parseAttachedLink`, `photos.getWallUploadServer` | сниппет ссылки ВК строит только через `wall.parseAttachedLink` с пользовательским токеном (`photos`, `wall`); с ключом сообщества `parseAttachedLink`, `getWallUploadServer`, `getUploadServer`, `pages.clearCache` возвращают код 27, а `wall.post` — 100 / `link_photo_sizing_rule`. Без `VK_PHOTO_TOKEN` карточка не гарантирована |
-| Посты о функциях | `social.publish_feature`, `cards.feature_card` | одна карточка для ВК и Telegram; без токена — страница `/r/<slug>`; `function_photo()` — только если страница не создалась |
+| Проверка и повтор ссылки | `social.post_vk`, `social._check_link` | для `http`-вложения перед `wall.post`: `utils.checkLink(url=...)` (проверка на бан, ошибки только в лог) и пауза `LINK_WARM_PAUSE` (1,5 с); `pages.clearCache` убран — с ключом сообщества даёт код 27. При коде 100 / `link_photo` — точный ответ в лог, пауза `LINK_RETRY_PAUSE` (3,5 с) и повтор с тем же вложением; после второго отказа ставится `fallback_attachment` (обложка) или запись выходит без вложения |
+| Обложки разделов | `social.section_photo`, `social.first_section_photo`, `social._fallback_photo`, `social.SEASON_SUFFIX` | `VK_SECTION_PHOTOS`: `obed=457239031`, несколько ID через `|` (`obed=1|2|3`) ротируются по дню, сезонный ключ `obed_winter`/`obed_spring`/`obed_summer`/`obed_autumn` важнее обычного; `first_section_photo` — первая доступная, `_fallback_photo` — раздел → первая → `function_photo` |
+| Ограничение ВК (07.12.2026) | `wall.post`, `wall.parseAttachedLink`, `photos.getWallUploadServer`, `docs.getWallUploadServer` | сниппет ссылки ВК строит только через `wall.parseAttachedLink` с пользовательским токеном (`photos`, `wall`); с ключом сообщества `parseAttachedLink`, `getWallUploadServer`, `getUploadServer`, `pages.clearCache` возвращают код 27, а `wall.post` — 100 / `link_photo_sizing_rule`. `docs.getWallUploadServer` — код 15, `docs.getUploadServer` — 27. Без `VK_PHOTO_TOKEN` карточка не гарантирована, но обложка раздела (`photo-...`) принимается |
+| Посты о функциях | `social.publish_feature`, `cards.feature_card` | одна карточка для ВК и Telegram; без токена — страница `/r/<slug>`; `function_photo()` — если страница не создалась; после двух отказов ссылки — обложка `funkcii` |
 | Telegram без двойной генерации | `social.publish` | переданный `image` уходит как есть; `TG_IMAGE_PROVIDER` рисует только при `image is None` |
 | Совместимость | `config.VK_IMAGE_MODE` | больше не выбирает сервер загрузки; оставлен как старый флаг |
 

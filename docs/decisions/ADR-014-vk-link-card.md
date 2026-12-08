@@ -5,7 +5,7 @@
 | Статус | принято |
 | Дата | 06.12.2026 |
 | Автор | команда проекта |
-| Ветка / коммит | `fix/vk-og-1200x630` → `9cbd313` (merge `8328986`); уточнение — `fix/vk-link-retry` → `5fb0432` (merge `518a901`) |
+| Ветка / коммит | `fix/vk-og-1200x630` → `9cbd313` (merge `8328986`); уточнение — `fix/vk-link-retry` → `5fb0432` (merge `518a901`); фоллбэк на обложку — `fix/vk-section-fallback` → `ca6f0cd` (merge `5644ec1`) |
 | Связанные документы | `docs/ARCHITECTURE.md` §4.5, §4.11, `docs/STATE.md`, `docs/decisions/ADR-013-vk-images.md` |
 
 ## Контекст
@@ -35,6 +35,15 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
 `wall.parseAttachedLink`». Этот метод, как и `photos.getWallUploadServer` /
 `photos.getUploadServer`, требует **пользовательский** токен; с ключом сообщества все три
 возвращают код 27. Значит, без `VK_PHOTO_TOKEN` карточка-ссылка в ВК сейчас недоступна.
+
+Проверили и путь через документы: `docs.getWallUploadServer(group_id=...)` с ключом
+сообщества возвращает код 15 «User can't upload docs to this group», хотя право `docs`
+в `groups.getTokenPermissions` есть; `docs.getUploadServer` — код 27. Валидный
+`doc-242928153_...` получить нельзя, поэтому документ как вложение отпадает.
+
+Остаётся нативное фото из альбома сообщества: `photo-<gid>_<id>` ВК принимает в
+`wall.post` без ошибки. Значит, после двух отказов ссылки запись должна уходить не голым
+текстом, а с готовой обложкой раздела.
 
 ## Решение
 
@@ -68,22 +77,38 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
    `LINK_WARM_PAUSE = 1.5` секунды перед `wall.post`. `pages.clearCache` убран: с ключом
    сообщества он возвращает код 27. При первом коде 100 / `link_photo_sizing_rule` ВК
    получает точный ответ в лог, пауза `LINK_RETRY_PAUSE = 3.5` секунды и повторный
-   `wall.post` **с тем же вложением**. Вложение сбрасывается только после второго отказа;
-   тогда запись выходит без картинки, со ссылкой в тексте.
+   `wall.post` **с тем же вложением**. Вложение заменяется только после второго отказа:
+   если передан `fallback_attachment` (обложка раздела), запись выходит с `photo-...`;
+   без него — без вложения, со ссылкой в тексте.
+7. **Обложка раздела — гарантированный фоллбэк.** `social.section_photo(section, gid, day)`
+   поддерживает несколько ID через `|` (`obed=1|2|3`) с ротацией по дню и сезонный ключ
+   `obed_winter` / `obed_spring` / `obed_summer` / `obed_autumn` по месяцу (сезонный ключ
+   важнее обычного, при отсутствии — обычный). `social.first_section_photo(gid)` берёт первую
+   доступную обложку, `social._fallback_photo(section)` — раздел, затем первую доступную,
+   затем `function_photo()`. `social.publish` и `social.publish_feature` передают результат
+   в `post_vk(..., fallback_attachment=...)`; пост без `section` тоже получает обложку,
+   поэтому голым текстом запись не уходит.
 
 ## Последствия
 
 - Без `VK_PHOTO_TOKEN` карточка-ссылка в ВК **не гарантирована**: с 07.12.2026 ключ
   сообщества не формирует сниппет, ВК требует `wall.parseAttachedLink` с пользовательским
-  токеном. Запись выходит без картинки, со ссылкой в тексте; в журнал пишется точный ответ ВК.
+  токеном. После двух отказов прикрепляется готовая обложка раздела (`photo-...`), поэтому
+  запись выходит с картинкой; в журнал пишется точный ответ ВК.
+- `docs.getWallUploadServer` с ключом сообщества даёт код 15, `docs.getUploadServer` — код 27:
+  документ как вложение недоступен, путь закрыт.
 - С `VK_PHOTO_TOKEN` картинка загружается нативно (`photo-...`), и стена показывает её
   независимо от парсера ссылок. Это рекомендуемый путь для карточки.
 - `photos.getMessagesUploadServer` больше не используется; «тихих» постов без картинки,
   которые ВК не рендерит, нет. Ошибка 27 остаётся только в логе и не попадает в отчёт.
 - В старых записях `pub_recipes` картинки могли быть JPEG при метках 1200×630 — теперь
   метки и `Content-Type` считаются по фактическому файлу.
-- Нативное фото на стене требует пользовательского токена админа с правами `photos` и `wall`.
-  Инструкция — в отчёте и `CHANGELOG.md`.
+- Нативное фото, загруженное с `VK_PHOTO_TOKEN`, требует пользовательского токена админа
+  с правами `photos` и `wall`. Готовая обложка из альбома сообщества (`photo-<gid>_<id>`)
+  работает и с ключом сообщества — это и есть фоллбэк.
+- `VK_SECTION_PHOTOS` понимает `obed=1|2|3` (ротация по дню), сезонные ключи
+  `obed_winter`/`obed_spring`/`obed_summer`/`obed_autumn` и прежний формат `obed=1`.
+  Сезонные сеты можно добавлять без правки кода.
 - Новых маршрутов нет: `/r/{slug}` и `/rimg/{slug}.png` уже существовали, в `web_api.py`
   по-прежнему 119 маршрутов.
 - Новые страницы `/r/<slug>` получают горизонтальное превью 1200×630; старые записи
@@ -91,7 +116,20 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
 - Публикация ссылки стала примерно на 1,5 секунды дольше из-за паузы после `utils.checkLink`.
   Если ссылка отклонена дважды, добавляется ещё 3,5 секунды на повтор с вложением.
 
-## Проверка 07.12.2026
+## Проверка 07.12.2026 (обложка раздела)
+
+- `docs.getWallUploadServer(group_id=242928153)` с боевым `VK_GROUP_TOKEN` — код 15
+  «User can't upload docs to this group»; `docs.getUploadServer` — код 27. Право `docs`
+  в `groups.getTokenPermissions` есть, но загрузка документов на стену сообщества закрыта.
+  Валидного `doc-242928153_...` нет, поэтому отложенную запись с документом не проверяли.
+- Отложенная запись (`publish_date` +24 ч, 08.12.2026 11:39 MSK, без Telegram) на новой
+  странице `/r/proverka-oblozhki-razdela-vk-07-12-a55a47`: первые две попытки `wall.post`
+  вернули код 100 / `link_photo_sizing_rule` с `attachments=https://...`, третья ушла с
+  `attachments=photo-242928153_457239031` и вернула `{"response":{"post_id":53}}`.
+- В журнале: «ссылка не принята повторно (код 100, ...), прикрепляю обложку раздела».
+  Значит, фоллбэк включается сам и ВК принимает нативное фото сообщества.
+
+## Проверка 07.12.2026 (до фоллбэка)
 
 - Отложенная запись (`publish_date` +24 ч) с новой страницей
   `/r/proverka-otlozhennoy-kartochki-vk-07-12-74378b` и превью 1200×630.
@@ -110,15 +148,18 @@ ADR-013 оставил без `VK_PHOTO_TOKEN` загрузку через ал�
 ## Ссылки
 
 - Код: `social.vk_photo_attachment`, `social._recipe_page_attachment`, `social.publish`,
-  `social.publish_feature`, `social.post_vk`, `social._check_link`; `recipe_pages.image_size`,
+  `social.publish_feature`, `social.post_vk`, `social._check_link`, `social.section_photo`,
+  `social.first_section_photo`, `social._fallback_photo`, `social.SEASON_SUFFIX`;
+  `recipe_pages.image_size`,
   `recipe_pages.image_mime`, `recipe_pages.prepare_og_image`, `recipe_pages.render`;
   `web_api.recipe_page`, `web_api.recipe_image`;
   `accounts.pub_recipe_add`, `accounts.pub_recipe_image`.
 - Настройки: `config.VK_PHOTO_TOKEN`, `config.VK_GROUP_TOKEN`, `config.VK_GROUP_ID`,
-  `config.VK_SECTION_PHOTOS`, `config.WEB_APP_URL`; константы `social.LINK_WARM_PAUSE`,
-  `social.LINK_RETRY_PAUSE`.
-- Внешние вызовы: `utils.checkLink` (проверка на бан), `wall.post` (повтор с вложением).
-- Тесты: `tests/test_social_images.py` (61), `tests/test_social.py` (32),
-  `tests/test_social2.py` (20), `tests/test_cards_pages.py` (26),
+  `config.VK_SECTION_PHOTOS` (`obed=1|2|3`, `obed_winter=...`), `config.WEB_APP_URL`;
+  константы `social.LINK_WARM_PAUSE`, `social.LINK_RETRY_PAUSE`.
+- Внешние вызовы: `utils.checkLink` (проверка на бан), `wall.post` (повтор с вложением и
+  обложкой), `docs.getWallUploadServer` / `docs.getUploadServer` (проверены, закрыты).
+- Тесты: `tests/test_social_images.py` (62), `tests/test_social.py` (34),
+  `tests/test_social2.py` (23), `tests/test_cards_pages.py` (26),
   `tests/test_lists.py` (222).
-- Коммит `5fb0432`, merge `518a901`.
+- Коммит `ca6f0cd`, merge `5644ec1`.
