@@ -70,7 +70,7 @@ import vision
 from cuisines import CUISINE_LABELS, PORTION_LABELS, PORTION_ORDER
 from keyboards import MEAL_LABELS, sort_meals, CUISINE_BUTTONS
 from search import search_recipes, format_results_for_prompt
-from shopping import terms_from_recipe_text, extract_shopping_terms, extract_dish_title, amounts_from_recipe_text, item_amounts, _fmt_amount, _find_amount
+from shopping import department_of, terms_from_recipe_text, extract_shopping_terms, extract_dish_title, amounts_from_recipe_text, item_amounts, _fmt_amount, _find_amount
 from storage import get_all_users
 from stores import prefs as store_prefs
 from stores.links import STORES, DEFAULT_STORES, search_url, short_name
@@ -145,7 +145,8 @@ def with_amounts(items: list[dict], amounts: dict[str, int], text: str = "") -> 
 
 
 def links_for(terms: list[str]) -> list[dict]:
-    return [{"name": t, "links": [{"store": short_name(s), "url": search_url(s, t)} for s in DEFAULT_STORES]}
+    return [{"name": t, "department": department_of(t),
+             "links": [{"store": short_name(s), "url": search_url(s, t)} for s in DEFAULT_STORES]}
             for t in terms]
 
 
@@ -154,6 +155,8 @@ class Params(BaseModel):
     macro_goal: str = Field("", max_length=200)
     preferred: str = Field("", max_length=300)
     excluded: str = Field("", max_length=300)
+    only_available: bool = False
+    use_all: bool = False
     time: str = Field("Не важно", max_length=20)
     servings: int = Field(2, ge=1, le=6)
     portion: str = Field("normal", pattern="^(small|normal|large)$")
@@ -167,7 +170,8 @@ class Params(BaseModel):
         if not keys:
             raise HTTPException(400, "Выберите, в чём готовить")
         return {"cuisine": self.cuisine, "macro_goal": self.macro_goal.strip(), "preferred": self.preferred.strip(),
-                "excluded": self.excluded.strip(), "time": self.time, "servings": self.servings, "portion": self.portion,
+                "excluded": self.excluded.strip(), "only_available": self.only_available, "use_all": self.use_all,
+                "time": self.time, "servings": self.servings, "portion": self.portion,
                 "appliance": keys, "appliance_labels": [APPLIANCES[k] for k in keys]}
 
     def meal_keys(self) -> list[str]:
@@ -1541,8 +1545,10 @@ async def label_check(images: list[UploadFile] = File(...), x_device: str | None
             raise HTTPException(400, "Фото больше 10 МБ, снимите ещё раз")
         files.append((blob, im.content_type))
     sp = _spend(dev_id, "label")
+    uid = _uid(dev_id)
+    goal = accounts.goal_text(uid) if "macro" in accounts.goals_get(uid).get("feats", []) else ""
     try:
-        res = await vision.check_label(files)
+        res = await vision.check_label(files, goal)
     except vision.VisionError:
         _refund(dev_id, sp)
         raise HTTPException(502, "Не получилось прочитать состав, попробуйте ещё раз")

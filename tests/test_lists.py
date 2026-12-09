@@ -563,7 +563,7 @@ check("в API книги есть рейтинг", "rating" in cl.get("/api/book
 _fake_lb = {"products": [{"name": "Йогурт", "ingredients": ["молоко"], "additives": [], "attention": ["сахар"]}], "compare": ""}
 
 
-async def _lb_ok(images):
+async def _lb_ok(images, goal_text=""):
     _lb_ok.n = len(images)
     return _fake_lb
 

@@ -103,6 +103,12 @@ def _pick_kb(key: tuple[int, int]) -> InlineKeyboardMarkup:
             row = []
     if row:
         rows.append(row)
+    if p["mode"] != "shelf":
+        # те же галочки, что на экране проверки: доступны сразу после фото холодильника
+        rows.append([InlineKeyboardButton(text=("☑" if p.get("only") else "☐") + " Только из того, что есть",
+                                          callback_data="vp:o:only"),
+                     InlineKeyboardButton(text=("☑" if p.get("all") else "☐") + " Использовать всё",
+                                          callback_data="vp:o:all")])
     n = len(p["on"])
     go = f"🍳 Подобрать рецепт ({n})" if p["mode"] != "shelf" else f"🏠 Добавить на полку ({n})"
     rows.append([InlineKeyboardButton(text=go, callback_data="vp:go")])
@@ -170,7 +176,8 @@ async def _recognize(message: Message, state: FSMContext, mode: str) -> None:
     usage.event("photo_" + ("shelf" if mode == "shelf" else "recipe"), uid)
     _prune()
     key = (uid, status.message_id)
-    _picks[key] = {"mode": mode, "items": items, "on": set(range(len(items))), "ts": time.time()}
+    _picks[key] = {"mode": mode, "items": items, "on": set(range(len(items))), "only": False, "all": False,
+                   "ts": time.time()}
     await status.edit_text(_pick_text(_picks[key]), reply_markup=_pick_kb(key))
 
 
@@ -233,6 +240,23 @@ async def pick_toggle(callback: CallbackQuery):
         return
     p["on"].symmetric_difference_update({i})
     await callback.answer()
+    await callback.message.edit_reply_markup(reply_markup=_pick_kb(key))
+
+
+@router.callback_query(F.data.startswith("vp:o:"))
+async def pick_option(callback: CallbackQuery):
+    """Галочки наличия прямо на экране выбора продуктов с фото."""
+    got = _pick_of(callback)
+    if not got:
+        await callback.answer("Фото устарело, пришлите его ещё раз", show_alert=True)
+        return
+    key, p = got
+    if p["mode"] == "shelf":
+        await callback.answer()
+        return
+    field = "only" if callback.data.endswith("only") else "all"
+    p[field] = not p.get(field)
+    await callback.answer("Включено" if p[field] else "Выключено")
     await callback.message.edit_reply_markup(reply_markup=_pick_kb(key))
 
 
@@ -311,7 +335,10 @@ async def pick_go(callback: CallbackQuery, state: FSMContext):
         await callback.message.answer(f"🏠 Добавил на полку: {', '.join(chosen)}\n\n" + text, reply_markup=markup)
         return
     preferred = ", ".join(chosen)
+    flags = {"only_available": True} if p.get("only") else {}
+    if p.get("all"):
+        flags["use_all"] = True
     if p["mode"] == "form" and await state.get_state() == RecipeForm.preferred.state:
-        await hooks["set_preferred"](callback.message, state, preferred)
+        await hooks["set_preferred"](callback.message, state, preferred, **flags)
     else:
-        await hooks["start_recipe"](callback.message, state, preferred)
+        await hooks["start_recipe"](callback.message, state, preferred, **flags)

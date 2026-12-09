@@ -2,11 +2,11 @@
 Обёртка над LLM-провайдерами. DeepSeek, Groq и OpenRouter все используют
 OpenAI-совместимый формат /chat/completions, поэтому логика общая.
 
-Если основной провайдер (config.LLM_PROVIDER) не ответил или вернул пустой текст —
-автоматически пробуем следующего в LLM_FALLBACK_ORDER. Это нужно, чтобы сбой/пустой
-ответ одной модели не приводил к отказу бота там, где рецепт на самом деле обычный
-(курица+рис и т.п.) — раньше при пустом ответе Groq пользователь просто получал
-"не получилось составить рецепт", хотя вторая попытка почти всегда срабатывает.
+Если провайдер не ответил или вернул пустой текст — автоматически пробуем следующего
+в каскаде ai.provider_chain(): бесплатные модели OpenRouter, затем Groq, последним — платный
+DeepSeek. Это нужно, чтобы сбой/пустой ответ одной модели не приводил к отказу бота там, где
+рецепт на самом деле обычный (курица+рис и т.п.) — раньше при пустом ответе Groq пользователь
+просто получал "не получилось составить рецепт", хотя вторая попытка почти всегда срабатывает.
 """
 import logging
 import httpx
@@ -26,18 +26,37 @@ class _Truncated(RuntimeError):
         super().__init__(f"Провайдер {provider} вернул обрезанный ответ")
         self.content = content
 
-# Порядок провайдеров для автоматического фолбэка. LLM_PROVIDER из .env всегда идёт первым,
-# остальные — как резерв (используются только те, у кого задан API-ключ).
-LLM_FALLBACK_ORDER = ["deepseek", "groq", "openrouter"]
+# Порядок провайдеров для автоматического фолбэка (режим LLM_PROVIDER=auto):
+# сначала бесплатные модели OpenRouter, затем бесплатный Groq, последним — платный DeepSeek.
+# Явное значение LLM_PROVIDER ставит выбранного провайдера первым (ручной режим/отладка).
+LLM_FALLBACK_ORDER = ["openrouter", "groq", "deepseek"]
 
 
-def _provider_config(provider: str) -> dict | None:
+def provider_chain() -> list[tuple[str, str]]:
+    """Пары (провайдер, модель) в порядке попыток. Пустые ключи пропускаются."""
+    mode = (config.LLM_PROVIDER or "auto").lower()
+    free = [("openrouter", m) for m in config.OPENROUTER_FREE_MODELS if config.OPENROUTER_API_KEY]
+    groq = [("groq", config.GROQ_MODEL)] if config.GROQ_API_KEY else []
+    deep = [("deepseek", config.DEEPSEEK_MODEL)] if config.DEEPSEEK_API_KEY else []
+    if mode == "auto":
+        return free + groq + deep
+    if mode == "openrouter":
+        paid = [("openrouter", config.OPENROUTER_MODEL)] if config.OPENROUTER_API_KEY else []
+        return paid + free + groq + deep
+    if mode == "groq":
+        return groq + free + deep
+    if mode == "deepseek":
+        return deep + free + groq
+    return free + groq + deep   # неизвестное значение — безопасный бесплатный каскад
+
+
+def _provider_config(provider: str, model: str | None = None) -> dict | None:
     if provider == "deepseek":
         if not config.DEEPSEEK_API_KEY:
             return None
         return {
             "url": config.DEEPSEEK_URL,
-            "model": config.DEEPSEEK_MODEL,
+            "model": model or config.DEEPSEEK_MODEL,
             "headers": {
                 "Authorization": f"Bearer {config.DEEPSEEK_API_KEY}",
                 "Content-Type": "application/json",
@@ -48,7 +67,7 @@ def _provider_config(provider: str) -> dict | None:
             return None
         return {
             "url": config.GROQ_URL,
-            "model": config.GROQ_MODEL,
+            "model": model or config.GROQ_MODEL,
             "headers": {
                 "Authorization": f"Bearer {config.GROQ_API_KEY}",
                 "Content-Type": "application/json",
@@ -59,7 +78,7 @@ def _provider_config(provider: str) -> dict | None:
             return None
         return {
             "url": config.OPENROUTER_URL,
-            "model": config.OPENROUTER_MODEL,
+            "model": model or config.OPENROUTER_MODEL,
             "headers": {
                 "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
                 "Content-Type": "application/json",
@@ -70,8 +89,9 @@ def _provider_config(provider: str) -> dict | None:
     return None
 
 
-async def _call_provider(provider: str, messages: list[dict], max_tokens: int) -> str:
-    cfg = _provider_config(provider)
+async def _call_provider(provider: str, messages: list[dict], max_tokens: int,
+                         model: str | None = None) -> str:
+    cfg = _provider_config(provider, model)
     if not cfg:
         raise RuntimeError(f"Провайдер {provider} не настроен (нет API-ключа)")
 
@@ -86,6 +106,10 @@ async def _call_provider(provider: str, messages: list[dict], max_tokens: int) -
         # флага модель тратит время/токены на скрытые рассуждения, которые нам не нужны
         # для генерации рецепта.
         payload["thinking"] = {"type": "disabled"}
+    elif provider == "openrouter":
+        # Часть бесплатных моделей по умолчанию уходит в reasoning и отдаёт пустой content.
+        # Явно выключаем рассуждения (поддерживается всеми моделями из OPENROUTER_FREE_MODELS).
+        payload["reasoning"] = {"enabled": False}
 
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(cfg["url"], headers=cfg["headers"], json=payload)
@@ -149,29 +173,29 @@ async def call_llm_with_fallback(messages: list[dict], max_tokens: int = 3000) -
 
 
 async def _call_any(messages: list[dict], max_tokens: int) -> str:
-    providers = [config.LLM_PROVIDER] + [p for p in LLM_FALLBACK_ORDER if p != config.LLM_PROVIDER]
+    chain = provider_chain()
     errors = []
 
-    for provider in providers:
+    for provider, model in chain:
         try:
-            return await _call_provider(provider, messages, max_tokens)
+            return await _call_provider(provider, messages, max_tokens, model=model)
         except _Truncated as e:
             # Обрезал лимит длины: у резервных моделей лимит тот же и русский текст в них «длиннее», поэтому
             # не идём к ним, а один раз повторяем у того же провайдера с запасом в полтора раза. Не помогло —
             # отдаём его же (неполный) ответ: это лучше, чем отказ или ещё минута ожидания.
-            logger.warning(f"Провайдер {provider}: {e}, повторяю с большим лимитом")
+            logger.warning(f"Провайдер {provider} ({model}): {e}, повторяю с большим лимитом")
             try:
-                return await _call_provider(provider, messages, int(max_tokens * 1.5))
+                return await _call_provider(provider, messages, int(max_tokens * 1.5), model=model)
             except _Truncated as e2:
                 return e2.content
             except Exception:
                 return e.content
         except Exception as e:
-            logger.warning(f"Провайдер {provider} не сработал: {e}")
-            errors.append(f"{provider}: {e}")
+            logger.warning(f"Провайдер {provider} ({model}) не сработал: {e}")
+            errors.append(f"{provider}/{model}: {e}")
             continue
 
-    raise RuntimeError("; ".join(errors))
+    raise RuntimeError("; ".join(errors) or "нет настроенных LLM-провайдеров")
 
 
 async def generate_recipe(data: dict, search_query: str, search_results_text: str) -> str:

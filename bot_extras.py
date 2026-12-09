@@ -374,13 +374,27 @@ _label_albums: dict[str, list[Message]] = {}
 LABEL_NOTE = "ИИ читает этикетку и может ошибаться. Сверяйтесь с упаковкой, особенно при аллергии. Это не медицинский совет."
 
 
+SCORE_MEANING = {"A": "цельный продукт из простых ингредиентов",
+                 "B": "умеренно обработанный, короткий состав",
+                 "C": "заметно обработанный: сахар, масло или добавки",
+                 "D": "сильно обработанный: много сахара, соли, жиров или добавок",
+                 "E": "ультраобработанный: длинный список добавок"}
+
+
 def label_text(res: dict) -> str:
-    """Ответ модели как текст сообщения: только то, что есть на упаковке."""
+    """Ответ модели как текст сообщения: вердикт и оценка — в начале, дальше только то, что есть на упаковке."""
     lines = []
+    if res.get("verdict"):
+        lines += ["⚖️ Итог: " + res["verdict"], ""]
     if res.get("compare"):
-        lines += ["⚖️ Сравнение", res["compare"], ""]
+        lines += ["Чем отличаются составы: " + res["compare"], ""]
     for p in res["products"]:
         lines.append("🔬 " + (p["name"] or "Продукт"))
+        if p.get("score"):
+            meaning = SCORE_MEANING.get(p["score"], "")
+            lines.append(f"Оценка состава: {p['score']}" + (f" — {meaning}" if meaning else ""))
+        if p.get("frequency"):
+            lines.append(f"Как часто: {p['frequency']}")
         for title, key in (("Состав", "ingredients"), ("Добавки", "additives"), ("На что обратить внимание", "attention")):
             if p[key]:
                 lines.append(f"{title}: " + "; ".join(p[key]))
@@ -434,11 +448,12 @@ async def label_photo(message: Message, state: FSMContext):
         await message.answer(why, parse_mode=None)
     await state.clear()
     status = await message.answer("🔬 Читаю состав…")
+    goal = accounts.goal_text(uid) if "macro" in accounts.goals_get(uid).get("feats", []) else ""
     try:
         images = [got for m in messages[:2] if (got := await _photo_bytes(m))]
         if not images:
             raise vision.VisionError("не картинка")
-        res = await vision.check_label(images)
+        res = await vision.check_label(images, goal)
     except Exception as e:  # noqa: BLE001 — VisionError или сбой скачивания
         usage.unlog(spent)
         if not isinstance(e, vision.VisionError):

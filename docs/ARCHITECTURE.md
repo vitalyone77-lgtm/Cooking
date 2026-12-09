@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `9bce88e` от 08.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `c31fc14` от 09.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -69,7 +69,7 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 68 тестовых скриптов
+├── tests/                      # 70 тестовых скриптов
 │   ├── run_all.sh              # 62 теста в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
@@ -99,7 +99,7 @@ Cooking/
 ├── last_recipe.py              # последний показанный рецепт (в БД)
 ├── fsm_store.py                # SQLite-хранилище состояний анкет (переживает перезапуск)
 │
-├── ai.py                       # вызов LLM с фолбэком DeepSeek → Groq → OpenRouter
+├── ai.py                       # вызов LLM: OpenRouter free → Groq → DeepSeek, модели настраиваются
 ├── search.py                   # веб-поиск: Tavily → DuckDuckGo → DeepSeek Search
 ├── prompts.py                  # все промпты для LLM
 ├── cuisines.py                 # типы питания: подписи, подсказки, правила
@@ -230,7 +230,7 @@ Cooking/
 | Модуль | Ответственность |
 |---|---|
 | `search.py` | веб-поиск рецептов: Tavily → DuckDuckGo → DeepSeek Search; строит запрос из анкеты |
-| `ai.py` | обёртка над LLM; фолбэк DeepSeek → Groq → OpenRouter, `generate_recipe`, `call_llm_with_fallback` |
+| `ai.py` | обёртка над LLM; каскад `provider_chain`: OpenRouter free → Groq → DeepSeek, `generate_recipe`, `call_llm_with_fallback` |
 | `prompts.py` | все промпты и контракт служебных строк (`ПРОДУКТЫ_СПИСОК`, `БАЗОВЫЕ_ПРОДУКТЫ`, `ИСПОЛЬЗОВАНО_БАЗОВЫЕ`, `ПРИЁМ_ПИЩИ`) |
 | `cuisines.py` | единый справочник типов питания и правил для промптов |
 | `profile_ctx.py` | передача списка «исключить» в промпт и проверка ответа модели |
@@ -293,7 +293,7 @@ Cooking/
 | `cards.py` | фирменная карточка рецепта (Pillow) |
 | `charts.py` | график дневника: калории столбиками, вес линией |
 | `images.py` | единый выбор провайдера картинок (`pick_provider`): `card` / `free` / `cloudflare` / Leonardo; фоллбэк на карточку |
-| `vision.py` | продукты с фото (DeepSeek) и речь в текст (Whisper на Groq) |
+| `vision.py` | продукты с фото (DeepSeek), проверка состава с оценкой A–E, речь в текст (Whisper на Groq) |
 | `foods.py` | справочник продуктов и блюд |
 | `food_ai.py` | оценка калорийности блюд вне справочника через ИИ |
 
@@ -400,6 +400,18 @@ Cooking/
 | Утренний генератор | `bot_social.daily_cover_job`, `reminders.setup_scheduler` | задача `vk_covers` в 10:00 `REMINDER_TIMEZONE`; одна обложка в день (`COVER_DAILY_LIMIT`), ручной запуск — сверх лимита; при сбое провайдера счётчик не растёт |
 | Ручная загрузка | `bot_social.cmd_covers`, `cv:next/redo/skip/show`, `calendar_themes.save_cover_link` | `/covers` — прогресс и кнопка генерации; бот присылает фото с подписью и кнопками; ссылка `vk.com/vk.ru/photo-...` или `pid` ответом сохраняется в ожидающий слот, owner проверяется по `VK_GROUP_ID`, дубли не добавляются |
 
+### 4.13. Качество рецептов и бесплатный каскад LLM (декабрь 2026)
+
+| Возможность | Код | Контракт |
+|---|---|---|
+| Меры в шагах | `prompts.COOKING_RULES`, `SYSTEM_PROMPT`, `DAY_MENU_SYSTEM_PROMPT` | в каждом шаге у каждого ингредиента количество: сначала бытовая мера, в скобках точные граммы/мл; меры сходятся с разделом «Продукты» |
+| Продукты в наличии | `prompts.availability_block`, `build_user_prompt`, `build_day_menu_user_prompt`, `build_week_basket_user_prompt` | по умолчанию 3–5 сочетающихся продуктов из списка + 1–2 добавки; `only_available` — только список (плюс вода, соль, перец, растительное масло); `use_all` — каждый продукт из списка; вместе — использовать всё и ничего не добавлять |
+| Флаги в боте | `keyboards.confirm_kb`, `confirm:opt:only/all`, `bot_vision._pick_kb`, `vp:o:only/all` | галочки на экране подтверждения рецепта/меню/плана и на выборе продуктов после фото; состояние в FSM (`only_available`, `use_all`) |
+| Флаги на сайте | `web_api.Params.only_available/use_all`, `web/index.html` (`F.only`, `F.useAll`, `#only-av`, `#use-all`) | галочки в «Дополнительных настройках», уходят в `/api/recipe`, `/api/daymenu`, `/api/week` |
+| Рейтинг состава | `vision.LABEL_PROMPT`, `vision._label_result`, `bot_extras.label_text` | в начале ответа оценка A–E с расшифровкой и конкретная частота; при двух фото — явный вердикт, какой продукт лучше, с учётом цели профиля (`goal_text`) |
+| Отделы покупок | `shopping.department_of`, `shopping.group_terms`, `format_shopping_message`, `format_store_links`, `web_api.links_for` | 6 отделов + «📦 Прочее»; «🧊 Заморозка» только для замороженного; отдел приходит в API и группирует списки в боте и на сайте |
+| Каскад LLM | `ai.provider_chain`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=auto`, `OPENROUTER_FREE_MODELS` | OpenRouter free → Groq → DeepSeek; reasoning у OpenRouter выключен; список моделей и порядок меняются через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
+
 ---
 
 ## 5. Данные и настройки
@@ -434,7 +446,7 @@ Cooking/
 
 - Все секреты и параметры читаются **только** через `config.py` из `.env` (`load_dotenv()`).
 - Шаблон переменных — `.env.example`; реальный `.env` в git не попадает (см. `.gitignore`).
-- Ключевые группы настроек: `BOT_TOKEN`, провайдеры LLM и их ключи, `TAVILY_API_KEY`, лимиты и тарифы
+- Ключевые группы настроек: `BOT_TOKEN`, провайдеры LLM и их ключи (`LLM_PROVIDER=auto`, `OPENROUTER_FREE_MODELS`), `TAVILY_API_KEY`, лимиты и тарифы
   (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_FEATURES` — по умолчанию `memory,pdf,cart,noads,tailor,mylist,kbju`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
   (`WEB_SECRET`, `WEB_APP_URL`, `WEB_DATA_DIR`, `WEB_DAILY_LIMIT`), напоминания (`REMINDER_*`),
   платежи (`PAYANYWAY_*`, `PAYMENT_*`), соцсети (`VK_*`, `SOCIAL_*`), админы (`ADMIN_TG_IDS`).

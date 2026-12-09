@@ -9,10 +9,10 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
-# Основной провайдер LLM. Порядок автоматического фолбэка при ошибке/пустом ответе —
-# см. LLM_FALLBACK_ORDER в ai.py: deepseek -> groq -> openrouter (пропускаются те,
-# у кого не задан ключ).
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "deepseek").lower()  # deepseek | groq | openrouter
+# Основной режим LLM. "auto" — бесплатный каскад: модели OpenRouter из OPENROUTER_FREE_MODELS,
+# затем Groq, последним — платный DeepSeek (см. ai.provider_chain). Явное значение
+# deepseek | groq | openrouter ставит этого провайдера первым (отладка/ручной выбор).
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "auto").lower()
 
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 # "deepseek-chat"/"deepseek-reasoner" — старые имена, отключаются 24.07.2026, не используем.
@@ -27,7 +27,15 @@ GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+# Бесплатные модели OpenRouter для режима auto: пробуются по порядку и стоят первыми в каскаде.
+# Список проверен по GET https://openrouter.ai/api/v1/models и живыми запросами (09.12.2026):
+# обе модели отвечают по-русски при reasoning: disabled. Меняется через .env без правки кода.
+OPENROUTER_FREE_MODELS = [m.strip() for m in os.getenv(
+    "OPENROUTER_FREE_MODELS",
+    "nvidia/nemotron-3.5-lightning:free,nvidia/nemotron-3-ultra-550b-a55b:free",
+).split(",") if m.strip()]
+# Платная модель OpenRouter — только для явного LLM_PROVIDER=openrouter (в auto не используется).
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "deepseek/deepseek-chat")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 # Сколько результатов веб-поиска брать для анализа

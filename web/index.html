@@ -762,10 +762,15 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     return home.length?'<div class="home">🏠 Скорее всего есть дома: '+home.map(function(i){return esc(i.name);}).join(", ")+'</div>':"";
   }
   function homeBtn(name){return ME.shelf_on?'<button class="chip tiny" data-home="'+esc(name)+'" title="Продукт уже есть: убрать из покупок и добавить на полку">🏠 уже есть</button>':'';}
+  // порядок отделов как в магазине; сервер присваивает каждому продукту department
+  var DEPT_ORDER=["🥬 Овощи, фрукты и зелень","🥩 Мясо, птица, рыба и яйца","🥛 Молочные продукты и сыр","🌾 Крупы, макароны, мука и хлеб","🫙 Масла, соусы, специи и бакалея","🧊 Заморозка","📦 Прочее"];
+  function groupByDept(items){var b={};items.forEach(function(it){var d=it.department||"📦 Прочее";(b[d]=b[d]||[]).push(it);});return DEPT_ORDER.filter(function(d){return b[d];}).map(function(d){return [d,b[d]];});}
   function shoppingHTML(items,title,ctx,open){
     if(!items||!items.length) return "";
     var buy=items.filter(function(i){return !i.home;});
-    var h=homeBox(items)+'<div class="storebox">'+storeChips(buy.length?buy:items)+'<div data-cart data-items="'+esc(JSON.stringify(buy.map(function(i){return {name:i.name,amount:i.amount||""};})))+'" style="display:none"></div><div class="storeitems" style="display:none">'+buyHead(buy);buy.forEach(function(it){h+=buyRow(it.name,it.amount,homeBtn(it.name),'<div class="links">'+it.links.map(storeLink).join("")+'</div>');});h+='</div></div>';
+    var h=homeBox(items)+'<div class="storebox">'+storeChips(buy.length?buy:items)+'<div data-cart data-items="'+esc(JSON.stringify(buy.map(function(i){return {name:i.name,amount:i.amount||""};})))+'" style="display:none"></div><div class="storeitems" style="display:none">'+buyHead(buy);
+    groupByDept(buy).forEach(function(g){h+='<p class="sub" style="margin:10px 0 4px;font-weight:600">'+esc(g[0])+'</p>';g[1].forEach(function(it){h+=buyRow(it.name,it.amount,homeBtn(it.name),'<div class="links">'+it.links.map(storeLink).join("")+'</div>');});});
+    h+='</div></div>';
     if(ctx)h+=missingBox(items,ctx);
     return accordion("🛒 "+(title||"Найти продукты в магазине"),"список с галочками или ссылки на магазин","",h,!!open);
   }
@@ -776,9 +781,9 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function cacheFavs(){call("GET","/api/favorites").then(function(d){ls("favcache",JSON.stringify(d.items));}).catch(function(){});}
 
   // ---- вкладка «Создать» ----
-  var F={mode:"recipe",cuisine:"classic",meals:["breakfast","lunch","dinner"],time:"Не важно",servings:2,portion:(ls("portion")||"normal"),appliance:["stove"]};
+  var F={mode:"recipe",cuisine:"classic",meals:["breakfast","lunch","dinner"],time:"Не важно",servings:2,portion:(ls("portion")||"normal"),appliance:["stove"],only:false,useAll:false};
   // последний ввод анкеты помним на этом устройстве (на сервер не уходит): продукты, исключения, кухня, время и т.д.
-  (function(){try{var o=JSON.parse(ls("form")||"{}");["mode","cuisine","meals","time","servings","portion","appliance","pref","exc","macro"].forEach(function(k){if(o[k]!==undefined&&o[k]!==null)F[k]=o[k];});}catch(e){}})();
+  (function(){try{var o=JSON.parse(ls("form")||"{}");["mode","cuisine","meals","time","servings","portion","appliance","pref","exc","macro","only","useAll"].forEach(function(k){if(o[k]!==undefined&&o[k]!==null)F[k]=o[k];});}catch(e){}})();
   function saveForm(){try{ls("form",JSON.stringify(F));}catch(e){}}
   // мягкая подсказка о следующем шаге: войти, попробовать тариф, подробнее о подписке
   function hintHTML(){
@@ -803,8 +808,12 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(F.portion&&F.portion!=="normal")sumParts.push(lab(m.portions,F.portion).toLowerCase());
     sumParts.push(F.appliance.length?F.appliance.map(function(k){return lab(m.appliances,k);}).join(", "):"не выбрано, в чём готовить");
     if((F.exc||"").trim())sumParts.push("без: "+F.exc.trim().slice(0,40));
+    if(F.only)sumParts.push("только из наличия");
+    if(F.useAll)sumParts.push("использовать всё");
     var moreOpen=ls("moreopen")==="1"||!F.appliance.length;
     h+='<details class="more"'+(moreOpen?" open":"")+'><summary>⚙️ Время, порции, техника, исключить<span class="sub">'+esc(sumParts.join(" · "))+'</span></summary>';
+    h+='<label class="toggle"><input type="checkbox" id="only-av"'+(F.only?' checked':'')+'> <span>Только из того, что есть (без похода в магазин)</span></label>';
+    h+='<label class="toggle"><input type="checkbox" id="use-all"'+(F.useAll?' checked':'')+'> <span>Обязательно использовать всё из списка</span></label>';
     h+='<label class="f" for="exc">Что исключить</label><input type="text" id="exc" maxlength="300" placeholder="орехи, грибы, лук" value="'+esc(F.exc||"")+'">';
     if(ME.never)h+='<p class="sub" style="margin:6px 0 0">Всегда исключаю по вашему профилю: '+esc(ME.never)+'</p>';
     h+='<label class="f">Время на готовку</label>'+chips(times,F.time,"time",false);
@@ -824,11 +833,13 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
   // открыт ли блок «Время, порции…» — помним, чтобы после выбора кнопки (форма рисуется заново) он не закрывался
   document.addEventListener("toggle",function(e){if(e.target&&e.target.classList&&e.target.classList.contains("more"))ls("moreopen",e.target.open?"1":"");},true);
-  function saveText(){var g=function(i){var e=document.getElementById(i);return e?e.value:"";};if(document.getElementById("pref")){F.pref=g("pref");F.exc=g("exc");F.macro=g("macro");}}
+  function saveText(){var g=function(i){var e=document.getElementById(i);return e?e.value:"";};if(document.getElementById("pref")){F.pref=g("pref");F.exc=g("exc");F.macro=g("macro");var o=document.getElementById("only-av"),u=document.getElementById("use-all");if(o)F.only=!!o.checked;if(u)F.useAll=!!u.checked;}}
+  // галочки наличия: сразу перерисовывают подсказку в заголовке «Дополнительных настроек»
+  document.addEventListener("change",function(ev){var t=ev.target;if(!t||!t.id)return;if(t.id==="only-av"||t.id==="use-all"){saveText();saveForm();viewNew();}});
   function submitNew(){
     saveText();
     saveForm();
-    var body={cuisine:F.cuisine,macro_goal:F.cuisine==="macro_goal"?(F.macro||""):"",preferred:F.pref||"",excluded:F.exc||"",time:F.time,servings:F.servings,portion:F.portion,appliance:F.appliance,meals:F.meals};
+    var body={cuisine:F.cuisine,macro_goal:F.cuisine==="macro_goal"?(F.macro||""):"",preferred:F.pref||"",excluded:F.exc||"",only_available:!!F.only,use_all:!!F.useAll,time:F.time,servings:F.servings,portion:F.portion,appliance:F.appliance,meals:F.meals};
     if(!body.appliance.length){alert("Выберите, в чём готовить");return;}
     if(F.mode!=="recipe"&&!body.meals.length){alert("Выберите хотя бы один приём пищи");return;}
     var path={recipe:"/api/recipe",day:"/api/daymenu",week:"/api/week"}[F.mode];
@@ -1383,7 +1394,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     btn.disabled=true;box.innerHTML='<p class="sub">Читаю состав…</p>';
     Promise.all(fs.map(lbShrink)).then(function(bl){var fd=new FormData();bl.forEach(function(b,i){fd.append("images",b,"label"+i+".jpg");});return fetch("/api/label",{method:"POST",headers:{"X-Device":dev},body:fd});})
       .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok)throw new Error(typeof j.detail==="string"?j.detail:"Не получилось прочитать состав");return j;});})
-      .then(function(j){btn.disabled=false;box.innerHTML=(j.compare?'<div class="card pcard"><h2>Сравнение</h2><p style="margin:0">'+esc(j.compare)+'</p></div>':'')+j.products.map(function(p){return '<div class="card pcard"><h2>'+esc(p.name||"Продукт")+'</h2>'+lbList("Состав",p.ingredients)+lbList("Добавки",p.additives)+lbList("На что обратить внимание",p.attention)+'</div>';}).join("");return loadMe();})
+      .then(function(j){btn.disabled=false;box.innerHTML=(j.verdict?'<div class="card pcard"><h2>⚖️ Итог</h2><p style="margin:0">'+esc(j.verdict)+'</p>'+(j.compare?'<p class="sub" style="margin:8px 0 0">'+esc(j.compare)+'</p>':'')+'</div>':(j.compare?'<div class="card pcard"><h2>Сравнение</h2><p style="margin:0">'+esc(j.compare)+'</p></div>':''))+j.products.map(function(p){return '<div class="card pcard"><h2>'+esc(p.name||"Продукт")+'</h2>'+(p.score?'<p style="margin:0 0 4px"><strong>Оценка состава: '+esc(p.score)+'</strong></p>':'')+(p.frequency?'<p class="sub" style="margin:0 0 6px">Как часто: '+esc(p.frequency)+'</p>':'')+lbList("Состав",p.ingredients)+lbList("Добавки",p.additives)+lbList("На что обратить внимание",p.attention)+'</div>';}).join("");return loadMe();})
       .catch(function(e){btn.disabled=false;box.innerHTML='<div class="card pcard">'+esc(e.message)+'</div>';});
   }
   document.addEventListener("change",function(ev){var t=ev.target;if(t&&t.getAttribute&&t.getAttribute("data-lb")!==null&&t.files)LBL.files[+t.getAttribute("data-lb")]=t.files[0]||null;});
