@@ -195,7 +195,7 @@ async def main():
     check("в настройках есть кнопка проверки состава", "lb:o" in [x.callback_data for r in botmod.bot_profile._profile_view(C)[1].inline_keyboard for x in r])
     called = {"label": 0, "fridge": 0}
 
-    async def fake_label(images):
+    async def fake_label(images, goal_text=""):
         called["label"] += 1
         return {"products": [{"name": "Кефир", "ingredients": ["молоко"], "additives": ["E471: эмульгатор"], "attention": ["сахар в начале"]}], "compare": ""}
 
@@ -215,7 +215,7 @@ async def main():
     check("событие учтено", usage.events_today("label_check", C) == n0 + 1)
     check("состояние сброшено", await st.get_state() is None)
 
-    async def empty_label(images):
+    async def empty_label(images, goal_text=""):
         return {"products": [], "compare": ""}
     vision.check_label = empty_label
     await st.set_state(bot_extras.LabelForm.wait)

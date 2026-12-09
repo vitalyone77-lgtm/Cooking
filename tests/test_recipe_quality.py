@@ -1,0 +1,90 @@
+"""Качество рецептов: меры в шагах, продукты «в наличии», рейтинг состава, отделы покупок."""
+import os
+import sys
+
+PROJ = "/tmp/ct"
+os.chdir(PROJ)
+sys.path.insert(0, PROJ)
+os.environ["WEB_DATA_DIR"] = "/tmp/ct/web_data_rq"
+os.environ["ACCOUNTS_DB"] = "/tmp/ct/accounts_rq.db"
+os.environ["USAGE_DB"] = "/tmp/ct/usage_rq.db"
+
+import bot_extras
+import keyboards
+import prompts
+import shopping
+import vision
+import web_api
+
+fails = []
+
+
+def check(name, cond, extra=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  [{str(extra)[:400]}]" if extra and not cond else ""))
+    if not cond:
+        fails.append(name)
+
+
+# ---- 1. бытовые меры в каждом шаге ----
+check("меры: правило про каждый шаг", "В КАЖДОМ ШАГЕ" in prompts.COOKING_RULES)
+check("меры: примеры стакана/ложки", "полстакана" in prompts.COOKING_RULES and "3 ст. л." in prompts.COOKING_RULES)
+check("меры: системный промпт напоминает", "каждом шаге" in prompts.SYSTEM_PROMPT.lower())
+check("меры: меню на день напоминает", "каждом шаге" in prompts.DAY_MENU_SYSTEM_PROMPT.lower())
+
+# ---- 2. флаги наличия ----
+base = {"cuisine": "classic", "preferred": "курица, рис, помидоры, огурец, сыр, яйца",
+        "excluded": "", "time": "30 мин", "servings": 2, "appliance_labels": ["Плита"]}
+check("флаги: обе сняты — 3–5 продуктов", "3–5" in prompts.availability_block(base))
+check("флаги: только из наличия", "ТОЛЬКО ИЗ ТОГО, ЧТО ЕСТЬ" in prompts.availability_block({**base, "only_available": True}))
+check("флаги: использовать всё", "ОБЯЗАТЕЛЬНО ИСПОЛЬЗУЙ ВСЁ" in prompts.availability_block({**base, "use_all": True}))
+check("флаги: обе вместе запрещают докупку",
+      "ничего не добавляй" in prompts.availability_block({**base, "only_available": True, "use_all": True}).lower())
+q = prompts.build_user_prompt({**base, "only_available": True}, "q", "r")
+check("флаги: попали в одиночный рецепт", "ТОЛЬКО ИЗ ТОГО, ЧТО ЕСТЬ" in q)
+dm = prompts.build_day_menu_user_prompt([{"label": "Завтрак", "search_query": "q", "search_results_text": "r"}],
+                                        {**base, "use_all": True})
+check("флаги: попали в меню на день", "ОБЯЗАТЕЛЬНО ИСПОЛЬЗУЙ ВСЁ" in dm)
+
+kb = keyboards.confirm_kb("normal", True, True)
+cb = [b.callback_data for row in kb.inline_keyboard for b in row]
+texts = " ".join(b.text for row in kb.inline_keyboard for b in row)
+check("флаги: кнопки подтверждения", "confirm:opt:only" in cb and "confirm:opt:all" in cb)
+check("флаги: состояние кнопок", "☑" in texts and "Только из того, что есть" in texts and "Использовать всё" in texts)
+
+p = web_api.Params(only_available=True, use_all=True, appliance=["stove"])
+d = p.to_data()
+check("флаги: API принимает и передаёт", d.get("only_available") is True and d.get("use_all") is True)
+
+# ---- 3. рейтинг состава ----
+check("состав: score/frequency/verdict в промпте",
+      all(x in vision.LABEL_PROMPT for x in ("score", "frequency", "verdict")))
+check("состав: расшифровка A–E", all(x in vision.LABEL_PROMPT for x in ("A —", "B —", "C —", "D —", "E —")))
+res = vision._label_result({"products": [{"name": "Кефир", "score": "b", "frequency": "Можно каждый день",
+                                          "ingredients": ["молоко"], "additives": [], "attention": []}],
+                            "compare": "разница", "verdict": "Кефир предпочтительнее"})
+check("состав: нормализация оценки", res["products"][0]["score"] == "B" and res["products"][0]["frequency"])
+check("состав: вердикт сохраняется", res["verdict"] == "Кефир предпочтительнее")
+txt = bot_extras.label_text(res)
+check("состав: итог и оценка в начале", txt.index("Итог") < txt.index("Оценка состава") < txt.index("Как часто"))
+
+# ---- 4. отделы магазина ----
+check("отдел: овощи", shopping.department_of("морковь") == "🥬 Овощи, фрукты и зелень")
+check("отдел: молочное", shopping.department_of("молоко 2,5%") == "🥛 Молочные продукты и сыр")
+check("отдел: мясо и яйца", shopping.department_of("куриное филе") == "🥩 Мясо, птица, рыба и яйца")
+check("отдел: крупы", shopping.department_of("гречка") == "🌾 Крупы, макароны, мука и хлеб")
+check("отдел: бакалея", shopping.department_of("оливковое масло") == "🫙 Масла, соусы, специи и бакалея")
+check("отдел: заморозка", shopping.department_of("замороженные овощи") == "🧊 Заморозка")
+check("отдел: незнакомое — прочее", shopping.department_of("паста том ям") == "📦 Прочее")
+groups = shopping.group_terms(["молоко", "морковь", "нечто"])
+check("отдел: порядок групп", [g[0] for g in groups] == ["🥬 Овощи, фрукты и зелень", "🥛 Молочные продукты и сыр", "📦 Прочее"],
+      [g[0] for g in groups])
+msg = shopping.format_shopping_message(["морковь", "молоко"])
+check("отдел: список бота с заголовками", "🥬 Овощи, фрукты и зелень" in msg and "🥛 Молочные продукты и сыр" in msg)
+store = shopping.format_store_links(["морковь", "молоко"], "fiveka")
+check("отдел: ссылки магазина с заголовками", "🥬 Овощи, фрукты и зелень" in store and "🥛 Молочные продукты и сыр" in store)
+items = web_api.links_for(["морковь", "молоко"])
+check("отдел: API отдаёт department", items[0].get("department") == "🥬 Овощи, фрукты и зелень"
+      and items[1].get("department") == "🥛 Молочные продукты и сыр")
+
+print("\nИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))
+sys.exit(1 if fails else 0)

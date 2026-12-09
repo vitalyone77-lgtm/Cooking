@@ -57,7 +57,7 @@ check("остатки: случайное совпадение букв не с�
 calls = []
 
 
-async def fake(provider, messages, max_tokens):
+async def fake(provider, messages, max_tokens, model=None):
     calls.append((provider, max_tokens))
     if fake.mode == "cut_once" and len(calls) == 1:
         raise ai._Truncated(provider, "половина")

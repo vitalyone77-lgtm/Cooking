@@ -158,20 +158,78 @@ def build_five_ka_link(term: str) -> str:
     return search_url("fiveka", term)
 
 
+# ---------- отделы магазина ----------
+
+DEPARTMENTS = [
+    "🥬 Овощи, фрукты и зелень",
+    "🥩 Мясо, птица, рыба и яйца",
+    "🥛 Молочные продукты и сыр",
+    "🌾 Крупы, макароны, мука и хлеб",
+    "🫙 Масла, соусы, специи и бакалея",
+    "🧊 Заморозка",
+    "📦 Прочее",
+]
+OTHER = DEPARTMENTS[-1]
+
+# Порядок важен: «замороженные овощи» — заморозка, «томатная паста» — бакалея, а не овощи.
+_DEPARTMENT_RULES = [
+    ("🧊 Заморозка", r"заморо[зж]|ледян|пельмен|вареник|мороженое"),
+    ("🫙 Масла, соусы, специи и бакалея",
+     r"масл|соус|кетчуп|майонез|горчиц|уксус|(?<![а-яё])сол[ьи]|сахар|перец|специ|приправ|корица|паприк|"
+     r"куркум|лавров|дрожж|сода|разрыхл|какао|кофе|чай|мёд|мед|орех|изюм|кураг|чернослив|ванил|консерв|"
+     r"томатн\w* паст|паста томат|протеин|сироп"),
+    ("🥛 Молочные продукты и сыр",
+     r"молок|кефир|йогурт|сметан|творог|сыр|сливк|простокваш|ряженк|айран|брынз|моцарелл|пармезан|маскарпоне"),
+    ("🥩 Мясо, птица, рыба и яйца",
+     r"мясо|куриц|курин|филе|фарш|говядин|свинин|баранин|индейк|(?<![а-яё])рыб|лосос|треск|сельд|минтай|"
+     r"тунец|креветк|кальмар|яйц|колбас|сосиск|бекон|ветчин|шашлык"),
+    ("🌾 Крупы, макароны, мука и хлеб",
+     r"круп|рис|греч|овсян|булгур|перлов|пшено|кускус|киноа|макарон|спагетти|лапш|вермишел|мука|хлеб|"
+     r"батон|булочк|сухар|тортилл"),
+    ("🥬 Овощи, фрукты и зелень",
+     r"овощ|фрукт|морков|карто|лук|чеснок|помидор|томат|огурец|огурц|капуст|брокколи|шпинат|салат|укроп|"
+     r"петрушк|базилик|кинза|зелень|яблок|банан|апельсин|лимон|груш|ягод|клубник|виноград|авокадо|кабач|"
+     r"баклаж|тыкв|свёкл|свекл|редис|сельдер|имбир|гриб|шампиньон|перец болгар|перец сладк"),
+]
+_DEPARTMENT_RES = [(name, re.compile(rule, re.IGNORECASE)) for name, rule in _DEPARTMENT_RULES]
+
+
+def department_of(term: str) -> str:
+    """Отдел магазина для продукта; незнакомое — «📦 Прочее»."""
+    low = str(term or "").lower()
+    for name, rx in _DEPARTMENT_RES:
+        if rx.search(low):
+            return name
+    return OTHER
+
+
+def group_terms(terms: list[str]) -> list[tuple[str, list[str]]]:
+    """Группирует продукты по отделам в порядке прохода по магазину; пустые отделы не возвращаются."""
+    buckets: dict[str, list[str]] = {}
+    for term in terms:
+        buckets.setdefault(department_of(term), []).append(term)
+    return [(name, buckets[name]) for name in DEPARTMENTS if name in buckets]
+
+
 def format_shopping_message(terms: list[str], chat_id: int | None = None) -> str:
     """
     Список продуктов со ссылками на поиск в выбранных пользователем магазинах
     (по умолчанию во всех: Пятёрочка, ВкусВилл, Перекрёсток, Яндекс Лавка, Купер).
+    Продукты сгруппированы по отделам, как полки в магазине.
     """
     if not terms:
         return ""
     stores = get_enabled(chat_id)
     lines = ["🛒 *Найти продукты:*\n"]
-    for term in terms:
-        links = " · ".join(f"[{short_name(s)}]({search_url(s, term)})" for s in stores)
-        lines.append(f"• {term} — {links}")
-    lines.append("\n_Ссылки открывают поиск по сайту магазина. Магазины можно выбрать в «🏪 Магазины»._")
+    for department, group in group_terms(terms):
+        lines.append(f"*{department}*")
+        for term in group:
+            links = " · ".join(f"[{short_name(s)}]({search_url(s, term)})" for s in stores)
+            lines.append(f"• {term} — {links}")
+        lines.append("")
+    lines.append("_Ссылки открывают поиск по сайту магазина. Магазины можно выбрать в «🏪 Магазины»._")
     return "\n".join(lines)
+
 
 
 _AMOUNT_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(кг|гр|г|мл|л|шт)(?![а-яёa-z])", re.IGNORECASE)
@@ -308,16 +366,18 @@ def format_store_links(terms: list[str], store: str, amounts: dict[str, int] | N
         return ""
     lines = [f"🛒 *Продукты — {full_name(store)}*", ""]
     used: set[str] = set()
-    for term in terms:
-        line = f"• [{_link_label(term)}]({search_url(store, term)})"
-        found = _find_amount(term, amounts) if amounts else None
-        if found:
-            used.add(found[0])
-            line += f" — {_fmt_amount(term, found[1])}"
-        lines.append(line)
+    for department, group in group_terms(terms):
+        lines.append(f"*{department}*")
+        for term in group:
+            line = f"• [{_link_label(term)}]({search_url(store, term)})"
+            found = _find_amount(term, amounts) if amounts else None
+            if found:
+                used.add(found[0])
+                line += f" — {_fmt_amount(term, found[1])}"
+            lines.append(line)
+        lines.append("")
     rest = [(k, v) for k, v in (amounts or {}).items() if k not in used and v]
     if rest:
-        lines.append("")
         lines.append("Ещё по рецептам понадобится: " + ", ".join(f"{k} — {_fmt_amount(k, v)}" for k, v in rest))
     lines.append("")
     lines.append("_Нажмите на продукт — откроется поиск в магазине, там можно добавить его в корзину и оформить заказ. "

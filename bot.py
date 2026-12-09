@@ -555,10 +555,12 @@ async def ask_preferred(message: Message, state: FSMContext):
     await state.set_state(RecipeForm.preferred)
 
 
-async def start_recipe_with(message: Message, state: FSMContext, preferred: str):
+async def start_recipe_with(message: Message, state: FSMContext, preferred: str,
+                            only_available: bool = False, use_all: bool = False):
     """Анкета рецепта с уже известными продуктами (фото холодильника, голосовое вне анкеты)."""
     await state.clear()
-    await state.update_data(preferred=preferred, preset_preferred=True)
+    await state.update_data(preferred=preferred, preset_preferred=True,
+                            only_available=only_available, use_all=use_all)
     await state.set_state(RecipeForm.cuisine)
     last = get_last_recipe(message.chat.id)
     await message.answer(f"🧺 Продукты: {preferred}\n\nВыберите тип питания:" + _left_line(message.chat.id, "recipe"),
@@ -566,8 +568,9 @@ async def start_recipe_with(message: Message, state: FSMContext, preferred: str)
                          parse_mode=None)
 
 
-async def set_preferred_from(message: Message, state: FSMContext, preferred: str):
-    await state.update_data(preferred=preferred)
+async def set_preferred_from(message: Message, state: FSMContext, preferred: str,
+                             only_available: bool = False, use_all: bool = False):
+    await state.update_data(preferred=preferred, only_available=only_available, use_all=use_all)
     await message.answer(f"🧺 Продукты: {preferred}", parse_mode=None)
     await ask_excluded(message, state)
 
@@ -676,12 +679,14 @@ async def step_appliance(callback: CallbackQuery, state: FSMContext):
 
 # ---------- Подтверждение ----------
 
-async def show_summary(message: Message, state: FSMContext):
-    data = await state.get_data()
-    save_last_inputs(message.chat.id, data)
-    portion = get_portion(message.chat.id)
+def _flags_line(data: dict) -> str:
+    return (f"Только из того, что есть: {'да' if data.get('only_available') else 'нет'}\n"
+            f"Использовать всё из списка: {'да' if data.get('use_all') else 'нет'}\n")
+
+
+def _recipe_summary_text(data: dict, portion: str) -> str:
     macro_goal = data.get("macro_goal")
-    text = (
+    return (
         "📋 Проверим запрос:\n\n"
         f"Тип питания: {cuisine_label(data.get('cuisine'))}\n"
         + (f"Цель по КБЖУ: {macro_goal}\n" if macro_goal else "")
@@ -691,8 +696,16 @@ async def show_summary(message: Message, state: FSMContext):
         f"Порций: {data.get('servings')}\n"
         f"Размер порции: {PORTION_LABELS[data.get('portion') or portion]}\n"
         f"Техника: {', '.join(data.get('appliance_labels', []))}\n"
-    ) + _left_line(message.chat.id, "recipe")
-    await message.answer(text, reply_markup=kb.confirm_kb(data.get('portion') or portion))
+        + _flags_line(data)
+    )
+
+
+async def show_summary(message: Message, state: FSMContext):
+    data = await state.get_data()
+    save_last_inputs(message.chat.id, data)
+    portion = data.get('portion') or get_portion(message.chat.id)
+    text = _recipe_summary_text(data, portion) + _left_line(message.chat.id, "recipe")
+    await message.answer(text, reply_markup=kb.confirm_kb(portion, data.get('only_available'), data.get('use_all')))
     await state.set_state(RecipeForm.confirm)
 
 
@@ -949,7 +962,7 @@ async def portion_cycle(callback: CallbackQuery, state: FSMContext):
     await state.update_data(portion=nxt)
     text = callback.message.text or ""
     lines = [(f"Размер порции: {PORTION_LABELS[nxt]}" if ln.startswith("Размер порции:") else ln) for ln in text.split("\n")]
-    await callback.message.edit_text("\n".join(lines), reply_markup=kb.confirm_kb(nxt), parse_mode=None)
+    await callback.message.edit_text("\n".join(lines), reply_markup=kb.confirm_kb(nxt, data.get("only_available"), data.get("use_all")), parse_mode=None)
     await callback.answer(f"Размер порции: {PORTION_LABELS[nxt]}")
 
 
@@ -1299,14 +1312,11 @@ async def dm_step_appliance(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-async def dm_show_summary(message: Message, state: FSMContext):
-    data = await state.get_data()
-    save_last_inputs(message.chat.id, data)
-    portion = get_portion(message.chat.id)
+def _day_menu_summary_text(data: dict, portion: str) -> str:
     meals = data.get("meals", [])
     meals_text = ", ".join(kb.MEAL_LABELS[m] for m in meals)
     macro_goal = data.get("macro_goal")
-    text = (
+    return (
         "📋 Проверим меню на день:\n\n"
         f"Приёмы пищи: {meals_text}\n"
         f"Тип питания: {cuisine_label(data.get('cuisine'))}\n"
@@ -1317,8 +1327,16 @@ async def dm_show_summary(message: Message, state: FSMContext):
         f"Порций (на человека): {data.get('servings')}\n"
         f"Размер порции: {PORTION_LABELS[data.get('portion') or portion]}\n"
         f"Техника: {', '.join(data.get('appliance_labels', []))}\n"
-    ) + _left_line(message.chat.id, "daymenu")
-    await message.answer(text, reply_markup=kb.confirm_kb(data.get('portion') or portion))
+        + _flags_line(data)
+    )
+
+
+async def dm_show_summary(message: Message, state: FSMContext):
+    data = await state.get_data()
+    save_last_inputs(message.chat.id, data)
+    portion = data.get('portion') or get_portion(message.chat.id)
+    text = _day_menu_summary_text(data, portion) + _left_line(message.chat.id, "daymenu")
+    await message.answer(text, reply_markup=kb.confirm_kb(portion, data.get('only_available'), data.get('use_all')))
     await state.set_state(DayMenuForm.confirm)
 
 
@@ -1556,14 +1574,11 @@ async def wm_step_appliance(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-async def wm_show_summary(message: Message, state: FSMContext):
-    data = await state.get_data()
-    save_last_inputs(message.chat.id, data)
-    portion = get_portion(message.chat.id)
+def _week_menu_summary_text(data: dict, portion: str) -> str:
     meals = data.get("meals", [])
     meals_text = ", ".join(kb.MEAL_LABELS[m] for m in meals)
     macro_goal = data.get("macro_goal")
-    text = (
+    return (
         f"📋 Проверим план на {config.WEEK_MENU_DAYS} дня:\n\n"
         f"Приёмы пищи (каждый день): {meals_text}\n"
         f"Тип питания: {cuisine_label(data.get('cuisine'))}\n"
@@ -1574,9 +1589,42 @@ async def wm_show_summary(message: Message, state: FSMContext):
         f"Порций: {data.get('servings')}\n"
         f"Размер порции: {PORTION_LABELS[data.get('portion') or portion]}\n"
         f"Техника: {', '.join(data.get('appliance_labels', []))}\n"
-    ) + _left_line(message.chat.id, "week")
-    await message.answer(text, reply_markup=kb.confirm_kb(data.get('portion') or portion))
+        + _flags_line(data)
+    )
+
+
+async def wm_show_summary(message: Message, state: FSMContext):
+    data = await state.get_data()
+    save_last_inputs(message.chat.id, data)
+    portion = data.get('portion') or get_portion(message.chat.id)
+    text = _week_menu_summary_text(data, portion) + _left_line(message.chat.id, "week")
+    await message.answer(text, reply_markup=kb.confirm_kb(portion, data.get('only_available'), data.get('use_all')))
     await state.set_state(WeekMenuForm.confirm)
+
+
+@dp.callback_query(F.data.startswith("confirm:opt:"))
+async def confirm_option_toggle(callback: CallbackQuery, state: FSMContext):
+    """Галочки «только из того, что есть» и «использовать всё» на экране проверки."""
+    which = callback.data.rsplit(":", 1)[-1]
+    key = "only_available" if which == "only" else "use_all"
+    data = await state.get_data()
+    value = not bool(data.get(key))
+    await state.update_data(**{key: value})
+    data = {**data, key: value}
+    portion = data.get("portion") or get_portion(callback.message.chat.id)
+    st = await state.get_state()
+    if st == RecipeForm.confirm.state:
+        text = _recipe_summary_text(data, portion) + _left_line(callback.message.chat.id, "recipe")
+    elif st == DayMenuForm.confirm.state:
+        text = _day_menu_summary_text(data, portion) + _left_line(callback.message.chat.id, "daymenu")
+    elif st == WeekMenuForm.confirm.state:
+        text = _week_menu_summary_text(data, portion) + _left_line(callback.message.chat.id, "week")
+    else:
+        await callback.answer("Экран устарел, откройте подбор заново", show_alert=True)
+        return
+    await callback.message.edit_text(
+        text, reply_markup=kb.confirm_kb(portion, data.get("only_available"), data.get("use_all")), parse_mode=None)
+    await callback.answer("Включено" if value else "Выключено")
 
 
 @dp.callback_query(WeekMenuForm.confirm, F.data == "confirm:go")

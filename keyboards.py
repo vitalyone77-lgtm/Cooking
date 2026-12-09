@@ -212,9 +212,11 @@ def meals_kb(selected: set[str] | None = None) -> InlineKeyboardMarkup:
     return b.as_markup()
 
 
-def confirm_kb(portion: str = "normal") -> InlineKeyboardMarkup:
+def confirm_kb(portion: str = "normal", only_available: bool = False, use_all: bool = False) -> InlineKeyboardMarkup:
     from cuisines import PORTION_LABELS
     b = InlineKeyboardBuilder()
+    b.button(text=("☑" if only_available else "☐") + " Только из того, что есть", callback_data="confirm:opt:only")
+    b.button(text=("☑" if use_all else "☐") + " Использовать всё из списка", callback_data="confirm:opt:all")
     b.button(text="🔍 Найти рецепт", callback_data="confirm:go")
     b.button(text=f"🍽 Размер порции: {PORTION_LABELS.get(portion, 'Обычная')} ▸", callback_data="portion:cycle")
     b.button(text="🔄 Начать заново", callback_data="confirm:restart")
