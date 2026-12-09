@@ -12,7 +12,7 @@
 - **Каскад LLM.** `ai.provider_chain`: `LLM_PROVIDER=auto` — бесплатные OpenRouter (`OPENROUTER_FREE_MODELS`), затем Groq, последним платный DeepSeek; у OpenRouter выключен reasoning. Список моделей меняется через `.env`; явный `LLM_PROVIDER` ставит провайдера первым.
 - **Тесты.** Новые `tests/test_recipe_quality.py` (29) и `tests/test_ai_chain.py` (9); обновлены `test_extras`, `test_lists`, `test_gen`. Прогон 09.12.2026: **64/64 rc=0**, **2192 PASS**, FAIL — 0. `test_load`: бот 6,2 с, сайт 9,3 с, ошибок 0. `check_drift.py` — расхождений нет.
 - **Живая проверка.** С прод-сервера: 12 бесплатных моделей OpenRouter; `nvidia/nemotron-3.5-lightning:free` и `nvidia/nemotron-3-ultra-550b-a55b:free` ответили по-русски с `reasoning: disabled`; `google/gemma-4-*` временно 429, `meta/muse-ember-1.1` требует reasoning.
-- **Выкладка.** Код `…`; merge и прод — `…`; `LLM_PROVIDER=auto` на проде; `Cooking`/`cooking-web` active, health 200.
+- **Выкладка.** Код `c31fc14`; merge и прод — `bc98429`; `LLM_PROVIDER=auto` на проде; `Cooking`/`cooking-web` active, health 200.
 
 ## 08.12.2026 (обложки ВК: атмосферный натюрморт и горизонтальный 4:3)
 
