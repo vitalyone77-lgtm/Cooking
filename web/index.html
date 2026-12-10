@@ -126,6 +126,8 @@ input[type=text]{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid
 .chip.mini{min-height:36px;padding:0 12px;font-size:14px}
 .home{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:15px}
 .pcard{padding:14px 16px}.pcard h2{font-size:18px;margin:0 0 6px}
+.lbinput{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.lbname{display:block;margin:6px 0 0;color:var(--muted);font-size:14px;word-break:break-word}
 .shelf .chip{display:inline-flex;align-items:center;gap:6px}
 textarea{width:100%;min-height:64px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit}
 .toast{position:fixed;left:12px;right:12px;top:12px;z-index:50;background:var(--primary);color:var(--on-primary);padding:14px 16px;border-radius:14px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25)}
@@ -380,6 +382,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
   function finishJob(mode,res){
     loadMe();      // обновить счётчик «осталось сегодня»
+    ls("buy","{}"); // новый рецепт или меню — галочки «куплено» от прошлого списка больше не нужны
     if(mode==="recipe"){showRecipe(res);firstRecipeCard(res);} else if(mode==="cook")show("menus"); else {ls("sub",mode);show("menus");}
   }
   // первый подобранный рецепт: один раз подсказываем сохранить его и войти через Telegram (иначе всё живёт только в этом браузере)
@@ -439,7 +442,11 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(!st)return '<button class="tm" data-tm-start="'+id+'" data-min="'+t.min+'" data-max="'+t.max+'" data-label="'+esc(t.label)+'">⏱ '+esc(t.label)+'</button>';
     return '<span class="tm" data-tm="'+id+'"><b class="tm-t"></b> <small class="tm-s"></small><button class="x" data-tm-stop="'+id+'" aria-label="Сбросить">✕</button></span>';
   }
+  // минуты важны только для готовки/ожидания; нарезка, мойка и смешивание таймер не получают
+  function hasCook(s){var t=String(s||"").toLowerCase().replace(/подготовьте/g,"");
+    return /(вар|жар|туш|запек|выпек|пеки|кипят|припуст|бланшир|пропар|прогре|подрумян|наста|марин|замоч|остыва|охлажд|довед|готовьт)/.test(t);}
   function stepTimers(line){
+    if(!hasCook(line))return "";
     var ts=parseTimes(line);if(!ts.length)return "";
     return '<div class="timers">'+ts.map(function(t){return tmHTML(tmId(line.trim(),t),t);}).join("")+'</div>';
   }
@@ -1388,7 +1395,11 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function viewLabel(){
     LBL.files=[null,null];
     return '<button class="chip mini" data-tab-go="profile">← Профиль</button><h1 style="margin-top:10px">🔬 Проверка состава</h1><p class="sub">Сфотографируйте состав на упаковке. Два фото: сравню продукты между собой.</p>'+
-      '<div class="card pcard"><label class="f" for="lb0">Первый продукт</label><input type="file" id="lb0" data-lb="0" accept="image/*" capture="environment"><label class="f" for="lb1" style="margin-top:12px">Второй продукт, если сравниваете</label><input type="file" id="lb1" data-lb="1" accept="image/*" capture="environment"><button class="btn" data-lb-go="1">Проверить</button></div><div id="lb-res"></div>'+
+      '<div class="card pcard"><label class="f" for="lb0">Первый продукт</label>'+
+      '<button type="button" class="btn ghost" data-lb-pick="0">📷 Выбрать файл</button><input class="lbinput" type="file" id="lb0" data-lb="0" accept="image/*"><span class="lbname" id="lb0-name">Файл не выбран</span>'+
+      '<label class="f" for="lb1" style="margin-top:12px">Второй продукт, если сравниваете</label>'+
+      '<button type="button" class="btn ghost" data-lb-pick="1">📷 Выбрать файл</button><input class="lbinput" type="file" id="lb1" data-lb="1" accept="image/*"><span class="lbname" id="lb1-name">Файл не выбран</span>'+
+      '<button class="btn" data-lb-go="1">Проверить</button></div><div id="lb-res"></div>'+
       '<p class="sub" style="font-size:13px">ИИ читает этикетку и может ошибаться. Сверяйтесь с упаковкой, особенно при аллергии. Это не медицинский совет.</p>';
   }
   function lbShrink(file){return new Promise(function(ok){
@@ -1409,7 +1420,9 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       .then(function(j){btn.disabled=false;box.innerHTML=(j.verdict?'<div class="card pcard"><h2>⚖️ Итог</h2><p style="margin:0">'+esc(j.verdict)+'</p>'+(j.compare?'<p class="sub" style="margin:8px 0 0">'+esc(j.compare)+'</p>':'')+'</div>':(j.compare?'<div class="card pcard"><h2>Сравнение</h2><p style="margin:0">'+esc(j.compare)+'</p></div>':''))+(j.products.some(function(p){return p.score;})?scoreLegend():"")+j.products.map(function(p){return '<div class="card pcard"><h2>'+esc(p.name||"Продукт")+'</h2>'+scoreLine(p.score)+(p.frequency?'<p class="sub" style="margin:0 0 6px">Как часто: '+esc(p.frequency)+'</p>':'')+lbList("Состав",p.ingredients)+lbList("Добавки",p.additives)+lbList("На что обратить внимание",p.attention)+'</div>';}).join("");return loadMe();})
       .catch(function(e){btn.disabled=false;box.innerHTML='<div class="card pcard">'+esc(e.message)+'</div>';});
   }
-  document.addEventListener("change",function(ev){var t=ev.target;if(t&&t.getAttribute&&t.getAttribute("data-lb")!==null&&t.files)LBL.files[+t.getAttribute("data-lb")]=t.files[0]||null;});
+  document.addEventListener("change",function(ev){var t=ev.target;if(!t||!t.getAttribute||t.getAttribute("data-lb")===null||!t.files)return;
+    var i=+t.getAttribute("data-lb"),f=t.files[0]||null;LBL.files[i]=f;
+    var n=document.getElementById("lb"+i+"-name");if(n)n.textContent=f?("Выбрано: "+f.name):"Файл не выбран";});
   // ---- «Книга рецептов»: общая книга, листать без лимитов, рядом с «Любимыми» ----
   var BK0={meal:"",tag:"",q:"",max_min:"",max_kcal:"",appliance:"",servings:"",main:"",page:0}, BK=JSON.parse(JSON.stringify(BK0));
   function bkQuery(){var p=[];Object.keys(BK).forEach(function(k){if(k==="page"){if(BK.page)p.push("page="+BK.page);}else if(BK[k]!=="")p.push(k+"="+encodeURIComponent(BK[k]));});return p.join("&");}
@@ -1904,6 +1917,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-dy-eat]")){var rr=window.__r[b.getAttribute("data-dy-eat")];if(!rr)return;b.disabled=true;call("POST","/api/diary/recipe",{title:rr.title,text:rr.text}).then(function(j){toast("В дневник: "+dyN(j.kcal)+" ккал. Оценка примерная.");b.disabled=false;}).catch(function(e){b.disabled=false;alert(e.message);});return;}
     if(b=t.closest("[data-dy-calc]")){call("POST","/api/energy",{sex:val("en-sex"),age:val("en-age"),height:val("en-h"),weight:val("en-w"),activity:val("en-act")}).then(function(j){toast("Примерный расход: "+dyN(j.tdee)+" ккал в день");return profileReload();}).catch(function(e){alert(e.message);});return;}
     if(b=t.closest("[data-ref-save]")){call("POST","/api/macro-ref",{protein:val("ref-p"),fat:val("ref-f"),carb:val("ref-c")}).then(function(){toast("Сохранил");return profileReload();}).catch(function(e){alert(e.message);});return;}
+    if(b=t.closest("[data-lb-pick]")){var li=document.getElementById("lb"+b.getAttribute("data-lb-pick"));if(li)li.click();return;}
     if(b=t.closest("[data-lb-go]")){lbGo(b);return;}
     if(b=t.closest("[data-vote]")){var rb=b.closest("[data-rate]");call("POST","/api/book/"+rb.getAttribute("data-rate")+"/vote",{v:+b.getAttribute("data-vote")}).then(function(v){rb.innerHTML=rateBtns(v);}).catch(function(e){if(e.status===403)gateOpen("rate");else alert(e.message);});return;}
     if(b=t.closest("[data-list-share]")){listShare(b);return;}

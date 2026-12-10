@@ -28,6 +28,8 @@ def check(name, cond, extra=""):
 # ---- 1. бытовые меры в каждом шаге ----
 check("меры: правило про каждый шаг", "В КАЖДОМ ШАГЕ" in prompts.COOKING_RULES)
 check("меры: примеры стакана/ложки", "полстакана" in prompts.COOKING_RULES and "3 ст. л." in prompts.COOKING_RULES)
+check("минуты: только готовка и ожидание, не подготовка",
+      "МИНУТЫ ТОЛЬКО ДЛЯ ГОТОВКИ И ОЖИДАНИЯ" in prompts.COOKING_RULES and "нарезка" in prompts.COOKING_RULES)
 check("меры: системный промпт напоминает", "каждом шаге" in prompts.SYSTEM_PROMPT.lower())
 check("меры: меню на день напоминает", "каждом шаге" in prompts.DAY_MENU_SYSTEM_PROMPT.lower())
 check("меры: в списке сначала бытовая мера", "на ПЕРВОМ месте" in prompts.COOKING_RULES and "в скобках" in prompts.COOKING_RULES)
@@ -90,6 +92,10 @@ check("состав: кнопка справки A–E", "lb:help" in help_cb)
 html = open(os.path.join(PROJ, "web", "index.html"), encoding="utf-8").read()
 check("сайт: цветные бейджи A–E", all(("score-" + x) in html for x in "ABCDE"))
 check("сайт: справка «Что значат буквы A–E»", "Что значат буквы A–E" in html and "scoreLegend" in html)
+check("сайт: выбор файла — своя кнопка и input без capture",
+      'data-lb-pick="0"' in html and 'type="file" id="lb0"' in html and 'capture=' not in html)
+check("сайт: новый рецепт сбрасывает галочки покупок", 'ls("buy","{}")' in html)
+check("сайт: таймеры шагов не создаются для нарезки", "function hasCook" in html and "if(!hasCook(line))return" in html)
 
 # ---- 4. отделы магазина ----
 check("отдел: овощи", shopping.department_of("морковь") == "🥬 Овощи, фрукты и зелень")

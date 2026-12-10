@@ -8,6 +8,17 @@ _TIME_RE = re.compile(
     r"(\d+(?:[.,]\d+)?)(?:\s*[–—-]\s*(\d+(?:[.,]\d+)?))?\s*(мин[а-яё.]*|час(?:а|ов)?(?![а-яё]))", re.IGNORECASE)
 _STEP_RE = re.compile(r"^\s*(\d+)[.)]\s+(.*)")
 _INSTR_RE = re.compile(r"^\s*[*_]*Инструкция[*_]*:?[*_]*\s*$", re.IGNORECASE | re.MULTILINE)
+# Кнопка-таймер нужна только для тепловой готовки или ожидания. Холодная подготовка
+# (мойка, чистка, нарезка, смешивание, замес) длится «на глаз»: минуты в ней — ориентир,
+# а не повод запускать сигнал. Поэтому шаг без такого глагола таймер не получает.
+_COOK_RE = re.compile(
+    r"(вар|жар|туш|запек|запека|выпек|выпека|пеки|кипят|припуст|бланшир|пропар|прогре|"
+    r"подрумян|наста|марин|замоч|остыва|охлажд|довед|(?<!под)готовьт)", re.IGNORECASE)
+
+
+def has_cooking(text: str) -> bool:
+    """В шаге есть готовка/ожидание, а не только подготовка (нарезка, мойка, смешивание)."""
+    return bool(_COOK_RE.search(text or ""))
 
 
 def fmt_min(m: float) -> str:
@@ -45,7 +56,10 @@ def step_timers(recipe_text: str, max_total: int = 6) -> list[tuple[int, int, in
         m = _STEP_RE.match(line)
         if not m:
             continue
-        for a, b in parse_times(m.group(2)):
+        step = m.group(2)
+        if not has_cooking(step):
+            continue
+        for a, b in parse_times(step):
             res.append((int(m.group(1)), a, b))
             if len(res) >= max_total:
                 return res

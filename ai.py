@@ -3,8 +3,8 @@
 OpenAI-совместимый формат /chat/completions, поэтому логика общая.
 
 Если провайдер не ответил или вернул пустой текст — автоматически пробуем следующего
-в каскаде ai.provider_chain(): бесплатные модели OpenRouter, затем Groq, последним — платный
-DeepSeek. Это нужно, чтобы сбой/пустой ответ одной модели не приводил к отказу бота там, где
+в каскаде ai.provider_chain(): сначала DeepSeek, затем Groq, затем бесплатные модели
+OpenRouter. Это нужно, чтобы сбой/пустой ответ одной модели не приводил к отказу бота там, где
 рецепт на самом деле обычный (курица+рис и т.п.) — раньше при пустом ответе Groq пользователь
 просто получал "не получилось составить рецепт", хотя вторая попытка почти всегда срабатывает.
 """
@@ -26,10 +26,10 @@ class _Truncated(RuntimeError):
         super().__init__(f"Провайдер {provider} вернул обрезанный ответ")
         self.content = content
 
-# Порядок провайдеров для автоматического фолбэка (режим LLM_PROVIDER=auto):
-# сначала бесплатные модели OpenRouter, затем бесплатный Groq, последним — платный DeepSeek.
-# Явное значение LLM_PROVIDER ставит выбранного провайдера первым (ручной режим/отладка).
-LLM_FALLBACK_ORDER = ["openrouter", "groq", "deepseek"]
+# Порядок провайдеров для автоматического фолбэка: DeepSeek первым (лучший русский и меры),
+# затем Groq, затем бесплатные модели OpenRouter. Явное значение LLM_PROVIDER ставит
+# выбранного провайдера первым (ручной режим/отладка).
+LLM_FALLBACK_ORDER = ["deepseek", "groq", "openrouter"]
 
 
 def provider_chain() -> list[tuple[str, str]]:
@@ -39,15 +39,15 @@ def provider_chain() -> list[tuple[str, str]]:
     groq = [("groq", config.GROQ_MODEL)] if config.GROQ_API_KEY else []
     deep = [("deepseek", config.DEEPSEEK_MODEL)] if config.DEEPSEEK_API_KEY else []
     if mode == "auto":
-        return free + groq + deep
+        return deep + groq + free
     if mode == "openrouter":
         paid = [("openrouter", config.OPENROUTER_MODEL)] if config.OPENROUTER_API_KEY else []
-        return paid + free + groq + deep
+        return paid + free + deep + groq
     if mode == "groq":
-        return groq + free + deep
+        return groq + deep + free
     if mode == "deepseek":
-        return deep + free + groq
-    return free + groq + deep   # неизвестное значение — безопасный бесплатный каскад
+        return deep + groq + free
+    return deep + groq + free   # неизвестное значение — безопасный каскад с DeepSeek первым
 
 
 def _provider_config(provider: str, model: str | None = None) -> dict | None:
