@@ -89,14 +89,10 @@ def _provider_config(provider: str, model: str | None = None) -> dict | None:
     return None
 
 
-async def _call_provider(provider: str, messages: list[dict], max_tokens: int,
-                         model: str | None = None) -> str:
-    cfg = _provider_config(provider, model)
-    if not cfg:
-        raise RuntimeError(f"Провайдер {provider} не настроен (нет API-ключа)")
-
+def build_payload(provider: str, model: str, messages: list[dict], max_tokens: int) -> dict:
+    """Тело запроса к OpenAI-совместимому API. Отдельной функцией — чтобы проверять флаги без сети."""
     payload = {
-        "model": cfg["model"],
+        "model": model,
         "messages": messages,
         "temperature": 0.6,
         "max_tokens": max_tokens,
@@ -110,6 +106,20 @@ async def _call_provider(provider: str, messages: list[dict], max_tokens: int,
         # Часть бесплатных моделей по умолчанию уходит в reasoning и отдаёт пустой content.
         # Явно выключаем рассуждения (поддерживается всеми моделями из OPENROUTER_FREE_MODELS).
         payload["reasoning"] = {"enabled": False}
+    elif provider == "groq" and "gpt-oss" in model:
+        # gpt-oss — reasoning-модель: без низкого усилия она тратит весь max_tokens на скрытые
+        # рассуждения и возвращает пустой content (проверено 09.12.2026 на gpt-oss-20b).
+        payload["reasoning_effort"] = "low"
+    return payload
+
+
+async def _call_provider(provider: str, messages: list[dict], max_tokens: int,
+                         model: str | None = None) -> str:
+    cfg = _provider_config(provider, model)
+    if not cfg:
+        raise RuntimeError(f"Провайдер {provider} не настроен (нет API-ключа)")
+
+    payload = build_payload(provider, cfg["model"], messages, max_tokens)
 
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(cfg["url"], headers=cfg["headers"], json=payload)

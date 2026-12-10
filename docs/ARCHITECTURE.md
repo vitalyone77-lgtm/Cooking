@@ -410,7 +410,7 @@ Cooking/
 | Флаги на сайте | `web_api.Params.only_available/use_all`, `web/index.html` (`F.only`, `F.useAll`, `#only-av`, `#use-all`) | галочки в «Дополнительных настройках», уходят в `/api/recipe`, `/api/daymenu`, `/api/week` |
 | Рейтинг состава | `vision.LABEL_PROMPT`, `vision._label_result`, `bot_extras.label_text` | в начале ответа оценка A–E с расшифровкой и конкретная частота; при двух фото — явный вердикт, какой продукт лучше, с учётом цели профиля (`goal_text`) |
 | Отделы покупок | `shopping.department_of`, `shopping.group_terms`, `format_shopping_message`, `format_store_links`, `web_api.links_for` | 6 отделов + «📦 Прочее»; «🧊 Заморозка» только для замороженного; отдел приходит в API и группирует списки в боте и на сайте |
-| Каскад LLM | `ai.provider_chain`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=auto`, `OPENROUTER_FREE_MODELS` | OpenRouter free → Groq → DeepSeek; reasoning у OpenRouter выключен; список моделей и порядок меняются через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
+| Каскад LLM | `ai.provider_chain`, `ai.build_payload`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=auto`, `OPENROUTER_FREE_MODELS` | OpenRouter free → Groq (`openai/gpt-oss-120b`) → DeepSeek; reasoning у OpenRouter выключен, у gpt-oss — `reasoning_effort: low`; список моделей и порядок меняются через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
 
 ---
 

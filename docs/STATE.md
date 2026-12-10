@@ -48,8 +48,9 @@
   замороженного, незнакомое — «📦 Прочее»; `format_shopping_message`, `format_store_links`,
   `web_api.links_for` и сайт группируют список по отделам.
 - **Каскад LLM.** `ai.provider_chain`: `LLM_PROVIDER=auto` — бесплатные модели OpenRouter
-  (`OPENROUTER_FREE_MODELS`), затем Groq, последним платный DeepSeek; у OpenRouter выключен
-  reasoning. Список моделей меняется через `.env`; явный `LLM_PROVIDER` ставит провайдера первым.
+  (`OPENROUTER_FREE_MODELS`), затем Groq (`openai/gpt-oss-120b`; `llama-3.3-70b-versatile` отключена
+  09.12.2026), последним платный DeepSeek; у OpenRouter выключен reasoning, у gpt-oss —
+  `reasoning_effort: low`. Список моделей меняется через `.env`; явный `LLM_PROVIDER` ставит провайдера первым.
 - **Тесты.** Новые `tests/test_recipe_quality.py` (29) и `tests/test_ai_chain.py` (9); обновлены
   `test_extras`, `test_lists`, `test_gen`. Прогон 09.12.2026: 64/64 rc=0, **2192 PASS**, FAIL — 0.
   `test_load`: бот 6,2 с, сайт 9,3 с, ошибок 0. `check_drift.py` — расхождений нет.
