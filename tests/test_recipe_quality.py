@@ -30,6 +30,13 @@ check("меры: правило про каждый шаг", "В КАЖДОМ Ш
 check("меры: примеры стакана/ложки", "полстакана" in prompts.COOKING_RULES and "3 ст. л." in prompts.COOKING_RULES)
 check("меры: системный промпт напоминает", "каждом шаге" in prompts.SYSTEM_PROMPT.lower())
 check("меры: меню на день напоминает", "каждом шаге" in prompts.DAY_MENU_SYSTEM_PROMPT.lower())
+check("меры: в списке сначала бытовая мера", "на ПЕРВОМ месте" in prompts.COOKING_RULES and "в скобках" in prompts.COOKING_RULES)
+check("меры: старый пример граммы-первыми убран",
+      "60 г (≈ 6 ст. л." not in prompts.COOKING_RULES and "200 мл (≈ 1 стакан)" not in prompts.COOKING_RULES)
+check("меры: жёсткий запрет только граммов в шагах",
+      "ЗАПРЕЩЕНО" in prompts.COOKING_RULES and "только граммы" in prompts.COOKING_RULES)
+check("меры: пример списка в системном промпте бытовой-первым",
+      "1,5 стакана (300 г)" in prompts.SYSTEM_PROMPT and "300 г (1,5 стакана)" not in prompts.SYSTEM_PROMPT)
 
 # ---- 2. флаги наличия ----
 base = {"cuisine": "classic", "preferred": "курица, рис, помидоры, огурец, сыр, яйца",
@@ -66,6 +73,15 @@ check("состав: нормализация оценки", res["products"][0][
 check("состав: вердикт сохраняется", res["verdict"] == "Кефир предпочтительнее")
 txt = bot_extras.label_text(res)
 check("состав: итог и оценка в начале", txt.index("Итог") < txt.index("Оценка состава") < txt.index("Как часто"))
+check("состав: оценка цветным кружком", "🟢 B" in txt)
+check("состав: справка A–E в боте",
+      all(x in bot_extras.SCORE_LEGEND for x in ("A —", "B —", "C —", "D —", "E —", "ультрапереработанный")))
+help_kb = bot_extras.label_help_kb() if hasattr(bot_extras, "label_help_kb") else None
+help_cb = [b.callback_data for row in help_kb.inline_keyboard for b in row] if help_kb else []
+check("состав: кнопка справки A–E", "lb:help" in help_cb)
+html = open(os.path.join(PROJ, "web", "index.html"), encoding="utf-8").read()
+check("сайт: цветные бейджи A–E", all(("score-" + x) in html for x in "ABCDE"))
+check("сайт: справка «Что значат буквы A–E»", "Что значат буквы A–E" in html and "scoreLegend" in html)
 
 # ---- 4. отделы магазина ----
 check("отдел: овощи", shopping.department_of("морковь") == "🥬 Овощи, фрукты и зелень")
@@ -75,6 +91,23 @@ check("отдел: крупы", shopping.department_of("гречка") == "🌾 
 check("отдел: бакалея", shopping.department_of("оливковое масло") == "🫙 Масла, соусы, специи и бакалея")
 check("отдел: заморозка", shopping.department_of("замороженные овощи") == "🧊 Заморозка")
 check("отдел: незнакомое — прочее", shopping.department_of("паста том ям") == "📦 Прочее")
+CEREAL = "🌾 Крупы, макароны, мука и хлеб"
+GROCERY = "🫙 Масла, соусы, специи и бакалея"
+for term in ("паста", "пенне", "фузилли", "спагетти", "тальятелле", "фарфалле", "орзо", "лазанья"):
+    check(f"отдел: паста «{term}» — крупы", shopping.department_of(term) == CEREAL, shopping.department_of(term))
+for term in ("томатная паста", "арахисовая паста", "шоколадная паста"):
+    check(f"отдел: «{term}» — бакалея, не крупы", shopping.department_of(term) == GROCERY, shopping.department_of(term))
+COVER = {
+    "🥬 Овощи, фрукты и зелень": ("огурец", "болгарский перец", "зелень", "яблоко"),
+    "🥩 Мясо, птица, рыба и яйца": ("куриная грудка", "говядина", "лосось", "яйца"),
+    "🥛 Молочные продукты и сыр": ("кефир", "творог", "сливочное масло"),
+    CEREAL: ("рис", "гречка", "мука", "хлеб", "макароны", "паста"),
+    GROCERY: ("оливковое масло", "соль", "сахар", "специи", "томатная паста"),
+    "🧊 Заморозка": ("пельмени", "мороженое"),
+}
+for dept, terms in COVER.items():
+    bad = [t for t in terms if shopping.department_of(t) != dept]
+    check(f"отдел: словарь — {dept}", not bad, bad)
 groups = shopping.group_terms(["молоко", "морковь", "нечто"])
 check("отдел: порядок групп", [g[0] for g in groups] == ["🥬 Овощи, фрукты и зелень", "🥛 Молочные продукты и сыр", "📦 Прочее"],
       [g[0] for g in groups])

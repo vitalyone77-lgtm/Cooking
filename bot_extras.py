@@ -379,6 +379,22 @@ SCORE_MEANING = {"A": "цельный продукт из простых инг�
                  "C": "заметно обработанный: сахар, масло или добавки",
                  "D": "сильно обработанный: много сахара, соли, жиров или добавок",
                  "E": "ультраобработанный: длинный список добавок"}
+SCORE_EMOJI = {"A": "🟢", "B": "🟢", "C": "🟡", "D": "🟠", "E": "🔴"}
+SCORE_LEGEND = (
+    "ℹ️ Что значат оценки A–E\n\n"
+    "🟢 A — чистый состав: цельный продукт или несколько простых ингредиентов, можно есть каждый день.\n"
+    "🟢 B — умеренно обработанный: короткий состав, немного сахара, соли или масла, подходит регулярно.\n"
+    "🟡 C — заметно обработанный: есть сахар, масло или добавки, лучше через день и небольшими порциями.\n"
+    "🟠 D — сильно обработанный: много сахара, соли, жиров или добавок, изредка.\n"
+    "🔴 E — ультрапереработанный продукт: длинный список добавок и промышленных ингредиентов, лучше редко.\n\n"
+    "Оценка ориентировочная: ИИ читает этикетку и может ошибаться."
+)
+
+
+def label_help_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="ℹ️ Что значат оценки A–E", callback_data="lb:help"),
+    ]])
 
 
 def label_text(res: dict) -> str:
@@ -392,7 +408,8 @@ def label_text(res: dict) -> str:
         lines.append("🔬 " + (p["name"] or "Продукт"))
         if p.get("score"):
             meaning = SCORE_MEANING.get(p["score"], "")
-            lines.append(f"Оценка состава: {p['score']}" + (f" — {meaning}" if meaning else ""))
+            emoji = SCORE_EMOJI.get(p["score"], "")
+            lines.append(f"Оценка состава: {emoji} {p['score']}".strip() + (f" — {meaning}" if meaning else ""))
         if p.get("frequency"):
             lines.append(f"Как часто: {p['frequency']}")
         for title, key in (("Состав", "ingredients"), ("Добавки", "additives"), ("На что обратить внимание", "attention")):
@@ -424,6 +441,12 @@ async def label_cancel(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.answer("Отменено")
     await callback.message.edit_reply_markup()
+
+
+@router.callback_query(F.data == "lb:help")
+async def label_help(callback: CallbackQuery):
+    await callback.answer()
+    await callback.message.answer(SCORE_LEGEND, parse_mode=None)
 
 
 @router.message(LabelForm.wait, IS_IMAGE)
@@ -464,7 +487,7 @@ async def label_photo(message: Message, state: FSMContext):
         await status.edit_text("🤔 Не вижу состав на фото: снимите ближе, чтобы текст был резким.", parse_mode=None)
         return
     usage.event("label_check", uid)
-    await status.edit_text(label_text(res), parse_mode=None)
+    await status.edit_text(label_text(res), parse_mode=None, reply_markup=label_help_kb())
 
 
 @router.message(LabelForm.wait, F.text, ~F.text.startswith("/"))
