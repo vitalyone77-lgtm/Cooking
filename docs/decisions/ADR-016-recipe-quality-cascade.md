@@ -5,7 +5,7 @@
 | Статус | принято |
 | Дата | 09.12.2026 |
 | Автор | команда проекта |
-| Ветка / коммит | `feat/recipe-quality-cascade` |
+| Ветка / коммит | `feat/recipe-quality-cascade` → `1fd18d3`; Groq-модель — `fix/groq-model-404` → `ba062d8` |
 | Связанные документы | `docs/ARCHITECTURE.md` §4.13, §6, `docs/STATE.md`, `CHANGELOG.md`, `ADR-015-calendar-covers.md` |
 
 ## Контекст
