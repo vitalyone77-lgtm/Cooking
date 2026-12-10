@@ -5,7 +5,7 @@
 | Статус | принято |
 | Дата | 09.12.2026 |
 | Автор | команда проекта |
-| Ветка / коммит | `feat/recipe-quality-cascade` |
+| Ветка / коммит | `feat/recipe-quality-cascade` → `1fd18d3`; Groq-модель — `fix/groq-model-404` → `ba062d8` |
 | Связанные документы | `docs/ARCHITECTURE.md` §4.13, §6, `docs/STATE.md`, `CHANGELOG.md`, `ADR-015-calendar-covers.md` |
 
 ## Контекст
@@ -60,10 +60,13 @@
    группирует список по отделам в том же порядке.
 
 5. **Бесплатный каскад LLM.** `ai.provider_chain()` в режиме `LLM_PROVIDER=auto` возвращает
-   сначала бесплатные модели OpenRouter из `OPENROUTER_FREE_MODELS`, затем Groq, последним —
-   платный DeepSeek. Для OpenRouter в запрос добавлен `reasoning: {"enabled": false}`: без него
-   часть бесплатных моделей отдаёт пустой `content`. Список моделей настраивается через `.env`.
+   сначала бесплатные модели OpenRouter из `OPENROUTER_FREE_MODELS`, затем Groq
+   (`openai/gpt-oss-120b`), последним — платный DeepSeek. Для OpenRouter в запрос добавлен
+   `reasoning: {"enabled": false}`: без него часть бесплатных моделей отдаёт пустой `content`.
+   Для Groq gpt-oss добавлен `reasoning_effort: "low"` — иначе скрытые рассуждения съедают
+   `max_tokens` и ответ приходит пустым. Список моделей настраивается через `.env`.
    Явное `LLM_PROVIDER=deepseek|groq|openrouter` ставит выбранного провайдера первым для отладки.
+   Модель Groq заменена 09.12.2026: `llama-3.3-70b-versatile` отключена сервисом (404).
 
 ## Альтернативы
 
@@ -87,7 +90,8 @@
 - Минус: бесплатные модели OpenRouter нестабильны (429/пустой ответ) — каскад из нескольких
   моделей и Groq обязателен; при полном отказе остаётся DeepSeek.
 - Минус: `OPENROUTER_FREE_MODELS` нужно периодически сверять с `/api/v1/models`: бесплатные
-  slug-и меняются.
+  slug-и меняются; так же меняются модели Groq — 09.12.2026 `llama-3.3-70b-versatile` отключена,
+  рабочая замена — `openai/gpt-oss-120b` с `reasoning_effort: low`.
 - Риск: при выключенной цели профиля `goal_text` не передаётся, и вердикт сравнения будет
   общим, без привязки к КБЖУ.
 
@@ -96,13 +100,17 @@
 - `tests/test_recipe_quality.py` (29 проверок): меры в трёх промптах, четыре режима флагов,
   попадание флагов в рецепт/меню, кнопки и их состояние, API `Params`, промпт и нормализация
   оценки, вердикт, порядок блоков, 7 отделов, группировка и API.
-- `tests/test_ai_chain.py` (9 проверок): порядок каскада, переход после 429, Groq в середине,
-  DeepSeek последним, полный отказ, ручной режим `LLM_PROVIDER=deepseek`.
+- `tests/test_ai_chain.py` (14 проверок): порядок каскада, переход после 429, Groq в середине,
+  DeepSeek последним, полный отказ, ручной режим `LLM_PROVIDER=deepseek`, флаги тела запроса
+  (`reasoning_effort` у gpt-oss, `reasoning` у OpenRouter, `thinking` у DeepSeek).
 - `tests/test_extras.py`, `tests/test_lists.py`, `tests/test_gen.py` обновлены под
   `check_label(goal_text)` и `_call_provider(model=...)`.
-- Прогон 09.12.2026: `sh tests/run_all.sh` — 64/64 rc=0, 2192 PASS, FAIL 0;
+- Прогон 09.12.2026: `sh tests/run_all.sh` — 64/64 rc=0, 2197 PASS, FAIL 0;
   `test_load` — бот 6,2 с, сайт 9,3 с, ошибок 0; `check_drift.py` — расхождений нет.
 - Живая проверка OpenRouter с прод-сервера: `GET /api/v1/models` — 12 бесплатных моделей;
   `nvidia/nemotron-3.5-lightning:free` и `nvidia/nemotron-3-ultra-550b-a55b:free` ответили
   по-русски при `reasoning: disabled`; `google/gemma-4-*` временно 429, `meta/muse-ember-1.1`
   требует reasoning и в список не включён.
+- Живая проверка Groq 09.12.2026: `llama-3.3-70b-versatile` и `llama-3.1-8b-instant` — 404,
+  `openai/gpt-oss-20b` — пустой `content` (2998 токенов reasoning), `openai/gpt-oss-120b` —
+  рецепт 1858 символов, 7 шагов, маркер `ПРОДУКТЫ_СПИСОК` на месте.

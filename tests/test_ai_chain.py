@@ -87,6 +87,17 @@ except RuntimeError as e:
     failed = "down" in str(e)
 check("каскад: всё упало — RuntimeError", failed and len(calls) == 4, calls)
 
+# тело запроса: скрытые рассуждения не должны съедать max_tokens
+p = ai.build_payload("groq", "openai/gpt-oss-120b", [{"role": "user", "content": "x"}], 300)
+check("groq gpt-oss: reasoning_effort=low", p.get("reasoning_effort") == "low", p)
+p = ai.build_payload("groq", "llama-3.3-70b-versatile", [{"role": "user", "content": "x"}], 300)
+check("groq не-gpt-oss: без reasoning_effort", "reasoning_effort" not in p, p)
+p = ai.build_payload("openrouter", "nvidia/x:free", [{"role": "user", "content": "x"}], 300)
+check("openrouter: reasoning выключен", p.get("reasoning") == {"enabled": False}, p)
+p = ai.build_payload("deepseek", "deepseek-flash", [{"role": "user", "content": "x"}], 300)
+check("deepseek: thinking выключен", p.get("thinking") == {"type": "disabled"}, p)
+check("payload: модель и лимит на месте", p.get("model") == "deepseek-flash" and p.get("max_tokens") == 300, p)
+
 # явный режим отладки: DeepSeek первым
 config.LLM_PROVIDER = "deepseek"
 calls.clear()

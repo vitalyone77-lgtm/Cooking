@@ -210,8 +210,8 @@ Android/Chrome — системное окно, iPhone — инструкция 
 (+ `DEEPSEEK_MODEL=deepseek-flash`), `TAVILY_API_KEY`, резервы `GROQ_*` и `OPENROUTER_*`, напоминания `REMINDER_*`, магазины
 `VKUSVILL_*`/`STORE_URL_*`, веб `WEB_APP_URL`, `WEB_SECRET`, `ADMIN_PASSWORD`, `WEB_LIMIT_RECIPE`/`WEB_LIMIT_DAYMENU`/`WEB_LIMIT_WEEK`, `WEB_DATA_DIR`, `PDF_FONT*`.
 `.env` на сервере и на компьютере — **разные файлы**. Состояние на 01.10.2026: на сервере все пять ключей заполнены, но нет
-`WEB_APP_URL`, `WEB_SECRET`, `ADMIN_PASSWORD`; `GROQ_MODEL` везде равен `openai/gpt-oss-120b` (стоит заменить на
-`llama-3.3-70b-versatile`).
+`WEB_APP_URL`, `WEB_SECRET`, `ADMIN_PASSWORD`; `GROQ_MODEL` везде равен `openai/gpt-oss-120b` (`llama-3.3-70b-versatile`
+отключена в Groq 09.12.2026, gpt-oss-120b проверена живым запросом).
 
 ## 9. Окружение и деплой
 **Сервер:** RUVDS `201.50.117.2`, Ubuntu 20.04.2, Python 3.11.9 (pyenv), проект `/root/Cooking`, окружение `/root/Cooking/venv`.
@@ -249,7 +249,7 @@ Android/Chrome — системное окно, iPhone — инструкция 
 3. **Перевыпустить ключи:** в ходе работы значения из `.env` (BOT_TOKEN, ключи DeepSeek, Groq, OpenRouter, Tavily) попадали в журналы сессий ассистента.
    BotFather → `/revoke` для токена бота; остальные — в кабинетах сервисов; потом обновить `.env` на сервере и компьютере.
 4. Поменять пароль админки (он попал в журнал сессии ассистента) — строка `ADMIN_PASSWORD='…'` в `.env` на сервере и компьютере, затем `systemctl restart cooking-web`.
-5. Проверить, почему резерв OpenRouter отвечает 404 (модель/ключ). `GROQ_MODEL` уже заменён на `llama-3.3-70b-versatile`.
+5. Резерв OpenRouter проверен 09.12.2026: бесплатные модели отвечают, входят в каскад auto первыми. `GROQ_MODEL` заменён на `openai/gpt-oss-120b`, потому что `llama-3.3-70b-versatile` отключена (404).
 
 **Затем:**
 6. Расширить план питания с 3 до 7 дней (`WEEK_MENU_DAYS`) после пробы на людях; добавить проверку «не использовать один скоропортящийся продукт два дня подряд».
