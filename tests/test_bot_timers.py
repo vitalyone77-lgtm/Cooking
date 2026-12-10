@@ -13,6 +13,7 @@ from aiogram.client.session.base import BaseSession
 from aiogram.types import Update, CallbackQuery, Message, Chat, User
 
 import bot as botmod
+import bot_cook
 import timers
 
 CHAT = 777000005
@@ -51,6 +52,20 @@ RECIPE = ("🍽 Каша с яйцом\n\nПродукты:\n- Овсяные х
 check("шаги со временем: 5–6 и 8", timers.step_timers(RECIPE) == [(2, 5, 6), (3, 8, 8)], str(timers.step_timers(RECIPE)))
 check("часы переводятся в минуты", timers.step_timers("Инструкция:\n1. Туши 1,5 часа.") == [(1, 90, 90)])
 check("секунды и «40 мин после финиша» в советах игнорируются", timers.step_timers("Инструкция:\n1. Жарь 30 секунд.\nСовет: ешь в течение 40 мин.") == [])
+check("нарезка без готовки — таймера нет", timers.step_timers("Инструкция:\n1. Нарежьте лук 5 мин.") == [])
+check("мойка и чистка без готовки — таймера нет", timers.step_timers("Инструкция:\n1. Помойте и почистите овощи 10 мин.") == [])
+check("нарезка + жарка — таймер есть", timers.step_timers("Инструкция:\n1. Нарежьте лук и обжарьте 5 мин.") == [(1, 5, 5)])
+check("маринование — это ожидание, таймер есть", timers.step_timers("Инструкция:\n1. Маринуйте курицу 30 мин.") == [(1, 30, 30)])
+
+
+def _step_timer_buttons(step_text):
+    state = {"title": "Тест", "steps": [step_text], "i": 0, "done": [], "ingredients": [], "view": "step", "timers": {}}
+    _text, markup = bot_cook.render(state)
+    return [btn.text for row in markup.inline_keyboard for btn in row if btn.text.startswith("⏱")]
+
+
+check("готовка по шагам: нарезка без таймера", _step_timer_buttons("Нарежьте лук 5 мин.") == [])
+check("готовка по шагам: варка даёт таймер", _step_timer_buttons("Варите 5 мин.") == ["⏱ Таймер 5 мин"])
 check("подписи", timers.label(5, 6) == "5–6 мин" and timers.label(8, 8) == "8 мин" and timers.fmt_min(90) == "1 ч 30 мин")
 
 user = User(id=CHAT, is_bot=False, first_name="T")

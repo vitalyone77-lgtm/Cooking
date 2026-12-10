@@ -9,10 +9,11 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
-# Основной режим LLM. "auto" — бесплатный каскад: модели OpenRouter из OPENROUTER_FREE_MODELS,
-# затем Groq, последним — платный DeepSeek (см. ai.provider_chain). Явное значение
-# deepseek | groq | openrouter ставит этого провайдера первым (отладка/ручной выбор).
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "auto").lower()
+# Основной режим LLM. По умолчанию DeepSeek — он даёт самый чистый русский и точные меры;
+# Groq и бесплатные модели OpenRouter (OPENROUTER_FREE_MODELS) остаются резервом, если
+# DeepSeek не ответил (см. ai.provider_chain). Явное значение deepseek | groq | openrouter
+# ставит этого провайдера первым (отладка/ручной выбор).
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "deepseek").lower()
 
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 # "deepseek-chat"/"deepseek-reasoner" — старые имена, отключаются 24.07.2026, не используем.

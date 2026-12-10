@@ -92,7 +92,8 @@ def parse(text: str) -> dict:
         elif section == "steps":
             m = _STEP.match(s)
             if m:
-                out["steps"].append({"text": m.group(2).strip(), "timers": timers.parse_times(m.group(2))})
+                step_text = m.group(2).strip()      # таймер — только для готовки/ожидания, не для нарезки
+                out["steps"].append({"text": step_text, "timers": timers.parse_times(step_text) if timers.has_cooking(step_text) else []})
             elif out["steps"] and ln.startswith((" ", "\t")):
                 out["steps"][-1]["text"] += " " + s
         elif section == "tips":

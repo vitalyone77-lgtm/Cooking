@@ -1,4 +1,4 @@
-"""Каскад LLM: бесплатные OpenRouter-модели → Groq → платный DeepSeek."""
+"""Каскад LLM: DeepSeek первым → Groq → бесплатные OpenRouter-модели."""
 import asyncio
 import os
 import sys
@@ -33,43 +33,44 @@ config.GROQ_API_KEY = "gr"
 config.DEEPSEEK_API_KEY = "ds"
 
 chain = ai.provider_chain()
-check("каскад: openrouter free первыми", [x for x in chain[:2]] == [("openrouter", "a/free:free"), ("openrouter", "b/free:free")], chain)
-check("каскад: groq в середине", ("groq", "groq-test") in chain, chain)
-check("каскад: deepseek последним", chain[-1] == ("deepseek", "deep-test"), chain)
+check("каскад: deepseek первым", chain[:1] == [("deepseek", "deep-test")], chain)
+check("каскад: groq вторым", chain[1:2] == [("groq", "groq-test")], chain)
+check("каскад: openrouter free — резерв", [x for x in chain[2:]] == [("openrouter", "a/free:free"), ("openrouter", "b/free:free")], chain)
+check("LLM_FALLBACK_ORDER начинается с DeepSeek", ai.LLM_FALLBACK_ORDER[0] == "deepseek", ai.LLM_FALLBACK_ORDER)
 
 calls = []
 
 
 async def fake(provider, messages, max_tokens, model=None):
     calls.append((provider, model))
-    if provider == "openrouter" and model == "a/free:free":
-        raise RuntimeError("429")
-    if provider == "openrouter":
+    if provider == "deepseek":
         raise RuntimeError("429")
     if provider == "groq":
         raise RuntimeError("500")
-    return "ответ deepseek"
+    if model == "a/free:free":
+        raise RuntimeError("429")
+    return "ответ openrouter"
 
 
 ai._call_provider = fake
 r = asyncio.run(ai._call_any([{"role": "user", "content": "x"}], 100))
-check("каскад: 429 первой — идём дальше", calls[0] == ("openrouter", "a/free:free") and calls[1] == ("openrouter", "b/free:free"), calls)
-check("каскад: после free — groq, затем deepseek", calls[-2][0] == "groq" and calls[-1] == ("deepseek", "deep-test"), calls)
-check("каскад: ответ deepseek возвращён", r == "ответ deepseek")
+check("каскад: DeepSeek упал — идём к Groq", calls[0] == ("deepseek", "deep-test") and calls[1] == ("groq", "groq-test"), calls)
+check("каскад: после Groq — бесплатные OpenRouter", calls[2] == ("openrouter", "a/free:free") and calls[3] == ("openrouter", "b/free:free"), calls)
+check("каскад: ответ OpenRouter возвращён", r == "ответ openrouter")
 
 calls.clear()
 
 
-async def only_deep(provider, messages, max_tokens, model=None):
+async def only_free(provider, messages, max_tokens, model=None):
     calls.append((provider, model))
-    if provider != "deepseek":
+    if provider != "openrouter":
         raise RuntimeError("429")
-    return "deep"
+    return "free"
 
 
-ai._call_provider = only_deep
+ai._call_provider = only_free
 r = asyncio.run(ai._call_any([{"role": "user", "content": "x"}], 100))
-check("каскад: все free упали — deepseek последним", r == "deep" and calls[-1] == ("deepseek", "deep-test"), calls)
+check("каскад: DeepSeek и Groq упали — отвечает OpenRouter", r == "free" and calls[-1][0] == "openrouter", calls)
 
 calls.clear()
 
@@ -101,6 +102,15 @@ check("payload: модель и лимит на месте", p.get("model") == "
 # явный режим отладки: DeepSeek первым
 config.LLM_PROVIDER = "deepseek"
 calls.clear()
+
+
+async def only_deep(provider, messages, max_tokens, model=None):
+    calls.append((provider, model))
+    if provider != "deepseek":
+        raise RuntimeError("429")
+    return "deep"
+
+
 ai._call_provider = only_deep
 r = asyncio.run(ai._call_any([{"role": "user", "content": "x"}], 100))
 check("каскад: LLM_PROVIDER=deepseek — ручной режим", r == "deep" and calls[0] == ("deepseek", "deep-test"), calls)

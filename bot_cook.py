@@ -125,7 +125,7 @@ def render(s: dict) -> tuple[str, InlineKeyboardMarkup]:
     if i in timers:
         rows.append([InlineKeyboardButton(text=f"⏹ Остановить таймер шага {i + 1}", callback_data=f"ck:ts:{i}")])
     else:
-        times = tm.parse_times(steps[i])
+        times = tm.parse_times(steps[i]) if tm.has_cooking(steps[i]) else []
         if times:
             rows.append([InlineKeyboardButton(text=f"⏱ Таймер {tm.label(mn, mx)}", callback_data=f"ck:t:{mn}:{mx}")
                          for mn, mx in times])
