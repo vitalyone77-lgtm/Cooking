@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `acdb494` от 10.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `bcbe36e` от 11.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 68 скриптов в `tests/` (62 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
+| Тесты | 70 скриптов в `tests/` (64 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
 
 ---
 
@@ -70,7 +70,7 @@ Cooking/
 │   └── units.py                # единицы измерения
 │
 ├── tests/                      # 70 тестовых скриптов
-│   ├── run_all.sh              # 62 теста в общем прогоне
+│   ├── run_all.sh              # 64 теста в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
 │
@@ -99,7 +99,7 @@ Cooking/
 ├── last_recipe.py              # последний показанный рецепт (в БД)
 ├── fsm_store.py                # SQLite-хранилище состояний анкет (переживает перезапуск)
 │
-├── ai.py                       # вызов LLM: OpenRouter free → Groq → DeepSeek, модели настраиваются
+├── ai.py                       # вызов LLM: DeepSeek → Groq → OpenRouter free, модели настраиваются
 ├── search.py                   # веб-поиск: Tavily → DuckDuckGo → DeepSeek Search
 ├── prompts.py                  # все промпты для LLM
 ├── cuisines.py                 # типы питания: подписи, подсказки, правила
@@ -230,7 +230,7 @@ Cooking/
 | Модуль | Ответственность |
 |---|---|
 | `search.py` | веб-поиск рецептов: Tavily → DuckDuckGo → DeepSeek Search; строит запрос из анкеты |
-| `ai.py` | обёртка над LLM; каскад `provider_chain`: OpenRouter free → Groq → DeepSeek, `generate_recipe`, `call_llm_with_fallback` |
+| `ai.py` | обёртка над LLM; каскад `provider_chain`: DeepSeek → Groq → OpenRouter free, `generate_recipe`, `call_llm_with_fallback` |
 | `prompts.py` | все промпты и контракт служебных строк (`ПРОДУКТЫ_СПИСОК`, `БАЗОВЫЕ_ПРОДУКТЫ`, `ИСПОЛЬЗОВАНО_БАЗОВЫЕ`, `ПРИЁМ_ПИЩИ`) |
 | `cuisines.py` | единый справочник типов питания и правил для промптов |
 | `profile_ctx.py` | передача списка «исключить» в промпт и проверка ответа модели |
@@ -400,7 +400,7 @@ Cooking/
 | Утренний генератор | `bot_social.daily_cover_job`, `reminders.setup_scheduler` | задача `vk_covers` в 10:00 `REMINDER_TIMEZONE`; одна обложка в день (`COVER_DAILY_LIMIT`), ручной запуск — сверх лимита; при сбое провайдера счётчик не растёт |
 | Ручная загрузка | `bot_social.cmd_covers`, `cv:next/redo/skip/show`, `calendar_themes.save_cover_link` | `/covers` — прогресс и кнопка генерации; бот присылает фото с подписью и кнопками; ссылка `vk.com/vk.ru/photo-...` или `pid` ответом сохраняется в ожидающий слот, owner проверяется по `VK_GROUP_ID`, дубли не добавляются |
 
-### 4.13. Качество рецептов и бесплатный каскад LLM (декабрь 2026)
+### 4.13. Качество рецептов и каскад LLM (декабрь 2026)
 
 | Возможность | Код | Контракт |
 |---|---|---|
@@ -410,7 +410,8 @@ Cooking/
 | Флаги на сайте | `web_api.Params.only_available/use_all`, `web/index.html` (`F.only`, `F.useAll`, `#only-av`, `#use-all`) | галочки в «Дополнительных настройках», уходят в `/api/recipe`, `/api/daymenu`, `/api/week` |
 | Рейтинг состава | `vision.LABEL_PROMPT`, `vision._label_result`, `bot_extras.label_text`, `bot_extras.SCORE_EMOJI`/`SCORE_LEGEND`/`label_help_kb`, `lb:help`, `web/index.html` (`scoreBadge`, `scoreLegend`) | в начале ответа оценка A–E с расшифровкой и конкретная частота; при двух фото — явный вердикт, какой продукт лучше, с учётом цели профиля (`goal_text`); в боте оценка цветным кружком и кнопка справки, на сайте — цветной бейдж и раскрывающаяся справка «Что значат буквы A–E?» |
 | Отделы покупок | `shopping.department_of`, `shopping.group_terms`, `format_shopping_message`, `format_store_links`, `web_api.links_for` | 6 отделов + «📦 Прочее»; «🧊 Заморозка» только для замороженного; паста и её виды — в крупах, составные пасты (том ям, мисо, карри, зубная) — в «Прочем», томатная/арахисовая/шоколадная — в бакалее; отдел приходит в API и группирует списки в боте и на сайте |
-| Каскад LLM | `ai.provider_chain`, `ai.build_payload`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=auto`, `OPENROUTER_FREE_MODELS` | OpenRouter free → Groq (`openai/gpt-oss-120b`) → DeepSeek; reasoning у OpenRouter выключен, у gpt-oss — `reasoning_effort: low`; список моделей и порядок меняются через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
+| Каскад LLM | `ai.provider_chain`, `ai.build_payload`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=deepseek`, `OPENROUTER_FREE_MODELS` | DeepSeek (`deepseek-flash`) → Groq (`openai/gpt-oss-120b`) → OpenRouter free; reasoning у OpenRouter выключен, у gpt-oss — `reasoning_effort: low`; список моделей меняется через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
+| Минуты и таймеры | `prompts.COOKING_RULES`, `timers.has_cooking`, `timers.step_timers`, `bot_cook.render`, `recipe_share.py`, `web/index.html` (`hasCook`, `stepTimers`) | минуты только для тепловой готовки/ожидания (варка, жарка, тушение, запекание, настаивание, маринование); шаг из одной нарезки/мойки/смешивания кнопку таймера не получает |
 
 ---
 
@@ -446,7 +447,7 @@ Cooking/
 
 - Все секреты и параметры читаются **только** через `config.py` из `.env` (`load_dotenv()`).
 - Шаблон переменных — `.env.example`; реальный `.env` в git не попадает (см. `.gitignore`).
-- Ключевые группы настроек: `BOT_TOKEN`, провайдеры LLM и их ключи (`LLM_PROVIDER=auto`, `OPENROUTER_FREE_MODELS`), `TAVILY_API_KEY`, лимиты и тарифы
+- Ключевые группы настроек: `BOT_TOKEN`, провайдеры LLM и их ключи (`LLM_PROVIDER=deepseek`, `OPENROUTER_FREE_MODELS`), `TAVILY_API_KEY`, лимиты и тарифы
   (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_FEATURES` — по умолчанию `memory,pdf,cart,noads,tailor,mylist,kbju`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
   (`WEB_SECRET`, `WEB_APP_URL`, `WEB_DATA_DIR`, `WEB_DAILY_LIMIT`), напоминания (`REMINDER_*`),
   платежи (`PAYANYWAY_*`, `PAYMENT_*`), соцсети (`VK_*`, `SOCIAL_*`), админы (`ADMIN_TG_IDS`).
