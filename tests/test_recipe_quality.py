@@ -37,6 +37,14 @@ check("меры: жёсткий запрет только граммов в ша
       "ЗАПРЕЩЕНО" in prompts.COOKING_RULES and "только граммы" in prompts.COOKING_RULES)
 check("меры: пример списка в системном промпте бытовой-первым",
       "1,5 стакана (300 г)" in prompts.SYSTEM_PROMPT and "300 г (1,5 стакана)" not in prompts.SYSTEM_PROMPT)
+_min = {"cuisine": "classic", "preferred": "паста, курица, шпинат", "excluded": "", "time": "30 мин",
+        "servings": 2, "appliance_labels": ["Плита"]}
+check("меры: финальное напоминание в запросе рецепта",
+      "Перед отправкой проверь формат мер" in prompts.build_user_prompt(_min, "паста", ""))
+check("меры: финальное напоминание в запросе меню",
+      "Перед отправкой проверь формат мер" in prompts.build_day_menu_user_prompt(
+          [{"label": "Завтрак", "search_query": "омлет", "search_results_text": ""}], _min))
+check("формат: без цели строку 🎯 не добавлять", "строку «🎯 Цель» не добавляй" in prompts.SYSTEM_PROMPT)
 
 # ---- 2. флаги наличия ----
 base = {"cuisine": "classic", "preferred": "курица, рис, помидоры, огурец, сыр, яйца",
