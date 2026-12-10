@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `ba062d8` от 09.12.2026).
+> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `acdb494` от 10.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -404,12 +404,12 @@ Cooking/
 
 | Возможность | Код | Контракт |
 |---|---|---|
-| Меры в шагах | `prompts.COOKING_RULES`, `SYSTEM_PROMPT`, `DAY_MENU_SYSTEM_PROMPT` | в каждом шаге у каждого ингредиента количество: сначала бытовая мера, в скобках точные граммы/мл; меры сходятся с разделом «Продукты» |
+| Меры в шагах | `prompts.COOKING_RULES`, `prompts.MEASURE_TAIL`, `SYSTEM_PROMPT`, `DAY_MENU_SYSTEM_PROMPT` | в каждом шаге у каждого ингредиента количество: сначала бытовая мера, в скобках точные граммы/мл; тот же порядок в списке «Продукты:», только граммы без бытовой меры в шагах запрещены; финальное напоминание в конце запроса; меры сходятся с разделом «Продукты» |
 | Продукты в наличии | `prompts.availability_block`, `build_user_prompt`, `build_day_menu_user_prompt`, `build_week_basket_user_prompt` | по умолчанию 3–5 сочетающихся продуктов из списка + 1–2 добавки; `only_available` — только список (плюс вода, соль, перец, растительное масло); `use_all` — каждый продукт из списка; вместе — использовать всё и ничего не добавлять |
 | Флаги в боте | `keyboards.confirm_kb`, `confirm:opt:only/all`, `bot_vision._pick_kb`, `vp:o:only/all` | галочки на экране подтверждения рецепта/меню/плана и на выборе продуктов после фото; состояние в FSM (`only_available`, `use_all`) |
 | Флаги на сайте | `web_api.Params.only_available/use_all`, `web/index.html` (`F.only`, `F.useAll`, `#only-av`, `#use-all`) | галочки в «Дополнительных настройках», уходят в `/api/recipe`, `/api/daymenu`, `/api/week` |
-| Рейтинг состава | `vision.LABEL_PROMPT`, `vision._label_result`, `bot_extras.label_text` | в начале ответа оценка A–E с расшифровкой и конкретная частота; при двух фото — явный вердикт, какой продукт лучше, с учётом цели профиля (`goal_text`) |
-| Отделы покупок | `shopping.department_of`, `shopping.group_terms`, `format_shopping_message`, `format_store_links`, `web_api.links_for` | 6 отделов + «📦 Прочее»; «🧊 Заморозка» только для замороженного; отдел приходит в API и группирует списки в боте и на сайте |
+| Рейтинг состава | `vision.LABEL_PROMPT`, `vision._label_result`, `bot_extras.label_text`, `bot_extras.SCORE_EMOJI`/`SCORE_LEGEND`/`label_help_kb`, `lb:help`, `web/index.html` (`scoreBadge`, `scoreLegend`) | в начале ответа оценка A–E с расшифровкой и конкретная частота; при двух фото — явный вердикт, какой продукт лучше, с учётом цели профиля (`goal_text`); в боте оценка цветным кружком и кнопка справки, на сайте — цветной бейдж и раскрывающаяся справка «Что значат буквы A–E?» |
+| Отделы покупок | `shopping.department_of`, `shopping.group_terms`, `format_shopping_message`, `format_store_links`, `web_api.links_for` | 6 отделов + «📦 Прочее»; «🧊 Заморозка» только для замороженного; паста и её виды — в крупах, составные пасты (том ям, мисо, карри, зубная) — в «Прочем», томатная/арахисовая/шоколадная — в бакалее; отдел приходит в API и группирует списки в боте и на сайте |
 | Каскад LLM | `ai.provider_chain`, `ai.build_payload`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=auto`, `OPENROUTER_FREE_MODELS` | OpenRouter free → Groq (`openai/gpt-oss-120b`) → DeepSeek; reasoning у OpenRouter выключен, у gpt-oss — `reasoning_effort: low`; список моделей и порядок меняются через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
 
 ---
