@@ -61,6 +61,14 @@ input[type=text]{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid
 .chev{transition:transform .2s;color:var(--muted)}.open>.acc-head .chev{transform:rotate(90deg)}
 .acc-body{display:none;padding:0 16px 16px;border-top:1px solid var(--line)}.open>.acc-body{display:block}
 .badge{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--soft);color:var(--primary);font-weight:600;white-space:nowrap}.badge.new{background:var(--accent);color:var(--text)}
+.score-line{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-weight:600}
+.score-badge{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:32px;border-radius:9px;font-size:18px;font-weight:800;color:#fff;line-height:1;flex:none}
+.score-A{background:#1e8e3e}.score-B{background:#7cb342}.score-C{background:#f2c94c;color:#3b2f00}.score-D{background:#f2994a;color:#3b1f00}.score-E{background:#d93025}
+.score-legend{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.score-legend summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--primary);font-weight:600}
+.score-rows{display:grid;gap:8px;padding:4px 0 2px}
+.score-row{display:flex;gap:10px;align-items:flex-start;line-height:1.45}
+.score-row .score-badge{min-width:28px;height:28px;font-size:16px}
 .recipe{white-space:pre-wrap;word-wrap:break-word;font-size:16px;line-height:1.6;padding-top:6px}
 .step{display:flex;gap:12px;align-items:flex-start;padding:10px 0;min-height:44px;cursor:pointer}.step input{width:24px;height:24px;margin-top:2px;accent-color:var(--primary);flex:none}.step.checked span{opacity:.5;text-decoration:line-through}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.links a{min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:99px;border:1px solid var(--line);color:var(--primary);text-decoration:none;font-size:15px;font-weight:600}
@@ -1388,13 +1396,17 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     im.onload=function(){var k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){ok(b||file);},"image/jpeg",0.82);};
     im.onerror=function(){URL.revokeObjectURL(u);ok(file);};im.src=u;});}
   function lbList(t,a){return a&&a.length?'<p style="margin:8px 0 2px"><strong>'+t+'</strong></p><ul style="margin:0;padding-left:20px">'+a.map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>':"";}
+  var SCORE_HELP=[["A","Чистый состав: цельный продукт или несколько простых ингредиентов — можно есть каждый день."],["B","Умеренно обработанный: короткий состав, немного сахара, соли или масла — подходит регулярно."],["C","Заметно обработанный: есть сахар, масло или добавки — лучше через день и небольшими порциями."],["D","Сильно обработанный: много сахара, соли, жиров или добавок — изредка."],["E","Ультрапереработанный продукт: длинный список добавок и промышленных ингредиентов — лучше редко."]];
+  function scoreBadge(s){var k=String(s||"").toUpperCase().replace(/[^A-E]/g,"");return k?'<span class="score-badge score-'+k+'" title="Оценка состава '+k+'">'+k+'</span>':"";}
+  function scoreLine(s){var b=scoreBadge(s);return b?'<p class="score-line">'+b+'<span>Оценка состава</span></p>':"";}
+  function scoreLegend(){return '<details class="score-legend"><summary>Что значат буквы A–E?</summary><div class="score-rows">'+SCORE_HELP.map(function(x){return '<div class="score-row">'+scoreBadge(x[0])+'<span><strong>'+x[0]+'</strong> — '+esc(x[1])+'</span></div>';}).join("")+'</div></details>';}
   function lbGo(btn){
     var fs=LBL.files.filter(Boolean),box=document.getElementById("lb-res");
     if(!fs.length){alert("Добавьте хотя бы одно фото");return;}
     btn.disabled=true;box.innerHTML='<p class="sub">Читаю состав…</p>';
     Promise.all(fs.map(lbShrink)).then(function(bl){var fd=new FormData();bl.forEach(function(b,i){fd.append("images",b,"label"+i+".jpg");});return fetch("/api/label",{method:"POST",headers:{"X-Device":dev},body:fd});})
       .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok)throw new Error(typeof j.detail==="string"?j.detail:"Не получилось прочитать состав");return j;});})
-      .then(function(j){btn.disabled=false;box.innerHTML=(j.verdict?'<div class="card pcard"><h2>⚖️ Итог</h2><p style="margin:0">'+esc(j.verdict)+'</p>'+(j.compare?'<p class="sub" style="margin:8px 0 0">'+esc(j.compare)+'</p>':'')+'</div>':(j.compare?'<div class="card pcard"><h2>Сравнение</h2><p style="margin:0">'+esc(j.compare)+'</p></div>':''))+j.products.map(function(p){return '<div class="card pcard"><h2>'+esc(p.name||"Продукт")+'</h2>'+(p.score?'<p style="margin:0 0 4px"><strong>Оценка состава: '+esc(p.score)+'</strong></p>':'')+(p.frequency?'<p class="sub" style="margin:0 0 6px">Как часто: '+esc(p.frequency)+'</p>':'')+lbList("Состав",p.ingredients)+lbList("Добавки",p.additives)+lbList("На что обратить внимание",p.attention)+'</div>';}).join("");return loadMe();})
+      .then(function(j){btn.disabled=false;box.innerHTML=(j.verdict?'<div class="card pcard"><h2>⚖️ Итог</h2><p style="margin:0">'+esc(j.verdict)+'</p>'+(j.compare?'<p class="sub" style="margin:8px 0 0">'+esc(j.compare)+'</p>':'')+'</div>':(j.compare?'<div class="card pcard"><h2>Сравнение</h2><p style="margin:0">'+esc(j.compare)+'</p></div>':''))+(j.products.some(function(p){return p.score;})?scoreLegend():"")+j.products.map(function(p){return '<div class="card pcard"><h2>'+esc(p.name||"Продукт")+'</h2>'+scoreLine(p.score)+(p.frequency?'<p class="sub" style="margin:0 0 6px">Как часто: '+esc(p.frequency)+'</p>':'')+lbList("Состав",p.ingredients)+lbList("Добавки",p.additives)+lbList("На что обратить внимание",p.attention)+'</div>';}).join("");return loadMe();})
       .catch(function(e){btn.disabled=false;box.innerHTML='<div class="card pcard">'+esc(e.message)+'</div>';});
   }
   document.addEventListener("change",function(ev){var t=ev.target;if(t&&t.getAttribute&&t.getAttribute("data-lb")!==null&&t.files)LBL.files[+t.getAttribute("data-lb")]=t.files[0]||null;});
