@@ -1,7 +1,7 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 11.12.2026. main (релиз): `2669e60`; прод: `2669e60` (версия из deploy.sh).
-> последний коммит `3bd9e8c`, менявший код (его считает drift-check).
+> На 11.12.2026. main (релиз): `b1901d4`; прод: `b1901d4` (версия из deploy.sh).
+> последний коммит `1878a14`, менявший код (его считает drift-check).
 > Коммиты одних документов после релиза сдвигают HEAD, но не версию на проде.
 
 ---
@@ -27,20 +27,30 @@
   (два режима нагрузки). Полный прогон на сервере 11.12.2026: 64/64 rc=0, 2240 PASS, FAIL 0.
 - Тесты в этой среде **не запускались**: раннер рассчитан на Linux-копию в `/tmp/ct`.
 
-### Что вошло 11.12.2026 (нативные label: камера и галерея)
+### Что вошло 11.12.2026 (input поверх кнопки: работает и в Opera)
 
-- **Что было.** На телефоне «📷 Снять на камеру» не реагировала: мобильные браузеры и Telegram
-  WebView блокируют программный `input.click()` для скрытого `input[type=file]`.
-- **Что стало.** `viewLabel` в `web/index.html`: нативные `<label class="btn ghost"
-  for="lb0-cam">` / `for="lb0-gal">` (и `lb1-*`). `.lbinput` скрыт визуально —
-  `position:absolute; width:1px; height:1px; opacity:0; pointer-events:none` + clip, без
-  `display:none`. Ветка `data-lb-pick` и `input.click()` удалены; `change` пишет файл в общий
+- **Что было.** В Opera тап по «📷 Снять на камеру» не открывал камеру (в Яндекс.Браузере
+  открывал): Opera не активирует label, который ссылается на визуально скрытый input.
+- **Что стало.** `viewLabel`: `<label class="lbpick" for="lb…">` содержит сам
+  `input[type=file]` и подпись-кнопку. Input растянут на всю кнопку
+  (`position:absolute; inset:0; width/height:100%; opacity:0`) и ловит тап напрямую —
+  без JS и без label-активации; `display:none`/`pointer-events:none` не используются.
+  Камера — `capture="environment"`, галерея — без `capture`; `change` пишет файл в
   `LBL.files[i]` и обновляет подпись.
-- **Тесты.** `test_recipe_quality` — 4 нативных label, `data-lb-pick` нет, `capture` только у
-  камеры, `.lbinput` без `display:none`; `test_buttons` — PASS. Прогон: 64/64 rc=0,
-  **2240 PASS**, FAIL — 0. `check_drift.py` — чисто.
-- **Выкладка.** Код `3bd9e8c`; merge — `2669e60`; прод — `2669e60`; службы active,
+- **Тесты.** `test_recipe_quality` — 4 label с input внутри, input накрывает кнопку, `capture`
+  только у камеры; `test_buttons` — PASS. Прогон: 64/64 rc=0, **2240 PASS**, FAIL — 0.
+  `check_drift.py` — чисто.
+- **Выкладка.** Код `1878a14`; merge — `b1901d4`; прод — `b1901d4`; службы active,
   `/api/health` 200.
+
+### Что вошло 11.12.2026 (промежуточный шаг: нативные label)
+
+- **Что было.** «Снять на камеру» не реагировала: мобильные браузеры и Telegram WebView
+  блокируют программный `input.click()` для скрытого `input[type=file]`.
+- **Что стало.** `<label class="btn ghost" for="lb0-cam">` / `for="lb0-gal">`, `.lbinput` скрыт
+  через `1px + opacity:0 + pointer-events:none`; ветка `data-lb-pick` удалена.
+- **Итог.** В Opera label-активация для такого input не сработала — заменено input'ом поверх
+  кнопки (блок выше).
 
 ### Что вошло 11.12.2026 (промежуточный шаг: две кнопки через JS)
 

@@ -2,6 +2,13 @@
 
 Новые записи сверху. Каждый шаг: что сделано, где посмотреть. Роадмап — в `ROADMAP.md`, структура проекта — в `PROJECT.md`.
 
+## 11.12.2026 (input поверх кнопки: камера и галерея работают и в Opera)
+
+- **Что было.** В Opera тап по «📷 Снять на камеру» ничего не открывал, хотя в Яндекс.Браузере камера открывалась: Opera не активирует label, ссылающийся на визуально скрытый `input[type=file]`.
+- **Что стало.** `web/index.html` (`viewLabel`): `<label class="lbpick" for="lb…">` содержит сам input и подпись-кнопку. Input растянут на всю кнопку (`position:absolute; inset:0; width/height:100%; opacity:0`) и ловит тап напрямую — без JS `input.click()` и без label-активации. `display:none` и `pointer-events:none` не используются. Камера — `capture="environment"`, галерея — без `capture`; `change` пишет файл в `LBL.files[i]` и обновляет подпись.
+- **Тесты.** `tests/test_recipe_quality.py` — 4 label с input внутри, input накрывает кнопку, `capture` только у камеры; `tests/test_buttons.py` — PASS. Прогон: **64/64 rc=0**, **2240 PASS**, FAIL — 0. `check_drift.py` — расхождений нет.
+- **Выкладка.** Код `1878a14`; merge — `b1901d4`; прод — `b1901d4`; службы active, `/api/health` 200.
+
 ## 11.12.2026 (нативные label: камера и галерея в «Проверке состава»)
 
 - **Что было.** На телефоне кнопка «📷 Снять на камеру» не реагировала: мобильные браузеры и Telegram WebView блокируют программный `input.click()` для скрытого `input[type=file]`.
