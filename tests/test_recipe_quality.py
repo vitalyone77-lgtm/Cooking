@@ -13,6 +13,7 @@ import bot_extras
 import keyboards
 import prompts
 import shopping
+import timers
 import vision
 import web_api
 
@@ -27,6 +28,9 @@ def check(name, cond, extra=""):
 
 # ---- 1. бытовые меры в каждом шаге ----
 check("меры: правило про каждый шаг", "В КАЖДОМ ШАГЕ" in prompts.COOKING_RULES)
+check("меры: одинаковые количества в списке и шагах",
+      "ОДИНАКОВЫЕ КОЛИЧЕСТВА" in prompts.COOKING_RULES and "1 шт. (250 г)" in prompts.COOKING_RULES)
+check("меры: напоминание в конце запроса о тех же количествах", "ровно то же количество" in prompts.MEASURE_TAIL)
 check("меры: примеры стакана/ложки", "полстакана" in prompts.COOKING_RULES and "3 ст. л." in prompts.COOKING_RULES)
 check("минуты: только готовка и ожидание, не подготовка",
       "МИНУТЫ ТОЛЬКО ДЛЯ ГОТОВКИ И ОЖИДАНИЯ" in prompts.COOKING_RULES and "нарезка" in prompts.COOKING_RULES)
@@ -111,12 +115,16 @@ check("сайт: выбор файла из любого инпута обнов
       'LBL.files[i]=f' in html and 'data-lb="0"' in html and 'data-lb="1"' in html)
 check("сайт: новый рецепт сбрасывает галочки покупок", 'ls("buy","{}")' in html)
 check("сайт: таймеры шагов не создаются для нарезки", "function hasCook" in html and "if(!hasCook(line))return" in html)
+check("сайт: JS знает про подсушивание, как и Python", "подсуш" in html and "подсуш" in timers._COOK_RE.pattern)
 
 # ---- 4. отделы магазина ----
 check("отдел: овощи", shopping.department_of("морковь") == "🥬 Овощи, фрукты и зелень")
 check("отдел: молочное", shopping.department_of("молоко 2,5%") == "🥛 Молочные продукты и сыр")
 check("отдел: мясо и яйца", shopping.department_of("куриное филе") == "🥩 Мясо, птица, рыба и яйца")
 check("отдел: крупы", shopping.department_of("гречка") == "🌾 Крупы, макароны, мука и хлеб")
+check("отдел: чиабата — хлеб, не «Прочее»",
+      shopping.department_of("чиабата") == "🌾 Крупы, макароны, мука и хлеб"
+      and shopping.department_of("хлеб цельнозерновой") == "🌾 Крупы, макароны, мука и хлеб")
 check("отдел: бакалея", shopping.department_of("оливковое масло") == "🫙 Масла, соусы, специи и бакалея")
 check("отдел: заморозка", shopping.department_of("замороженные овощи") == "🧊 Заморозка")
 check("отдел: незнакомое — прочее", shopping.department_of("паста том ям") == "📦 Прочее")

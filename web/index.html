@@ -447,7 +447,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   }
   // минуты важны только для готовки/ожидания; нарезка, мойка и смешивание таймер не получают
   function hasCook(s){var t=String(s||"").toLowerCase().replace(/подготовьте/g,"");
-    return /(вар|жар|туш|запек|выпек|пеки|кипят|припуст|бланшир|пропар|прогре|подрумян|наста|марин|замоч|остыва|охлажд|довед|готовьт)/.test(t);}
+    return /(вар|жар|туш|запек|выпек|пеки|кипят|припуст|бланшир|пропар|прогре|подрумян|подсуш|наста|марин|замоч|остыва|охлажд|довед|готовьт)/.test(t);}
   function stepTimers(line){
     if(!hasCook(line))return "";
     var ts=parseTimes(line);if(!ts.length)return "";
