@@ -126,10 +126,11 @@ input[type=text]{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid
 .chip.mini{min-height:36px;padding:0 12px;font-size:14px}
 .home{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:15px}
 .pcard{padding:14px 16px}.pcard h2{font-size:18px;margin:0 0 6px}
-.lbinput{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;opacity:0;pointer-events:none}
+.lbinput{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer;z-index:1}
 .lbname{display:block;margin:6px 0 0;color:var(--muted);font-size:14px;word-break:break-word}
-.lbrow{display:flex;gap:8px;flex-wrap:wrap}
-.lbrow .btn{flex:1 1 140px}
+.lbrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.lbpick{position:relative;display:flex;flex:1 1 140px}
+.lbpick .btn{width:100%;margin-top:0}
 .shelf .chip{display:inline-flex;align-items:center;gap:6px}
 textarea{width:100%;min-height:64px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit}
 .toast{position:fixed;left:12px;right:12px;top:12px;z-index:50;background:var(--primary);color:var(--on-primary);padding:14px 16px;border-radius:14px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25)}
@@ -1398,15 +1399,13 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     LBL.files=[null,null];
     return '<button class="chip mini" data-tab-go="profile">← Профиль</button><h1 style="margin-top:10px">🔬 Проверка состава</h1><p class="sub">Сфотографируйте состав на упаковке. Два фото: сравню продукты между собой.</p>'+
       '<div class="card pcard"><label class="f">Первый продукт</label>'+
-      '<div class="lbrow"><label class="btn ghost" for="lb0-cam">📷 Снять на камеру</label>'+
-      '<label class="btn ghost" for="lb0-gal">🖼 Выбрать из галереи</label></div>'+
-      '<input class="lbinput" type="file" id="lb0-cam" data-lb="0" accept="image/*" capture="environment">'+
-      '<input class="lbinput" type="file" id="lb0-gal" data-lb="0" accept="image/*"><span class="lbname" id="lb0-name">Файл не выбран</span>'+
+      '<div class="lbrow"><label class="lbpick" for="lb0-cam"><input class="lbinput" type="file" id="lb0-cam" data-lb="0" accept="image/*" capture="environment"><span class="btn ghost">📷 Снять на камеру</span></label>'+
+      '<label class="lbpick" for="lb0-gal"><input class="lbinput" type="file" id="lb0-gal" data-lb="0" accept="image/*"><span class="btn ghost">🖼 Выбрать из галереи</span></label></div>'+
+      '<span class="lbname" id="lb0-name">Файл не выбран</span>'+
       '<label class="f" style="margin-top:12px">Второй продукт, если сравниваете</label>'+
-      '<div class="lbrow"><label class="btn ghost" for="lb1-cam">📷 Снять на камеру</label>'+
-      '<label class="btn ghost" for="lb1-gal">🖼 Выбрать из галереи</label></div>'+
-      '<input class="lbinput" type="file" id="lb1-cam" data-lb="1" accept="image/*" capture="environment">'+
-      '<input class="lbinput" type="file" id="lb1-gal" data-lb="1" accept="image/*"><span class="lbname" id="lb1-name">Файл не выбран</span>'+
+      '<div class="lbrow"><label class="lbpick" for="lb1-cam"><input class="lbinput" type="file" id="lb1-cam" data-lb="1" accept="image/*" capture="environment"><span class="btn ghost">📷 Снять на камеру</span></label>'+
+      '<label class="lbpick" for="lb1-gal"><input class="lbinput" type="file" id="lb1-gal" data-lb="1" accept="image/*"><span class="btn ghost">🖼 Выбрать из галереи</span></label></div>'+
+      '<span class="lbname" id="lb1-name">Файл не выбран</span>'+
       '<button class="btn" data-lb-go="1">Проверить</button></div><div id="lb-res"></div>'+
       '<p class="sub" style="font-size:13px">ИИ читает этикетку и может ошибаться. Сверяйтесь с упаковкой, особенно при аллергии. Это не медицинский совет.</p>';
   }
