@@ -2,6 +2,13 @@
 
 Новые записи сверху. Каждый шаг: что сделано, где посмотреть. Роадмап — в `ROADMAP.md`, структура проекта — в `PROJECT.md`.
 
+## 11.12.2026 (нативные label: камера и галерея в «Проверке состава»)
+
+- **Что было.** На телефоне кнопка «📷 Снять на камеру» не реагировала: мобильные браузеры и Telegram WebView блокируют программный `input.click()` для скрытого `input[type=file]`.
+- **Что стало.** `web/index.html` (`viewLabel`): вместо `<button data-lb-pick>` + JS — нативные `<label class="btn ghost" for="lb0-cam">` / `for="lb0-gal"` (и `lb1-*` для второго продукта). Тап по label — прямое нативное открытие камеры или галереи. Input'ы скрыты визуально: `.lbinput` = `position:absolute; width:1px; height:1px; opacity:0; pointer-events:none` (плюс clip), без `display:none`. JS-ветка `data-lb-pick` и `input.click()` удалены. `change` по-прежнему пишет файл в общий `LBL.files[i]` и обновляет подпись с именем.
+- **Тесты.** `tests/test_recipe_quality.py`: 4 нативных label, `data-lb-pick` отсутствует, `capture="environment"` только у камеры, `.lbinput` без `display:none`; `tests/test_buttons.py` — PASS. Прогон 11.12.2026: **64/64 rc=0**, **2240 PASS**, FAIL — 0. `check_drift.py` — расхождений нет.
+- **Выкладка.** Код `3bd9e8c`; merge — `2669e60`; прод — `2669e60`; службы active, `/api/health` 200.
+
 ## 11.12.2026 (уточнение: в «Проверке состава» камера и галерея — отдельные кнопки)
 
 - **Что было.** После снятия `capture` у единственного input телефон сразу открывал галерею: снять состав на камеру стало нельзя.
