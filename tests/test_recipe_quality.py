@@ -92,8 +92,16 @@ check("состав: кнопка справки A–E", "lb:help" in help_cb)
 html = open(os.path.join(PROJ, "web", "index.html"), encoding="utf-8").read()
 check("сайт: цветные бейджи A–E", all(("score-" + x) in html for x in "ABCDE"))
 check("сайт: справка «Что значат буквы A–E»", "Что значат буквы A–E" in html and "scoreLegend" in html)
-check("сайт: выбор файла — своя кнопка и input без capture",
-      'data-lb-pick="0"' in html and 'type="file" id="lb0"' in html and 'capture=' not in html)
+check("сайт: камера и галерея — две кнопки у каждого продукта",
+      all(('data-lb-pick="lb%d-%s"' % (i, k)) in html for i in (0, 1) for k in ("cam", "gal"))
+      and html.count("Снять на камеру") == 2 and html.count("Выбрать из галереи") == 2)
+check("сайт: камера — capture=environment, галерея — без capture",
+      html.count('capture="environment"') == 2
+      and 'id="lb0-cam" data-lb="0" accept="image/*" capture="environment"' in html
+      and 'id="lb0-gal" data-lb="0" accept="image/*">' in html
+      and 'id="lb1-gal" data-lb="1" accept="image/*">' in html)
+check("сайт: выбор файла из любого инпута обновляет общий список",
+      'LBL.files[i]=f' in html and 'data-lb-pick' in html and 'getElementById(b.getAttribute("data-lb-pick"))' in html)
 check("сайт: новый рецепт сбрасывает галочки покупок", 'ls("buy","{}")' in html)
 check("сайт: таймеры шагов не создаются для нарезки", "function hasCook" in html and "if(!hasCook(line))return" in html)
 
