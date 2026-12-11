@@ -92,16 +92,20 @@ check("состав: кнопка справки A–E", "lb:help" in help_cb)
 html = open(os.path.join(PROJ, "web", "index.html"), encoding="utf-8").read()
 check("сайт: цветные бейджи A–E", all(("score-" + x) in html for x in "ABCDE"))
 check("сайт: справка «Что значат буквы A–E»", "Что значат буквы A–E" in html and "scoreLegend" in html)
-check("сайт: камера и галерея — две кнопки у каждого продукта",
-      all(('data-lb-pick="lb%d-%s"' % (i, k)) in html for i in (0, 1) for k in ("cam", "gal"))
-      and html.count("Снять на камеру") == 2 and html.count("Выбрать из галереи") == 2)
+check("сайт: камера и галерея — нативные label у каждого продукта",
+      all(('<label class="btn ghost" for="lb%d-%s">' % (i, k)) in html for i in (0, 1) for k in ("cam", "gal"))
+      and html.count("Снять на камеру") == 2 and html.count("Выбрать из галереи") == 2
+      and "data-lb-pick" not in html)
 check("сайт: камера — capture=environment, галерея — без capture",
       html.count('capture="environment"') == 2
       and 'id="lb0-cam" data-lb="0" accept="image/*" capture="environment"' in html
       and 'id="lb0-gal" data-lb="0" accept="image/*">' in html
       and 'id="lb1-gal" data-lb="1" accept="image/*">' in html)
+check("сайт: input скрыт визуально, а не display:none",
+      '.lbinput{position:absolute' in html and 'opacity:0;pointer-events:none' in html
+      and 'display:none' not in html.split(".lbinput{")[1].split("}")[0])
 check("сайт: выбор файла из любого инпута обновляет общий список",
-      'LBL.files[i]=f' in html and 'data-lb-pick' in html and 'getElementById(b.getAttribute("data-lb-pick"))' in html)
+      'LBL.files[i]=f' in html and 'data-lb="0"' in html and 'data-lb="1"' in html)
 check("сайт: новый рецепт сбрасывает галочки покупок", 'ls("buy","{}")' in html)
 check("сайт: таймеры шагов не создаются для нарезки", "function hasCook" in html and "if(!hasCook(line))return" in html)
 
