@@ -541,7 +541,7 @@ async def api_week_cart(x_device: str | None = Header(default=None)):
     if not info:
         raise HTTPException(404, "Плана нет")
     if not plans.has_feature(_uid(dev_id), "cart"):
-        raise HTTPException(402, "Корзина с ценами — в подписке 💎")
+        raise HTTPException(402, "Корзина с ценами открывается за поддержку проекта 💛")
     if web_db.count_today(dev_id, "cart") >= 30:
         raise HTTPException(429, "Слишком много запросов корзины — попробуйте завтра.")
     web_db.log_event(dev_id, "cart")
@@ -669,7 +669,7 @@ def api_shelf_cook(x_device: str | None = Header(default=None)):
     dev_id = _dev(x_device)
     uid = _uid(dev_id)
     if not plans.shelf_on(uid):
-        raise HTTPException(403, "Полка — в тарифе «Повар»")
+        raise HTTPException(403, "Полка открывается за поддержку проекта")
     rows = book.from_shelf([s["item"] for s in accounts.shelf_list(uid)])
     rating = book.votes([r["id"] for r in rows], uid)
     usage.event("shelf_cook", uid)
@@ -700,7 +700,7 @@ def api_mylist(body: MyListIn, x_device: str | None = Header(default=None)):
     """Свой список покупок (не из рецепта) с галочками и ссылкой. Подписка."""
     uid = _uid(_dev(x_device))
     if not plans.has_feature(uid, "mylist"):
-        raise HTTPException(403, "Свой список покупок — в подписке «Повар»")
+        raise HTTPException(403, "Свой список покупок открывается за поддержку проекта")
     try:
         res = shoplists.from_text(uid, body.text, body.title)
     except ValueError as e:
@@ -714,7 +714,7 @@ def api_mylist_last(x_device: str | None = Header(default=None)):
     """Последний список аккаунта — кнопка «📋 Последний список» над «Создать список»."""
     uid = _uid(_dev(x_device))
     if not plans.has_feature(uid, "mylist"):
-        raise HTTPException(403, "Свой список покупок — в подписке «Повар»")
+        raise HTTPException(403, "Свой список покупок открывается за поддержку проекта")
     rec = shoplists.last(uid)
     return _with_owner(rec) if rec else {}
 
@@ -724,7 +724,7 @@ def api_mylist_saved(x_device: str | None = Header(default=None)):
     """Избранные списки (с названием) — кнопка «⭐ Избранное» над «Создать список»."""
     uid = _uid(_dev(x_device))
     if not plans.has_feature(uid, "mylist"):
-        raise HTTPException(403, "Свой список покупок — в подписке «Повар»")
+        raise HTTPException(403, "Свой список покупок открывается за поддержку проекта")
     return [_with_owner(x) for x in shoplists.saved(uid)]
 
 
@@ -733,7 +733,7 @@ def api_mylist_get(list_id: str, x_device: str | None = Header(default=None)):
     """Один список для правки. Отдаём только владельцу."""
     uid = _uid(_dev(x_device))
     if not plans.has_feature(uid, "mylist"):
-        raise HTTPException(403, "Свой список покупок — в подписке «Повар»")
+        raise HTTPException(403, "Свой список покупок открывается за поддержку проекта")
     rec = shoplists.get_one(list_id, uid)
     if not rec:
         raise HTTPException(404, "Список не найден")
@@ -745,7 +745,7 @@ def api_mylist_update(list_id: str, data: MyListUpdate, x_device: str | None = H
     """Название и продукты. Галочки сбрасываются."""
     uid = _uid(_dev(x_device))
     if not plans.has_feature(uid, "mylist"):
-        raise HTTPException(403, "Свой список покупок — в подписке «Повар»")
+        raise HTTPException(403, "Свой список покупок открывается за поддержку проекта")
     try:
         ok = shoplists.update(list_id, uid, data.title, shoplists.parse_manual(data.text))
     except ValueError as e:
@@ -760,7 +760,7 @@ def api_mylist_delete(list_id: str, x_device: str | None = Header(default=None))
     """Удалить список. Только владелец."""
     uid = _uid(_dev(x_device))
     if not plans.has_feature(uid, "mylist"):
-        raise HTTPException(403, "Свой список покупок — в подписке «Повар»")
+        raise HTTPException(403, "Свой список покупок открывается за поддержку проекта")
     if not shoplists.delete(list_id, uid):
         raise HTTPException(403, "Только владелец может удалять список")
     return {"ok": True}
@@ -775,7 +775,7 @@ def api_mylist_toggle_save(list_id: str, k: str = "", x_device: str | None = Hea
     else:
         uid = _uid(_dev(x_device))
         if not plans.has_feature(uid, "mylist"):
-            raise HTTPException(403, "Свой список покупок — в подписке «Повар»")
+            raise HTTPException(403, "Свой список покупок открывается за поддержку проекта")
         result = shoplists.toggle_saved(list_id, uid)
     if result is None:
         raise HTTPException(403, "Только владелец")
@@ -794,7 +794,7 @@ async def api_tailor(body: TailorIn, x_device: str | None = Header(default=None)
     dev_id = _dev(x_device)
     uid = _uid(dev_id)
     if not plans.has_feature(uid, tailor.FEATURE):
-        raise HTTPException(403, "«Под меня» — в подписке «Повар»")
+        raise HTTPException(403, "«Под меня» открывается за поддержку проекта")
     r = book.get(body.book_id)
     if not r:
         raise HTTPException(404, "Рецепт не найден")
@@ -879,6 +879,7 @@ def me(x_device: str | None = Header(default=None)):
            "vk_redirect": (config.WEB_APP_URL or "https://menu.ymayaka.ru").rstrip("/") + "/api/vk/callback", "name": plans.PREMIUM_NAME,
            "trial": plans.trial_available(uid), "trial_days": int(plans.cfg("TRIAL_DAYS") or 0),
            "offers": [{"key": o["key"], "days": o["days"], "rub": o["rub"]} for o in plans.offers()],
+           "stage_note": plans.stage_label(),
            "favorites": len(fav_mod.get_favorites(uid))}
     if tg:
         out["consent"] = accounts.consent_get(uid)
@@ -1174,7 +1175,7 @@ def _need_memory(dev_id: int) -> str:
     if plans.is_anon(uid):
         raise HTTPException(403, "Сначала войдите в профиль")
     if not plans.has_feature(uid, "memory"):
-        raise HTTPException(402, "Эта функция — в тарифе «Повар» 💎")
+        raise HTTPException(402, "Эта функция открывается за поддержку проекта 💛")
     return uid
 
 
@@ -1234,7 +1235,7 @@ def profile_put(body: ProfileIn, x_device: str | None = Header(default=None)):
     uid = _need_consent(_dev(x_device))
     fields = body.model_dump(exclude_unset=True)
     if "never" in fields and not plans.has_feature(uid, "memory"):
-        raise HTTPException(402, "Исключение продуктов входит в тариф «Повар» 💎")
+        raise HTTPException(402, "Исключение продуктов открывается за поддержку проекта 💛")
     if "feats" in fields and not plans.has_feature(uid, "memory"):      # «не использовать» и «полка» входят в тариф
         fields["feats"] = [f for f in (fields["feats"] or []) if f not in ("never", "shelf")]
     try:
@@ -1298,7 +1299,7 @@ def _need_kbju(dev_id: int) -> str:
     """КБЖУ-справке не нужны согласие и дневник: только вход и доступ к функции."""
     uid = _need_account(dev_id)
     if not plans.kbju_on(uid):
-        raise HTTPException(403, "КБЖУ-справка — в подписке «Повар»")
+        raise HTTPException(403, "КБЖУ-справка открывается за поддержку проекта")
     return uid
 
 
@@ -1999,7 +2000,7 @@ def _pdf_filename(name: str) -> str:
 def api_pdf(body: PdfIn, x_device: str | None = Header(default=None)):
     dev_id = _dev(x_device)
     if not plans.has_feature(_uid(dev_id), "pdf"):
-        raise HTTPException(402, "PDF — в подписке 💎")
+        raise HTTPException(402, "PDF открывается за поддержку проекта 💛")
     if web_db.count_today(dev_id, "pdf") >= 200:
         raise HTTPException(429, "Слишком много PDF за сутки — попробуйте завтра")
     if sum(len(i.text) for i in body.items) > 600_000:
@@ -2198,6 +2199,8 @@ def _settings_view(role: str = "owner") -> dict:
     return {
         "paywall": plans.paywall(),
         "stars_auto": stars_rate.auto_on(),
+        "price_ladder": bool(plans.cfg("PRICE_LADDER")),
+        "stage_note": plans.stage_label(),
         "stars_usd": (stars_rate.last_rate() or {}).get("usd"),
         "limits": {p: {k: list(v) for k, v in plans.limits_of(p).items()} for p in ("free", "premium", "anon")},
         "features": list(plans.cfg("PREMIUM_FEATURES") or []),
@@ -2422,6 +2425,8 @@ async def admin_settings(request: Request):
     try:
         if "stars_auto" in body:
             new["STARS_AUTO"] = bool(body["stars_auto"])
+        if "price_ladder" in body:
+            new["PRICE_LADDER"] = bool(body["price_ladder"])
         if "paywall" in body:
             new["PAYWALL_ENABLED"] = bool(body["paywall"])
         for key, name in (("daily_cap", "DAILY_GEN_CAP"), ("anon_cap", "DAILY_GEN_CAP_ANON"),
@@ -2450,6 +2455,8 @@ async def admin_settings(request: Request):
                 if key and 1 <= days <= 3650 and rub >= 0 and stars >= 0:
                     rows.append(f"{key}={days}:{rub}:{stars}")
             new["PREMIUM_PLANS"] = stars_rate.on_admin_save(",".join(rows))
+            # Старая форма без price_ladder означает ручной ввод цен: расписание выключаем, иначе оно перекроет ввод.
+            new["PRICE_LADDER"] = bool(body.get("price_ladder", False))
         if "promo" in body:
             promo_rows = []
             seen = set()
@@ -2683,7 +2690,7 @@ def llms():
     body = (
         "# Кухонный помощник\n\n"
         "> Русскоязычный веб-помощник по питанию: рецепты по кухне и продуктам, начать можно бесплатно и без регистрации; "
-        "меню на день и план питания на 3 дня после бесплатного входа, калории и КБЖУ, список покупок; больше подборов и PDF в подписке.\n\n"
+        "меню на день и план питания на 3 дня после бесплатного входа, калории и КБЖУ, список покупок; больше подборов и PDF — за поддержку проекта.\n\n"
         "## Возможности\n"
         "- Рецепт с калорийностью и КБЖУ на порцию, учитывает кухню (классическая, аюрведа, спорт и др.) и технику\n"
         "- Меню на день по приёмам пищи с общим списком покупок\n"
@@ -2712,7 +2719,7 @@ async def api_cart(body: CartIn, x_device: str | None = Header(default=None)):
     """Корзина ВкусВилла с ценами для списка продуктов (рецепт, день или план) — после выбора магазина."""
     dev_id = _dev(x_device)
     if not plans.has_feature(_uid(dev_id), "cart"):
-        raise HTTPException(402, "Корзина с ценами — в подписке 💎")
+        raise HTTPException(402, "Корзина с ценами открывается за поддержку проекта 💛")
     if web_db.count_today(dev_id, "cart") >= 30:
         raise HTTPException(429, "Слишком много запросов корзины — попробуйте завтра.")
     web_db.log_event(dev_id, "cart")

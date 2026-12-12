@@ -309,6 +309,7 @@ async def main():
     poll["limit"] = 5
     check("free: лимит не снимается — карточка, без зависания", is_png(await images.make_dish_image("Суп", RECIPE)))
     config.IMAGE_PROVIDER = "card"
+    config.TG_IMAGE_PROVIDER = "card"      # иначе pick_provider() берёт «free» для канала
     n_before = len(poll["calls"]) + len([c for c in leo["calls"] if c[0] == "POST"])
     card = await images.make_dish_image("Куриный суп", RECIPE)
     from PIL import Image as _I

@@ -125,10 +125,13 @@ async def main():
     b = FakeBot(token="42:TEST", session=s)
     st = botmod.dp.fsm.get_context(b, CHAT, CHAT)
 
-    # --- выключено для обычного человека (по умолчанию — только тестировщикам) ---
-    check("по умолчанию новые функции только тестировщикам", plans.rollout() == {"voice": "testers", "photo_recipe": "testers", "photo_shelf": "testers", "kbju": "premium"})
+    # --- по умолчанию: фото открыто всем, голос — только тестировщикам ---
+    check("по умолчанию фото открыто всем, голос — тестировщикам",
+          plans.rollout() == {"voice": "testers", "photo_recipe": "all", "photo_shelf": "all", "kbju": "premium"})
+    accounts.settings_set({"FEATURE_ROLLOUT": {"voice": "testers", "photo_recipe": "testers", "photo_shelf": "testers"}}, "test")
+    plans.reload()
     await botmod.dp.feed_update(b, photo())
-    check("не тестировщик: фото без ответа, ИИ не вызывается", not s.calls, str(s.calls[:2]))
+    check("в режиме тестировщиков: не тестировщик — фото без ответа, ИИ не вызывается", not s.calls, str(s.calls[:2]))
     check("не тестировщик: в меню нет подсказки про фото", "фото" not in botmod._input_hints(CHAT))
 
     accounts.settings_set({"TESTER_IDS": [str(CHAT)]}, "test")

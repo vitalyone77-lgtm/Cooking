@@ -313,7 +313,7 @@ async def mylist_open(callback: CallbackQuery, state: FSMContext):
         usage.event("gate_mylist", uid)
         await callback.answer()
         await callback.message.answer(
-            "💎 Свой список покупок — в подписке «Повар».\n\nПишете или говорите голосом, что купить («молоко 2 л, хлеб, яйца 10 шт») — "
+            "💛 Свой список покупок открывается за поддержку проекта.\n\nПишете или говорите голосом, что купить («молоко 2 л, хлеб, яйца 10 шт») — "
             "бот присылает список с галочками: его можно переслать, отмечать вместе и искать продукты в магазинах.",
             reply_markup=bot_profile.upsell_kb(uid), parse_mode=None)
         return

@@ -68,6 +68,7 @@ async def fake(provider, messages, max_tokens, model=None):
 
 ai._call_provider = fake
 config.LLM_PROVIDER = "deepseek"
+config.DEEPSEEK_API_KEY = "test"      # без ключа каскад провайдеров пуст: проверяем вызовы, не ключи
 fake.mode = "cut_once"
 r = asyncio.run(ai._call_any([{"role": "user", "content": "x"}], 1000))
 check("обрезал один раз: повтор у того же провайдера с запасом", r == "целиком" and calls == [("deepseek", 1000), ("deepseek", 1500)], str(calls))

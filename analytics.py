@@ -30,7 +30,7 @@ def funnel(days: int = 30) -> list[dict]:
     gate = _uids("SELECT uid FROM events WHERE ts >= ? AND name LIKE 'gate_%'", (since,))
     paid = {r[0] for r in accounts._q("SELECT uid FROM payments WHERE ts >= ? AND currency NOT IN ('RUBTEST', 'RUBREFUND', 'XTRREFUND')", (since,), all_=True)}
     steps = [("Новые люди", new), ("Сделали подбор", made), ("Вернулись в другой день", back), ("Вошли на сайте", ev("site_link", "site_link_vk")), ("Упёрлись в лимит", limit),
-             ("Нажали закрытую функцию", gate), ("Начали пробный период", ev("trial_start")), ("Открыли подписку", ev("sub_view", "pay_start")), ("Оплатили", paid)]
+             ("Нажали закрытую функцию", gate), ("Начали пробный период", ev("trial_start")), ("Открыли экран поддержки", ev("sub_view", "pay_start")), ("Оплатили", paid)]
     return [{"step": t, "users": len(s)} for t, s in steps]
 
 

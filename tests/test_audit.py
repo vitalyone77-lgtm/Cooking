@@ -173,7 +173,7 @@ r2 = usage.try_spend("8400", "recipe", "bot")
 r3 = usage.try_spend("8400", "recipe", "bot")
 accounts._q = _orig_q
 config.PAYWALL_ENABLED = False
-check("лимит: первый подбор, второй включает пробный период, дальше по лимиту пробного", r1[0] and r2[0] and "бесплатно" in r2[1].lower() and r3[0], f"{r1} {r2} {r3}")
+check("лимит: первый подбор, второй включает пробный период, дальше по лимиту пробного", r1[0] and r2[0] and "благодарность" in r2[1].lower() and r3[0], f"{r1} {r2} {r3}")
 check("под блокировкой лимитов нет обращений к базе аккаунтов", not held, str(held[:3]))
 
 print("ИТОГО: упало", len(fails))

@@ -215,7 +215,7 @@ check("без ключей этих кнопок в боте нет", not any((b
 config.PAYANYWAY_MNT_ID = MID
 
 html_src = open("web/index.html", encoding="utf-8").read()
-check("на сайте есть карточка «Оплатить подписку», кнопка и возврат ?pay=ok", "Оплатить подписку" in html_src and "data-pay" in html_src and "/api/pay/create" in html_src and 'get("pay")' in html_src)
+check("на сайте есть карточка «Поддержать проект», кнопка и возврат ?pay=ok", "Поддержать проект" in html_src and "data-pay" in html_src and "/api/pay/create" in html_src and 'get("pay")' in html_src)
 src = open("payanyway.py", encoding="utf-8").read() + open("web_api.py", encoding="utf-8").read()
 check("код проверки нигде не записан в исходниках", CODE not in src)
 print("\nИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))

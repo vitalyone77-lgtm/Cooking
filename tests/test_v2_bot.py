@@ -20,6 +20,7 @@ from aiogram.types import Update, CallbackQuery, Message, Chat, User
 
 import config
 config.LIMITS_FREE = "recipe=3/1,daymenu=1/7,week=0/3,missing=2/1,photo=1/1"   # не зависим от .env сервера
+config.PRICE_LADDER = False                                                    # ручной режим цен: тест не зависит от расписания
 config.PREMIUM_PLANS = "month=30:199:150,year=365:1990:1500"                   # цены фиксируем: тест не зависит от .env
 import usage
 import accounts
@@ -168,13 +169,13 @@ U2 = 777000201
 a = [usage.try_spend(U2, "recipe", "bot") for _ in range(3)]
 check("free: 3 рецепта в день", all(x[0] for x in a) and not any(x[1] for x in a))
 sid, note = usage.try_spend(U2, "recipe", "bot")
-check("free: упёрся — сам включился пробный период", sid and "«Повар»" in note and "дней бесплатно" in note and plans.plan_of(U2) == "premium", note)
+check("free: упёрся — сам включился пробный период", sid and "«Повар»" in note and "благодарность" in note and plans.plan_of(U2) == "premium", note)
 check("пробный — только один раз", accounts.start_trial(U2, 7) is None)
 accounts._q("UPDATE subs SET until=? WHERE uid=?", (time.time() - 1, str(U2)))
 usage.try_spend(U2, "recipe", "bot")
 sid, why = usage.try_spend(U2, "recipe", "bot")
-check("после пробного — отказ с предложением подписки", sid is None and "подписк" in why, why)
-check("free: план на 3 дня — только в подписке", "в подписке" in usage.try_spend(U2, "week", "bot")[1])
+check("после пробного — отказ с предложением поддержать проект", sid is None and "поддержать" in why, why)
+check("free: план на 3 дня — за поддержку проекта", "за поддержку проекта" in usage.try_spend(U2, "week", "bot")[1])
 check("без входа на сайте: меню на день — после входа в профиль", "входа в профиль" in usage.try_spend("w77", "daymenu", "web")[1])
 check("функции подписки: pdf/memory закрыты для free", not plans.has_feature(U2, "pdf") and not plans.has_feature(U2, "memory"))
 until = accounts.grant_days(U2, 30, "payment")
@@ -356,7 +357,7 @@ async def main():
     config.PAYWALL_ENABLED = True
     await botmod.dp.feed_update(b, cb("profile:open", msg_id=800, text="меню"))
     m = last(s, "SendMessage")
-    check("профиль без подписки: подписка предлагается, полка не навязывается", "💎 Подписка" in btns(m) and "🏠 Моя полка" not in btns(m), str(btns(m)))
+    check("профиль без подписки: поддержка предлагается, полка не навязывается", "💛 Поддержать проект" in btns(m) and "🏠 Моя полка" not in btns(m), str(btns(m)))
     await botmod.dp.feed_update(b, cb("pf:sub", msg_id=801, text="x"))
     e = last(s, "EditMessageText")
     check("подписка: кнопки оплаты звёздами", e and any("звёзд" in x for x in btns(e)), str(btns(e)))
@@ -365,7 +366,7 @@ async def main():
     check("оплата: счёт в Stars (XTR), цена из настроек", inv and inv["currency"] == "XTR" and inv["prices"][0]["amount"] == 150, str(inv)[:200])
     await botmod.dp.feed_update(b, cb("pdf:r", msg_id=700))
     ans = last(s, "AnswerCallbackQuery")
-    check("бот без подписки: PDF — только в подписке", ans and "доступно в тарифе" in ans.get("text", ""), str(ans))
+    check("бот без подписки: PDF — за поддержку проекта", ans and "открывается за поддержку проекта" in ans.get("text", ""), str(ans))
     config.PAYWALL_ENABLED = False
 
     # вход на сайт — только после подтверждения кнопкой (ссылку могли прислать чужую)

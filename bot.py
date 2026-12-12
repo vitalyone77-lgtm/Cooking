@@ -303,7 +303,7 @@ def _left_line(chat_id: int, kind: str) -> str:
         pass
     t = usage.left_text(chat_id, kind)
     g = plans.next_step(chat_id)
-    return out + (f"\n\n🔢 {t}" if t else "") + (f"\n💡 {g['text']} Профиль → Настройки → Подписка." if g and g["action"] != "login" else "")
+    return out + (f"\n\n🔢 {t}" if t else "") + (f"\n💡 {g['text']} Профиль → Настройки → Поддержать проект." if g and g["action"] != "login" else "")
 
 
 def _input_hints(chat_id: int) -> str:
@@ -768,7 +768,8 @@ async def step_confirm_go(callback: CallbackQuery, state: FSMContext):
     except Exception:  # noqa: BLE001 — картинка не обязательна
         logger.exception("Карточка рецепта не отправилась")
     # Рецепт и кнопки («Найти продукты в магазине», «В избранное», «Ещё рецепт») — одним сообщением
-    sent = await callback.message.answer(recipe_text, reply_markup=recipe_kb(recipe_text, callback.message.chat.id))
+    sent = await callback.message.answer(recipe_text + support_line(callback.message.chat.id),
+                                         reply_markup=recipe_kb(recipe_text, callback.message.chat.id))
     remember_recipe_terms(callback.message.chat.id, sent.message_id, shopping_terms)
 
 
@@ -882,13 +883,27 @@ _active_timers: dict[int, set] = {}
 MAX_TIMERS_PER_CHAT = 8
 
 
+def support_line(chat_id) -> str:
+    """Ненавязчивая строка внизу рецепта: только бесплатным и не чаще раза в 4 подбора."""
+    try:
+        if not plans.can_upsell(chat_id) or plans.plan_of(chat_id) != "free":
+            return ""
+        if usage.used(chat_id, "recipe", 1) % 4:
+            return ""
+        rub = min([o["rub"] for o in plans.offers() if o["rub"]] or [99])
+        return (f"\n\n💛 Нравится готовить с помощником? Поддержите проект (от {rub} ₽/мес) — откроем "
+                "«Мою полку», PDF, корзину ВкусВилла и больше подборов.")
+    except Exception:  # noqa: BLE001 — подсказка не должна мешать рецепту
+        return ""
+
+
 def recipe_kb(recipe_text: str, chat_id: int | None = None):
     markup = kb.recipe_result_kb(step_timers_mod.step_timers(recipe_text))
-    if chat_id is not None and not plans.has_feature(chat_id, "pdf"):        # PDF виден, но с 💎: при нажатии пояснение
+    if chat_id is not None and not plans.has_feature(chat_id, "pdf"):        # PDF виден, но с 💛: при нажатии пояснение
         for row in markup.inline_keyboard:
             for btn in row:
                 if btn.callback_data == "pdf:r":
-                    btn.text = "💎 PDF"
+                    btn.text = "💛 PDF"
     bot_extras.add_portions(markup, recipe_text)
     bot_extras.add_share(markup)
     bot_extras.add_combo(markup)
@@ -2046,7 +2061,7 @@ async def main():
         BotCommand(command="menu", description="Показать меню"),
         BotCommand(command="ready", description="Готовые меню"),
         BotCommand(command="app", description="Веб-версия для телефона"),
-        BotCommand(command="profile", description="Профиль: полка, подписка, вход на сайт"),
+        BotCommand(command="profile", description="Профиль: полка, поддержка проекта, вход на сайт"),
         BotCommand(command="label", description="Проверить состав по фото"),
         BotCommand(command="remind", description="Вкл/выкл напоминания"),
         BotCommand(command="feedback", description="Написать разработчику"),

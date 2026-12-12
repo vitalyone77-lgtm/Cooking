@@ -27,7 +27,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <!--VERIFY-->
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Кухонный помощник","url":"https://menu.ymayaka.ru/","applicationCategory":"LifestyleApplication","operatingSystem":"Любой (веб, можно добавить на главный экран)","inLanguage":"ru","description":"Подбор рецептов по продуктам и кухне, меню на день и план питания на 3 дня с калориями и КБЖУ, список покупок со ссылками на магазины, скачивание в PDF. Без регистрации.","offers":{"@type":"Offer","price":"0","priceCurrency":"RUB"},"featureList":["Рецепт с калориями и КБЖУ","Меню на день","План питания на 3 дня","Список покупок и корзина ВкусВилл","Скачивание в PDF"]}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Нужна ли регистрация?","acceptedAnswer":{"@type":"Answer","text":"Для первого рецепта нет. Вход бесплатный: он сохраняет избранное и открывает меню на день и план на 3 дня."}},{"@type":"Question","name":"Сколько стоит?","acceptedAnswer":{"@type":"Answer","text":"Начать можно бесплатно. Есть дневные лимиты, с подпиской их больше."}},{"@type":"Question","name":"Как посчитать КБЖУ и калории блюда?","acceptedAnswer":{"@type":"Answer","text":"Выберите кухню и приём пищи — рецепт придёт с калорийностью и белками, жирами, углеводами на порцию."}},{"@type":"Question","name":"Можно ли получить список покупок?","acceptedAnswer":{"@type":"Answer","text":"Да. Выберите магазин (Пятёрочка, ВкусВилл, Перекрёсток, Яндекс Лавка, Купер) — откроются ссылки на поиск продуктов, для ВкусВилла можно собрать корзину с ценами."}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Нужна ли регистрация?","acceptedAnswer":{"@type":"Answer","text":"Для первого рецепта нет. Вход бесплатный: он сохраняет избранное и открывает меню на день и план на 3 дня."}},{"@type":"Question","name":"Сколько стоит?","acceptedAnswer":{"@type":"Answer","text":"Начать можно бесплатно. Есть дневные лимиты; если поддержать проект, лимитов больше и открываются удобные функции."}},{"@type":"Question","name":"Как посчитать КБЖУ и калории блюда?","acceptedAnswer":{"@type":"Answer","text":"Выберите кухню и приём пищи — рецепт придёт с калорийностью и белками, жирами, углеводами на порцию."}},{"@type":"Question","name":"Можно ли получить список покупок?","acceptedAnswer":{"@type":"Answer","text":"Да. Выберите магазин (Пятёрочка, ВкусВилл, Перекрёсток, Яндекс Лавка, Купер) — откроются ссылки на поиск продуктов, для ВкусВилла можно собрать корзину с ценами."}}]}</script>
 
 <style>
 :root{--bg:#FBF7F2;--surface:#fff;--text:#2B2622;--muted:#6B625A;--line:#E7DED3;--primary:#2F6B4F;--on-primary:#fff;--soft:#E6F0EA;--accent:#FBE3C4;--danger:#A33A2B;--r:16px;--tap:52px;--m-p:#2a78d6;--m-f:#eb6834;--m-c:#1baf7a;--m-x:#C9C2B8}
@@ -396,7 +396,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     var d=document.createElement("div"); d.className="card pcard first-rec";
     d.innerHTML='<h2>🎉 Первый рецепт готов</h2><p class="sub" style="margin:0 0 10px">Сохраните его, чтобы не потерять: «Любимые» открываются и без интернета.</p>'+
       '<button class="btn" data-save="'+id+'">⭐ Сохранить в Любимые</button>'+
-      (ME&&ME.linked?'':'<p class="sub" style="margin:12px 0 8px">Войдите через Telegram — избранное, лимиты и подписка станут общими с ботом, ничего не пропадёт при смене телефона, а бот подскажет, что приготовить.</p><button class="btn ghost" data-tab-go="profile">Войти через Telegram</button>');
+      (ME&&ME.linked?'':'<p class="sub" style="margin:12px 0 8px">Войдите через Telegram — избранное, лимиты и поддержка станут общими с ботом, ничего не пропадёт при смене телефона, а бот подскажет, что приготовить.</p><button class="btn ghost" data-tab-go="profile">Войти через Telegram</button>');
     card.parentNode.insertBefore(d,card.nextSibling);
   }
   function resumePending(){
@@ -803,7 +803,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   // последний ввод анкеты помним на этом устройстве (на сервер не уходит): продукты, исключения, кухня, время и т.д.
   (function(){try{var o=JSON.parse(ls("form")||"{}");["mode","cuisine","meals","time","servings","portion","appliance","pref","exc","macro","only","useAll"].forEach(function(k){if(o[k]!==undefined&&o[k]!==null)F[k]=o[k];});}catch(e){}})();
   function saveForm(){try{ls("form",JSON.stringify(F));}catch(e){}}
-  // мягкая подсказка о следующем шаге: войти, попробовать тариф, подробнее о подписке
+  // мягкая подсказка о следующем шаге: войти, попробовать тариф, подробнее о поддержке
   function hintHTML(){
     var g=ME&&ME.hint;if(!g)return "";
     var b=g.action==="login"?'<button class="chip" data-tab-go="profile">Войти</button>':g.action==="trial"?'<button class="chip" data-gate-trial="1">Попробовать</button>':'<button class="chip" data-tab-go="settings">Подробнее</button>';
@@ -866,12 +866,19 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     runJob(call("POST",path,body),label,mode).then(function(res){finishJob(mode,res);}).catch(function(e){fail(e,"new");});
   }
   var LAST_RECIPE="";
+  var RECIPE_N=0;
+  function supportNudge(){
+    RECIPE_N++;
+    if(!ME||!ME.paywall||ME.plan==="premium"||RECIPE_N%4)return "";
+    var rub=99;try{rub=Math.min.apply(null,(ME.offers||[]).map(function(o){return o.rub;}).filter(function(x){return x>0;}));}catch(e){}
+    return '<div class="sub" style="margin:12px 0;text-align:center">💛 Нравится готовить с помощником? Поддержите проект (от '+rub+' ₽/мес) — откроем «Мою полку», PDF, корзину ВкусВилла и больше подборов.</div>';
+  }
   function showRecipe(res){
     LAST_RECIPE=res.text;
     try{ls("lastrecipe",JSON.stringify(res));}catch(e){}
         res.base=res.base||res.text;var sid="s"+Math.random().toString(36).slice(2,8);window.__r[sid]={base:res.base,res:res};
         warmShare(shareKey(res.title,res.text),res.title,res.text);
-        main.innerHTML='<h1>'+esc(res.title)+'</h1><div class="card" data-sc="'+sid+'" style="padding:4px 16px 16px">'+(res.card?'<img class="rcard" src="'+esc(res.card)+'" alt="" loading="lazy">':'')+scaleBar(res.text)+recipeHTML(res.text)+actions(res.title,res.text)+'</div>'+shoppingHTML(res.shopping,"Найти продукты в магазине","recipe")+hintHTML()+adSlot("inline")+'<button class="btn ghost" id="again">🍳 Подобрать ещё</button>';
+        main.innerHTML='<h1>'+esc(res.title)+'</h1><div class="card" data-sc="'+sid+'" style="padding:4px 16px 16px">'+(res.card?'<img class="rcard" src="'+esc(res.card)+'" alt="" loading="lazy">':'')+scaleBar(res.text)+recipeHTML(res.text)+actions(res.title,res.text)+'</div>'+shoppingHTML(res.shopping,"Найти продукты в магазине","recipe")+supportNudge()+hintHTML()+adSlot("inline")+'<button class="btn ghost" id="again">🍳 Подобрать ещё</button>';
         document.getElementById("again").onclick=function(){show("new");};
     SW.mount();
     if(Object.keys(TM).length)tmEnsureTick();
@@ -1156,7 +1163,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function kbN(x){return String(Math.round((x||0)*10)/10).replace(/\.0$/,"");}
   function kbMacro(f,g){var k=(g||0)/100;return Math.round(f.kcal100*k)+" ккал · Б "+kbN(f.p100*k)+" · Ж "+kbN(f.f100*k)+" · У "+kbN(f.c100*k);}
   function kbBadge(f){return f.verified?'✅ проверено':((f.source==="ai"||f.ai)?'🤖 оценка ИИ':'📚 справочник');}
-  function kbShowcase(){return '<div class="card pcard"><h2>📊 КБЖУ-справка</h2><p class="sub">Покажем калории и БЖУ на 100 г, на обычную порцию и на ваше количество. Например, гречка или яйцо.</p><p class="sub">Полная справка по любому продукту — в подписке «Повар».</p><button class="btn" data-gate="kbju">💎 Подписка</button></div>';}
+  function kbShowcase(){return '<div class="card pcard"><h2>📊 КБЖУ-справка</h2><p class="sub">Покажем калории и БЖУ на 100 г, на обычную порцию и на ваше количество. Например, гречка или яйцо.</p><p class="sub">Полная справка по любому продукту открывается за поддержку проекта.</p><button class="btn" data-gate="kbju">💛 Поддержать</button></div>';}
   function kbCard(f,q,ask,note){
     var grams=ask&&ask.grams?ask.grams:(f.grams||100);
     var qh=ask&&ask.grams?'<div class="cline"><span>'+esc(ask.title||q)+' ('+Math.round(ask.grams)+' г)</span><span class="sub">'+kbMacro(f,ask.grams)+'</span></div>':'';
@@ -1211,7 +1218,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function profileLoginHTML(m){
     var h='<div class="phead" style="margin-bottom:12px"><h1>Профиль</h1><button class="lcheck" data-tab-go="label">🔬 Проверить состав</button></div>';
     if(m.vk_app)h+='<div class="card pcard"><h2>Войти через ВКонтакте</h2><p class="sub" style="margin:0 0 10px">Подходит, если Telegram не открывается без VPN. Избранное и профиль сохранятся в вашем аккаунте.</p><div id="vk-btn"></div></div>';
-    h+='<div class="card pcard"><h2>Войдите через Telegram</h2><p class="sub" style="margin:0">Избранное и подписка станут общими с ботом и не пропадут при смене телефона. Пароль не нужен — подтверждаете одной кнопкой в Telegram.</p>'+
+    h+='<div class="card pcard"><h2>Войдите через Telegram</h2><p class="sub" style="margin:0">Избранное и поддержка станут общими с ботом и не пропадут при смене телефона. Пароль не нужен — подтверждаете одной кнопкой в Telegram.</p>'+
       '<div id="tg-btn"><a class="btn" data-link-go="1" href="#" role="button">Войти через Telegram</a></div><div id="link-wait"></div></div>';
     if(m.paywall)h+='<div class="card pcard">'+esc(m.status)+'</div>';
     h+='<button class="btn ghost" data-tab-go="help">Справка</button>';
@@ -1235,7 +1242,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       var h='<div class="phead" style="margin-bottom:12px"><h1>Профиль</h1><button class="lcheck" data-tab-go="label">🔬 Проверить состав</button></div>';
       if(!m.linked){
         if(m.vk_app)h+='<div class="card pcard"><h2>Войти через ВКонтакте</h2><p class="sub" style="margin:0 0 10px">Подходит, если Telegram не открывается без VPN. Избранное и профиль сохранятся в вашем аккаунте.</p><div id="vk-btn"></div></div>';
-        h+='<div class="card pcard"><h2>Войдите через Telegram</h2><p class="sub" style="margin:0">Избранное и подписка станут общими с ботом и не пропадут при смене телефона. Пароль не нужен — подтверждаете одной кнопкой в Telegram.</p>'+
+        h+='<div class="card pcard"><h2>Войдите через Telegram</h2><p class="sub" style="margin:0">Избранное и поддержка станут общими с ботом и не пропадут при смене телефона. Пароль не нужен — подтверждаете одной кнопкой в Telegram.</p>'+
           '<div id="tg-btn"><a class="btn" data-link-go="1" href="#" role="button">Войти через Telegram</a></div><div id="link-wait"></div></div>';
         if(m.paywall)h+='<div class="card pcard">'+esc(m.status)+'</div>';
         h+='<button class="btn ghost" data-tab-go="help">Справка</button>';
@@ -1264,15 +1271,15 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       return call("GET","/api/profile").then(function(p){
         h+=p.consent?settingsCards(p):consentCard(p);
         var pay=esc(m.status||"");
-        if(m.paywall&&m.plan!=="premium"&&m.trial)pay+='<button class="btn" data-gate-trial="1">Попробовать тариф «'+esc(m.name||"Повар")+'» '+(m.trial_days||7)+' дней бесплатно</button>';
-        if(m.pay_rub&&m.plan!=="premium")pay+='<h2 style="margin-top:12px">Оплатить подписку</h2><p class="sub" style="margin:0 0 4px">Картой или через СБП.</p>'+(m.pay_offers||[]).map(function(o){return '<button class="btn" data-pay="'+esc(o.key)+'">💳 '+esc(o.title)+' — '+o.rub+' ₽</button>';}).join("");
-        if(m.paywall&&m.plan!=="premium")pay+='<a class="btn ghost" href="'+botLink("pay")+'" target="_blank" rel="noopener">Оформить подписку в Telegram</a>';
+        if(m.paywall&&m.plan!=="premium"&&m.trial)pay+='<button class="btn" data-gate-trial="1">Попробовать удобные функции '+(m.trial_days||7)+' дней бесплатно</button>';
+        if(m.pay_rub&&m.plan!=="premium")pay+='<h2 style="margin-top:12px">Поддержать проект</h2><p class="sub" style="margin:0 0 4px">'+esc(m.stage_note||"")+' · картой или через СБП.</p>'+(m.pay_offers||[]).map(function(o){return '<button class="btn" data-pay="'+esc(o.key)+'">💛 '+esc(o.title)+' — '+o.rub+' ₽</button>';}).join("");
+        if(m.paywall&&m.plan!=="premium")pay+='<a class="btn ghost" href="'+botLink("pay")+'" target="_blank" rel="noopener">💛 Поддержать в Telegram</a>';
         if(m.paywall&&m.linked)pay+='<button class="btn ghost" data-tab-go="friends">🎁 Получить бесплатно</button>';
         pay+='<a class="btn ghost" href="/oplata" target="_blank" rel="noopener">Условия оплаты и возврата</a>';
         var sl=m.seller||{},sr=[["Самозанятый",sl.name],["ИНН",sl.inn],["Телефон",sl.phone],["Эл. почта",sl.email]].filter(function(x){return x[1];});
         if(sr.length)pay+='<p class="sub" style="margin:12px 0 0;font-size:14px">'+sr.map(function(x){return esc(x[0])+': '+esc(x[1]);}).join("<br>")+'</p>';
         h+=accordion("🏪 Магазины","оставьте те, где покупаете","",'<p class="sub" style="margin:10px 0 4px">В списках покупок будут только они. Хотя бы один должен остаться.</p>'+(m.stores||[]).map(function(x){return '<label class="opt"><input type="checkbox" data-store-toggle="'+esc(x.key)+'"'+(x.on?' checked':'')+'><span>'+esc(x.name)+'</span></label>';}).join(""),false);
-        h+=accordion("💎 Подписка и оплата","","",'<div style="padding-top:10px">'+pay+'</div>',false);
+        h+=accordion("💛 Поддержка проекта","","",'<div style="padding-top:10px">'+pay+'</div>',false);
         return (m.via==="vk"?linkCode():Promise.resolve(null)).then(function(L){
           var acc='<p class="sub" style="margin:10px 0 0">'+(m.both_linked?"Telegram и ВКонтакте уже привязаны: профиль общий, входить можно любым способом.":"Вход выполнен через "+(m.via==="vk"?"ВКонтакте":"Telegram")+".")+'</p>';
           if(m.via==="tg"&&m.vk_app&&!m.both_linked)acc+='<h2 style="margin-top:12px">Привязать ВКонтакте</h2><p class="sub" style="margin:0 0 10px">Тогда можно входить и через ВК, а профиль останется общим.</p><div id="vk-btn"></div>';
@@ -1530,16 +1537,16 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     var title,text,btns;
     if(!ME.linked){
       title="Войдите, чтобы продолжить";
-      text="Вход бесплатный: он сохраняет избранное и лимиты на всех ваших устройствах. После входа можно попробовать тариф «"+esc(name)+"» "+days+" дней бесплатно.";
+      text="Вход бесплатный: он сохраняет избранное и лимиты на всех ваших устройствах. После входа можно попробовать удобные функции "+days+" дней бесплатно.";
       btns='<button class="btn" data-gate-login="1">Войти</button>';
     } else if(ME.trial){
-      title="Попробуйте тариф «"+esc(name)+"» бесплатно";
-      text="Эта функция входит в тариф «"+esc(name)+"». Подключим его на "+days+" дней без оплаты, чтобы вы могли познакомиться со всеми функциями."+(price?" Потом: "+esc(price)+".":"");
+      title="Попробуйте удобные функции бесплатно";
+      text="Функция открывается за поддержку проекта. Включим её на "+days+" дней без оплаты, чтобы вы познакомились с удобными функциями."+(price?" Потом: "+esc(price)+".":"");
       btns='<button class="btn" data-gate-trial="1">Попробовать '+days+' дней бесплатно</button>';
     } else {
-      title="Функция тарифа «"+esc(name)+"»";
-      text=(price?"Тариф «"+esc(name)+"»: "+esc(price)+". ":"")+"Он открывает все функции и больше подборов каждый день.";
-      btns='<a class="btn" href="'+botLink("pay")+'" target="_blank" rel="noopener">Оформить в Telegram</a>';
+      title="Функция за поддержку проекта";
+      text=(price?"Поддержка проекта: "+esc(price)+". ":"")+"В благодарность открываются удобные функции и больше подборов каждый день.";
+      btns='<a class="btn" href="'+botLink("pay")+'" target="_blank" rel="noopener">💛 Поддержать в Telegram</a>';
     }
     var d=document.createElement("div");d.id="gate";d.className="sheet-bg";
     d.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="gate-t"><h2 id="gate-t">'+title+'</h2><p class="sub">'+text+'</p>'+btns+'<button class="btn ghost" data-gate-close="1">Не сейчас</button></div>';
@@ -1547,7 +1554,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     var f=d.querySelector(".btn");if(f)f.focus();
   }
   document.addEventListener("keydown",function(e){if(e.key==="Escape")closeGate();if(e.key==="Enter"&&e.target&&e.target.id==="bk-q"){BK.q=e.target.value||"";BK.page=0;show("book");}});
-  (function(){var q=new URLSearchParams(location.search).get("pay");if(q){dropQuery();setTimeout(function(){toast(q==="ok"?"Платёж принят. Подписка включится в течение минуты.":"Оплата не прошла или была отменена.");},900);}})();
+  (function(){var q=new URLSearchParams(location.search).get("pay");if(q){dropQuery();setTimeout(function(){toast(q==="ok"?"Спасибо! Функции откроются в течение минуты.":"Оплата не прошла или была отменена.");},900);}})();
   document.addEventListener("change",function(ev){var s=ev.target&&ev.target.closest&&ev.target.closest("[data-bk]");if(!s)return;BK[s.getAttribute("data-bk")]=s.value;BK.page=0;show("book");});
 
   // ---- список покупок: галочки «куплено» (помним на устройстве 12 часов) ----
@@ -1589,8 +1596,8 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       '<label class="opt"><input type="checkbox" data-feat="diary"'+(on("diary")?' checked':'')+'><span>Дневник питания</span></label>'+
       '<label class="opt"><input type="checkbox" data-feat="weight"'+(on("weight")?' checked':'')+'><span>Вес и график</span></label>'+
       '<label class="opt"><input type="checkbox" data-feat="macro"'+(on("macro")?' checked':'')+'><span>Цель по калориям и БЖУ</span></label>'+
-      '<label class="opt'+(p.never_allowed?'':' locked')+'"><input type="checkbox" data-feat="shelf"'+(on("shelf")?' checked':'')+'><span>Полка: что уже есть дома'+(p.never_allowed?'':' '+lockIc()+'тариф «'+esc(ME.name||"Повар")+'»')+'</span></label>'+
-      '<label class="opt'+(p.never_allowed?'':' locked')+'"><input type="checkbox" data-feat="never"'+(on("never")?' checked':'')+'><span>Исключить продукты навсегда'+(p.never_allowed?'':' '+lockIc()+'тариф «'+esc(ME.name||"Повар")+'»')+'</span></label>',true);
+      '<label class="opt'+(p.never_allowed?'':' locked')+'"><input type="checkbox" data-feat="shelf"'+(on("shelf")?' checked':'')+'><span>Полка: что уже есть дома'+(p.never_allowed?'':' '+lockIc()+'за поддержку')+'</span></label>'+
+      '<label class="opt'+(p.never_allowed?'':' locked')+'"><input type="checkbox" data-feat="never"'+(on("never")?' checked':'')+'><span>Исключить продукты навсегда'+(p.never_allowed?'':' '+lockIc()+'за поддержку')+'</span></label>',true);
     if(on("macro")||on("diary")||on("weight")){
       var g='';
       if(on("macro")||on("diary"))g+='<h2 style="margin-top:12px">Цель на день</h2><div class="goalgrid"><div><label for="pf-kcal">Калории</label><input type="text" inputmode="numeric" id="pf-kcal" value="'+(p.kcal||"")+'"></div><div><label for="pf-protein">Белки, г</label><input type="text" inputmode="numeric" id="pf-protein" value="'+(p.protein||"")+'"></div><div><label for="pf-fat">Жиры, г</label><input type="text" inputmode="numeric" id="pf-fat" value="'+(p.fat||"")+'"></div><div><label for="pf-carb">Углеводы, г</label><input type="text" inputmode="numeric" id="pf-carb" value="'+(p.carb||"")+'"></div></div><p class="sub" style="margin:8px 0 0">Здесь цель в граммах. Подставляется на шаге «Цель по КБЖУ» и видна в дневнике. В процентах можно задать ниже, в «Свой ориентир БЖУ».</p><button class="btn" data-pf-save="macro">Сохранить</button>';
@@ -1809,7 +1816,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       call("POST","/api/feedback",{kind:val("fb-kind"),text:ft,contact:val("fb-contact")}).then(function(){toast("Спасибо! Сообщение отправлено");document.getElementById("fb-text").value="";b.disabled=false;}).catch(function(e){b.disabled=false;alert(e.message);});return;}
     if(b=t.closest("[data-gate-close]")){closeGate();return;}
     if(b=t.closest("[data-gate-login]")){closeGate();show("profile");return;}
-    if(b=t.closest("[data-gate-trial]")){b.disabled=true;call("POST","/api/trial").then(function(){closeGate();return loadMe();}).then(function(){toast("Тариф «"+((ME&&ME.name)||"Повар")+"» подключён");show(cur);}).catch(function(e){b.disabled=false;alert(e.message);});return;}
+    if(b=t.closest("[data-gate-trial]")){b.disabled=true;call("POST","/api/trial").then(function(){closeGate();return loadMe();}).then(function(){toast("Функции «"+((ME&&ME.name)||"Повар")+"» открыты");show(cur);}).catch(function(e){b.disabled=false;alert(e.message);});return;}
     if(b=t.closest("[data-gate]")){gateOpen(b.getAttribute("data-gate"));return;}
     if(b=t.closest("[data-buy-reset]")){var bx=b.closest(".storeitems");ls("buy","{}");Array.prototype.forEach.call(bx.querySelectorAll("[data-buy]"),function(c){c.checked=false;var it=c.closest(".item");if(it)it.classList.remove("done");});buyRecount(bx);return;}
     if(b=t.closest("[data-consent]")){b.disabled=true;call("POST","/api/profile/consent").then(profileReload).catch(function(e){b.disabled=false;alert(e.message);});return;}
@@ -1817,7 +1824,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       call("PUT","/api/profile",body).then(function(){toast("Сохранил");return profileReload();}).catch(function(e){alert(e.message);});return;}
     if(b=t.closest("[data-weight-add]")){call("POST","/api/weight",{kg:val("pf-kg")}).then(profileReload).catch(function(e){alert(e.message);});return;}
     if(b=t.closest("[data-weight-del]")){call("DELETE","/api/weight?day="+encodeURIComponent(b.getAttribute("data-weight-del"))).then(profileReload).catch(function(e){alert(e.message);});return;}
-    if(b=t.closest("[data-del-all]")){if(confirm("Удалить исключённые продукты, цели, вес, дневник, полку и согласие? Избранное и подписка останутся."))call("DELETE","/api/profile/data").then(profileReload).catch(function(e){alert(e.message);});return;}
+    if(b=t.closest("[data-del-all]")){if(confirm("Удалить исключённые продукты, цели, вес, дневник, полку и согласие? Избранное и поддержка останутся."))call("DELETE","/api/profile/data").then(profileReload).catch(function(e){alert(e.message);});return;}
     if(b=t.closest(".acc-head")){var c=b.parentNode,o=c.classList.toggle("open");b.setAttribute("aria-expanded",o);if(o){var wk=c.getAttribute("data-warm"),wr=wk&&window.__r[wk];if(wr)warmShare(wk,wr.title,wr.text);if(c.querySelector(".step"))SW.mount();}else if(!document.querySelector(".acc.open .step"))SW.unmount();return;}
     if(b=t.closest(".step")){b.classList.toggle("checked",b.querySelector("input").checked);return;}
     if(b=t.closest(".tab")){show(b.getAttribute("data-tab"));return;}
@@ -1997,7 +2004,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
       }
       var uq=new URLSearchParams(location.search),rfq=uq.get("ref"),tq=uq.get("test");
       if(rfq){call("POST","/api/ref",{ref:rfq}).catch(function(){});dropQuery();}
-      if(tq){dropQuery();return call("POST","/api/preview/claim",{code:tq}).then(function(j){toast(j.mode==="account"?"🧪 Чистый аккаунт: подписка как будто включена":"🧪 Чистый гость: подписка как будто включена");},function(e){alert(e.message);}).then(loadMe).then(function(){show("new");});}
+      if(tq){dropQuery();return call("POST","/api/preview/claim",{code:tq}).then(function(j){toast(j.mode==="account"?"🧪 Чистый аккаунт: поддержка как будто включена":"🧪 Чистый гость: поддержка как будто включена");},function(e){alert(e.message);}).then(loadMe).then(function(){show("new");});}
       var rcq=null;try{rcq=new URLSearchParams(location.search).get("rc");}catch(e){}
       if(rcq){dropQuery();           // рецепт прислали ссылкой: сохраняем в «Любимые»
         return call("POST","/api/favorites/from-share",{id:rcq}).then(function(j){toast("⭐ «"+j.title+"» в Любимых");cacheFavs();},function(e){toast(e.message);})

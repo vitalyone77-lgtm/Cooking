@@ -22,8 +22,10 @@ from aiogram.types import Update, CallbackQuery, Message, Chat, User
 import config
 config.ADMIN_PASSWORD, config.PARTNER_PASSWORD, config.WEB_SECRET = "owner-pass-1", "partner-pass-1", "secret-x"
 config.LIMITS_FREE = "recipe=3/1,daymenu=1/7,week=0/3,missing=2/1,photo=1/1"
-DEFAULT_PLANS = "month=30:290:220,year=365:2900:2200"
-check_default = DEFAULT_PLANS in open("config.py", encoding="utf-8").read() and DEFAULT_PLANS in open(".env.example", encoding="utf-8").read()
+DEFAULT_PLANS = "month=30:99:65,year=365:790:525"
+check_default = ("PRICE_LADDER" in open("config.py", encoding="utf-8").read()
+                 and "PRICE_LADDER" in open(".env.example", encoding="utf-8").read())
+config.PRICE_LADDER = False             # тест ручного режима: цены из PREMIUM_PLANS, а не из расписания
 config.PREMIUM_PLANS = DEFAULT_PLANS      # на сервере в .env могут стоять старые цены, а админка их всё равно перекрывает
 import accounts
 import plans
@@ -46,8 +48,9 @@ U = 880001
 
 # ---------- цены ----------
 offers = {o["key"]: o for o in plans.offers()}
-check("цены по умолчанию записаны в config.py и .env.example", check_default)
-check("цены по умолчанию: 290 ₽ в месяц, 2900 ₽ в год", offers["month"]["rub"] == 290 and offers["year"]["rub"] == 2900 and offers["year"]["days"] == 365, str(offers))
+check("расписание цен и ручной режим описаны в config.py и .env.example", check_default)
+check("ручные цены: 99 ₽ в месяц, 790 ₽ в год", offers["month"]["rub"] == 99 and offers["year"]["rub"] == 790 and offers["year"]["days"] == 365, str(offers))
+check("звёзды ручного режима: 65 и 525", offers["month"]["stars"] == 65 and offers["year"]["stars"] == 525, str(offers))
 
 # ---------- данные профиля ----------
 check("без согласия данных нет", accounts.consent_get(U) is False)
@@ -122,7 +125,7 @@ with TestClient(web_api.app) as cl:
     me = cl.get("/api/me", headers=h1).json()
     check("гость: функции тарифа закрыты, пробный не предлагается", me["feat"]["pdf"] is False and me["feat"]["memory"] is False and me["trial"] is False and me["linked"] is False, str(me)[:300])
     check("гость: меню на день закрыто лимитом 0", me["left"]["daymenu"][1] == 0 and me["left"]["recipe"][1] >= 1, str(me["left"]))
-    check("сайт знает цены и имя тарифа", me["name"] == "Повар" and {o["rub"] for o in me["offers"]} == {290, 2900} and me["trial_days"] == 7, str(me.get("offers")))
+    check("сайт знает цены и имя тарифа", me["name"] == "Повар" and {o["rub"] for o in me["offers"]} == {99, 790} and me["trial_days"] == 7, str(me.get("offers")))
     check("гость не запускает пробный период", cl.post("/api/trial", headers=h1).status_code == 403)
     check("гостю профиль закрыт", cl.get("/api/profile", headers=h1).status_code == 403)
     check("нажатие на замок учитывается", cl.post("/api/gate", json={"feature": "pdf"}, headers=h1).status_code == 200
@@ -231,8 +234,7 @@ async def main():
     check("меню: «По фото продуктов» стоит сразу после аюрведы", flat.index("📷 По фото продуктов") == flat.index("🍛 Аюрведа") + 1, str(rows))
     check("меню без функции — как раньше, без этого пункта", all("фото" not in x.text for r in K.cuisine_kb().inline_keyboard for x in r))
     await botmod.dp.feed_update(b, cb("fridge:start"))
-    p = last(s, "AnswerCallbackQuery")
-    check("функция выключена — понятный отказ", p and "недоступна" in (p.get("text") or ""), str(p))
+    check("фото-функция открыта всем: сразу инструкция", any("попали в кадр" in t for t in texts(s)), str(texts(s)[-1:]))
     accounts.settings_set({"FEATURE_ROLLOUT": {"photo_recipe": "all", "photo_shelf": "off", "voice": "off"}}, "test")
     plans.reload()
     await botmod.dp.feed_update(b, cb("fridge:start"))

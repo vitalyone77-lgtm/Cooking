@@ -41,7 +41,7 @@ def upsell_kb(uid) -> InlineKeyboardMarkup | None:
     b = InlineKeyboardBuilder()
     if plans.trial_available(uid):
         b.button(text=f"🎁 Попробовать {int(plans.cfg('TRIAL_DAYS') or 0)} дней бесплатно", callback_data="pf:trial")
-    b.button(text="💎 Подписка", callback_data="pf:sub")
+    b.button(text="💛 Поддержать проект", callback_data="pf:sub")
     b.adjust(1)
     return b.as_markup()
 
@@ -62,14 +62,14 @@ async def spend_gate(callback: CallbackQuery, spent, why: str) -> bool:
 async def _need_memory(callback: CallbackQuery) -> bool:
     if plans.has_feature(callback.message.chat.id, "memory"):
         return True
-    await callback.answer("Эта функция — в тарифе «Повар» 💎", show_alert=True)
+    await callback.answer("Эта функция открывается за поддержку проекта 💛", show_alert=True)
     return False
 
 
 async def _need_shelf(callback: CallbackQuery) -> bool:
     uid = callback.message.chat.id
     if not plans.has_feature(uid, "memory"):
-        await callback.answer("Эта функция — в тарифе «Повар» 💎", show_alert=True)
+        await callback.answer("Эта функция открывается за поддержку проекта 💛", show_alert=True)
         return False
     if not plans.shelf_on(uid):
         await callback.answer("Включите «Полку» в разделе «⚙️ Функции» профиля", show_alert=True)
@@ -92,7 +92,7 @@ def _profile_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     lines.append(f"🔔 Напоминания: {'включены' if reminders_enabled(uid) else 'выключены'} · 📊 итог недели: {'включён' if digest.enabled(uid) else 'выключен'}")
     if consent:
         lines.append("")
-        lines.append(f"🚫 Исключённые продукты: {g['never'] or 'нет'}" + ("" if mem else "  🔒 тариф «Повар»"))
+        lines.append(f"🚫 Исключённые продукты: {g['never'] or 'нет'}" + ("" if mem else "  🔒 за поддержку"))
         lines.append(f"🎯 Цель на день: {accounts.goal_text(uid) or 'не задана'}")
     else:
         lines += ["", "ℹ️ " + accounts.CONSENT_TEXT]
@@ -100,7 +100,7 @@ def _profile_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
               "_ИИ может ошибаться: проверяйте рецепты и готовность блюд._"]
     rows: list[list[tuple[str, str]]] = []
     if consent:
-        rows.append([("🚫 Исключить продукты" if mem else "💎 Исключить продукты", "pf:never"), ("🎯 Цели и вес", "pf:goals")])
+        rows.append([("🚫 Исключить продукты" if mem else "💛 Исключить продукты", "pf:never"), ("🎯 Цели и вес", "pf:goals")])
         rows.append([("🏪 Магазины", "pf:stores")] + ([("🏠 Моя полка", "pf:shelf")] if shelf_on else []))
     else:
         rows.append([("✅ Согласен", "pf:consent")])
@@ -108,7 +108,7 @@ def _profile_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     if plans.paywall():
         if plans.trial_available(uid):
             rows.append([("🎁 Попробовать бесплатно", "pf:trial")])
-        rows.append([("💎 Подписка", "pf:sub"), ("🎟 Промокод", "pf:promo")])
+        rows.append([("💛 Поддержать проект", "pf:sub"), ("🎟 Промокод", "pf:promo")])
     devs = accounts.devices_of(uid)
     rows.append([("🔕 Напоминания" if reminders_enabled(uid) else "🔔 Напоминания", "pf:rem"),
                  ("🔕 Итог недели" if digest.enabled(uid) else "📊 Итог недели", "pf:dg")])
@@ -445,8 +445,8 @@ async def profile_trial(callback: CallbackQuery, state: FSMContext):
         await callback.answer("Пробный период уже использован", show_alert=True)
         return
     usage.event("trial_start", uid)
-    await callback.answer(f"🎁 Подключил тариф «{plans.PREMIUM_NAME}» на {int(plans.cfg('TRIAL_DAYS') or 0)} дней: "
-                          "можно попробовать все функции приложения.", show_alert=True)
+    await callback.answer(f"🎁 Включил удобные функции «{plans.PREMIUM_NAME}» в благодарность на {int(plans.cfg('TRIAL_DAYS') or 0)} дней: "
+                          "можно попробовать всё.", show_alert=True)
     await show_profile(callback, state, edit=True, settings=True)
 
 
@@ -586,7 +586,7 @@ async def profile_delete_ask(callback: CallbackQuery):
     b.adjust(1)
     await callback.answer()
     await callback.message.edit_text(
-        "Удалить исключённые продукты, цель КБЖУ, вес, дневник, полку и согласие? Избранное и подписка останутся.",
+        "Удалить исключённые продукты, цель КБЖУ, вес, дневник, полку и согласие? Избранное и поддержка останутся.",
         reply_markup=b.as_markup(), parse_mode=None)
 
 
@@ -609,12 +609,12 @@ def _fts_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     mem = plans.has_feature(uid, "memory")
     b = InlineKeyboardBuilder()
     for key, label in FEATURE_LABELS.items():
-        mark = "✅" if key in g["feats"] else ("💎" if key in NEEDS_MEMORY and not mem else "⬜")
+        mark = "✅" if key in g["feats"] else ("💛" if key in NEEDS_MEMORY and not mem else "⬜")
         b.button(text=f"{mark} {label}", callback_data=f"pf:ft:{key}")
     b.button(text="⬅️ Профиль", callback_data="pf:back")
     b.adjust(1)
     return ("⚙️ Функции профиля\n\nНажмите, чтобы включить или выключить. Ничего не включается само: данные сохраняются "
-            "только для включённых функций.\n💎 значит, что функция входит в тариф «Повар»."), b.as_markup()
+            "только для включённых функций.\n💛 значит, что функция открывается за поддержку проекта."), b.as_markup()
 
 
 @router.callback_query(F.data == "pf:fts")
@@ -635,7 +635,7 @@ async def fts_toggle(callback: CallbackQuery):
         await callback.answer()
         return
     if key in NEEDS_MEMORY and not plans.has_feature(uid, "memory"):
-        await callback.answer("Эта функция — в тарифе «Повар» 💎", show_alert=True)
+        await callback.answer("Эта функция открывается за поддержку проекта 💛", show_alert=True)
         return
     feats = set(accounts.goals_get(uid)["feats"])
     feats ^= {key}
@@ -739,7 +739,7 @@ async def profile_site(callback: CallbackQuery):
     b.button(text="🌐 Открыть сайт (вход выполнен)", url=f"{config.WEB_APP_URL.rstrip('/')}/?login={code}")
     await callback.message.answer(
         "Ссылка одноразовая и действует 10 минут — не пересылайте её никому.\n\n"
-        "Профиль, избранное, полка и подписка на сайте будут те же, что здесь. "
+        "Профиль, избранное, полка и поддержка на сайте будут те же, что здесь. "
         "Если откроете сайт в другом браузере — нажмите там «Войти через Telegram».",
         reply_markup=b.as_markup(), parse_mode=None)
 
@@ -792,7 +792,7 @@ async def link_confirm(callback: CallbackQuery):
     await callback.answer()
     if dev:
         await callback.message.edit_text("✅ Готово! Сайт привязан к вашему профилю — избранное, профиль, полка и "
-                                         "подписка теперь общие. Можно вернуться в браузер.", parse_mode=None)
+                                         "поддержка теперь общие. Можно вернуться в браузер.", parse_mode=None)
     else:
         await callback.message.edit_text("😔 Ссылка для входа устарела. Нажмите «Войти через Telegram» на сайте ещё раз.",
                                          parse_mode=None)
@@ -814,11 +814,16 @@ async def unlink_all(callback: CallbackQuery, state: FSMContext):
 # ---------- подписка и оплата ----------
 
 def _sub_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
-    lines = ["💎 *Подписка*", "", plans.status_text(uid), "",
-             "Что даёт подписка:",
-             f"• {plans.limits_of('premium').get('recipe', (0, 1))[0]} блюд в день, меню на день и планы на 3 дня",
-             "• замены продуктов, проверка состава, корзина ВкусВилла с ценами, PDF",
-             "• полка и исключение продуктов, сайт без рекламы", ""]
+    offers = plans.offers()
+    stage = " · ".join(f"{o['title']}: {o['rub']} ₽" for o in offers if o["rub"])
+    lines = ["💛 *Поддержать проект*", "", plans.status_text(uid), "",
+             "Проект живёт на поддержку. Спасибо, что помогаете ему развиваться.", "",
+             "Что открывается в благодарность:",
+             "• увеличенные лимиты на подбор рецептов, меню на день, фото холодильника и проверку состава",
+             "• замены продуктов, корзина ВкусВилла с ценами, PDF",
+             "• полка и исключение продуктов, «Под меня», свой список покупок, КБЖУ-справка", ""]
+    if stage:
+        lines.append(f"💛 {plans.stage_label()}: {stage}")
     b = InlineKeyboardBuilder()
     b.button(text="🎁 Получить бесплатно", callback_data="pf:fr")
     for o in plans.offers():
@@ -827,7 +832,7 @@ def _sub_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
         if config.PAYMENT_PROVIDER_TOKEN and o["rub"]:
             b.button(text=f"💳 {o['title']} — {o['rub']} ₽", callback_data=f"pf:buy:rub:{o['key']}")
         if payanyway.enabled() and o["rub"]:
-            b.button(text=f"💳 Картой или СБП: {o['title']} — {o['rub']} ₽", callback_data=f"pf:pw:{o['key']}")
+            b.button(text=f"💛 Картой или СБП: {o['title']} — {o['rub']} ₽", callback_data=f"pf:pw:{o['key']}")
     chk = plans.check_offer()
     if payanyway.enabled() and chk and plans.is_tester(uid):
         b.button(text=f"🧪 {chk['title']} — {chk['rub']} ₽", callback_data=f"pf:pw:{chk['key']}")
@@ -862,12 +867,12 @@ async def sub_open(callback: CallbackQuery, state: FSMContext):
 
 def _friends_view(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     ln, st = referrals.links(uid), referrals.stats(uid)
-    lines = [f"🎁 «{plans.PREMIUM_NAME}» бесплатно за друзей", "", "Поделитесь своей ссылкой:"] + ["• " + r for r in referrals.rules()]
+    lines = [f"🎁 Удобные функции в подарок за друзей", "", "Поделитесь своей ссылкой:"] + ["• " + r for r in referrals.rules()]
     lines += ["", f"Пришло друзей: {st['friends']}, оплатили: {st['paid']}, начислено дней: {st['days']}.", f"Недель можно получить ещё: {st['weeks_left']}.", "",
               f"Ссылка на сайт, работает без VPN:\n{ln['site']}", "", f"Ссылка на бота:\n{ln['bot']}"]
     share = f"https://t.me/share/url?url={quote(ln['site'], safe='')}&text={quote(referrals.SHARE_TEXT, safe='')}"
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📤 Поделиться", url=share)],
-                                                                   [InlineKeyboardButton(text="⬅️ Подписка", callback_data="pf:sub")]])
+                                                                   [InlineKeyboardButton(text="⬅️ Поддержка", callback_data="pf:sub")]])
 
 
 @router.callback_query(F.data == "pf:fr")
@@ -892,11 +897,11 @@ async def sub_pay_pw(callback: CallbackQuery):
     await callback.answer()
     usage.event("pay_start", uid)
     b = InlineKeyboardBuilder()
-    b.button(text="💳 Перейти к оплате", url=(config.WEB_APP_URL or "https://menu.ymayaka.ru").rstrip("/") + "/pay/" + order["id"])
-    b.button(text="⬅️ Подписка", callback_data="pf:sub")
+    b.button(text="💛 Перейти к оплате", url=(config.WEB_APP_URL or "https://menu.ymayaka.ru").rstrip("/") + "/pay/" + order["id"])
+    b.button(text="⬅️ Поддержка", callback_data="pf:sub")
     b.adjust(1)
-    await ui.show(callback, f"Оплата: {order['title']}, {order['amount']} ₽.\n\nНажмите кнопку, оплатите картой или через СБП. Подписка включится сама "
-                  "в течение минуты, я напишу сюда. Ссылка действует сутки.", b.as_markup(), mode="edit")
+    await ui.show(callback, f"Поддержка проекта: {order['title']}, {order['amount']} ₽.\n\nНажмите кнопку, оплатите картой или через СБП. "
+                  "Функции откроются сами в течение минуты, я напишу сюда. Ссылка действует сутки.", b.as_markup(), mode="edit")
 
 
 @router.callback_query(F.data.startswith("pf:buy:"))
@@ -909,7 +914,7 @@ async def sub_buy(callback: CallbackQuery):
     await callback.answer()
     payload = f"sub:{key}:{callback.message.chat.id}"
     title = f"Кухонный помощник — {o['title'].lower()}"
-    desc = f"Полный доступ на {o['days']} дн.: больше блюд, меню на день и планы, замены, корзина с ценами, PDF."
+    desc = f"Поддержка проекта на {o['days']} дн.: удобные функции в благодарность — больше подборов, меню, замены, корзина с ценами, PDF."
     if method == "stars":
         if not config.PAYMENT_STARS_ENABLED:
             return
@@ -939,7 +944,7 @@ async def pre_checkout(query: PreCheckoutQuery):
     # Telegram ждёт ответ не дольше 10 секунд — только быстрая проверка, без сети
     parsed = _parse_payload(query.invoice_payload)
     if not parsed:
-        await query.answer(ok=False, error_message="Тариф устарел — откройте «Подписку» заново.")
+        await query.answer(ok=False, error_message="Цена обновилась — откройте экран поддержки заново.")
         return
     # Счёт живёт долго: заплатить по цене намного ниже нынешней нельзя, небольшая разница от смены курса не
     # мешает. Допуск 5% — как у автообновления цены звёзд по курсу ЦБ (stars_rate: обновляет раз в день,
@@ -948,9 +953,9 @@ async def pre_checkout(query: PreCheckoutQuery):
     # РУБЛИ ВООБЩЕ НЕ ПРОВЕРЯЛИСЬ раньше — старый счёт после повышения цены принимался по старой цене без
     # всякого допуска.
     want = parsed[0]["stars"] if query.currency == "XTR" else parsed[0]["rub"] * 100
-    if want and query.total_amount < want * 0.95:
+    if want and not (want * 0.95 <= query.total_amount <= want * 1.05):
         label = f"{parsed[0]['stars']} звёзд" if query.currency == "XTR" else f"{parsed[0]['rub']} ₽"
-        await query.answer(ok=False, error_message=f"Цена обновилась: {label}. Откройте «Подписку» заново.")
+        await query.answer(ok=False, error_message=f"Цена обновилась: {label}. Откройте экран поддержки заново.")
         return
     await query.answer(ok=True)
 
@@ -961,7 +966,7 @@ async def payment_done(message: Message):
     parsed = _parse_payload(sp.invoice_payload)
     if not parsed:
         logger.error("Оплата с непонятным payload %r", sp.invoice_payload)
-        await message.answer("Оплата получена, но тариф не определился. Мы уже разбираемся и включим подписку вручную.", parse_mode=None)
+        await message.answer("Оплата получена, но тариф не определился. Мы уже разбираемся и включим функции вручную.", parse_mode=None)
         for admin in config.ADMIN_TG_IDS:                # деньги списаны, подписка не выдана: без этого сообщения об этом никто не узнает
             try:
                 await message.bot.send_message(admin, f"⚠️ Оплата не зачислена автоматически: {sp.total_amount} {sp.currency}, {sp.invoice_payload}, пользователь {message.chat.id}", parse_mode=None)
@@ -973,7 +978,7 @@ async def payment_done(message: Message):
     if until is None:
         return        # этот платёж уже зачислен (повторная доставка)
     usage.event("payment", uid)
-    await message.answer(f"🎉 Спасибо! Подписка действует до {time.strftime('%d.%m.%Y', time.localtime(until))}.",
+    await message.answer(f"🎉 Спасибо за поддержку! Функции открыты до {time.strftime('%d.%m.%Y', time.localtime(until))}.",
                          parse_mode=None)
     for admin in config.ADMIN_TG_IDS:
         try:
@@ -990,7 +995,7 @@ async def cmd_paysupport(message: Message, state: FSMContext):
     await state.set_state(FeedbackForm.text)
     await state.update_data(fb_kind="q", fb_pay=True)
     await message.answer("💬 Вопрос по оплате или возврату: напишите одним сообщением, что случилось и когда вы платили "
-                         "(сумма и способ — картой или звёздами). Сообщение сразу уйдёт владельцу, ответ придёт сюда. Статус подписки — /profile.",
+                         "(сумма и способ — картой или звёздами). Сообщение сразу уйдёт владельцу, ответ придёт сюда. Статус поддержки — /profile.",
                          reply_markup=_cancel_kb_help(), parse_mode=None)
 
 

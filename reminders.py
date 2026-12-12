@@ -182,11 +182,11 @@ async def trial_nudge_job(bot) -> None:
         accounts.sess_set(key, {"ts": now})
         accounts.sess_mark_forever(key)
         name = plans.PREMIUM_NAME
-        text = (f"Пробный период тарифа «{name}» закончился. Рецепты и книга остаются доступны с дневными лимитами. "
-                f"Чтобы вернуть план на 3 дня, PDF и больше рецептов в день, оформите подписку." if ended else
-                f"Пробный период тарифа «{name}» закончится {time.strftime('%d.%m', time.localtime(until))}. "
-                "Если функции пригодились, подписку можно оформить заранее, срок сложится.")
-        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💎 Подписка", callback_data="pf:sub")]])
+        text = (f"Пробный период удобных функций закончился. Рецепты и книга остаются доступны с дневными лимитами. "
+                f"Если проект был полезен, его можно поддержать — вернутся план на 3 дня, PDF и больше рецептов в день." if ended else
+                f"Пробный период удобных функций закончится {time.strftime('%d.%m', time.localtime(until))}. "
+                "Если функции пригодились, проект можно поддержать заранее, срок сложится.")
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💛 Поддержать", callback_data="pf:sub")]])
         try:
             await bot.send_message(int(uid), text, reply_markup=kb, parse_mode=None)
             usage.event("nudge_end" if ended else "nudge_soon", uid)

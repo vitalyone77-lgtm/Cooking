@@ -34,9 +34,16 @@ EDITABLE = {
     "PREMIUM_FEATURES": ("owner", list),
     "TRIAL_DAYS": ("owner", int),
     "PREMIUM_PLANS": ("owner", str),
+    "PRICE_LADDER": ("owner", bool),
     "STARS_AUTO": ("owner", bool),
     "FEATURE_ROLLOUT": ("owner", dict),
     "TESTER_IDS": ("owner", list),
+    "PREMIUM_TEXT_MONTH": ("owner", int),
+    "PREMIUM_PHOTO_MONTH": ("owner", int),
+    "PREMIUM_TEXT_DAILY": ("owner", int),
+    "FREE_TEXT_MONTH": ("owner", int),
+    "FREE_PHOTO_MONTH": ("owner", int),
+    "FREE_MONTHLY_POOL": ("owner", int),
 }
 SETTINGS_TTL = 15
 _cache: dict = {"ts": 0.0, "data": {}}
@@ -96,6 +103,50 @@ PREMIUM_NAME = "Повар"
 PLAN_TITLES = {"open": "Полный доступ", "free": "Бесплатный", "premium": PREMIUM_NAME, "anon": "Без входа"}
 KIND_TITLES = {"recipe": "блюд в день", "daymenu": "меню на день", "week": "планов на 3 дня", "missing": "замен продуктов",
                "photo": "фото (рецепт или полка)", "label": "проверок состава"}
+
+# ---------- автоматическая лестница цен ----------
+# Первые участники получают низкую цену без публичного таймера повышения: в интерфейсе только
+# подпись текущего этапа. Даты — по Москве. Ручное переопределение: админка → «Цены по расписанию»
+# (PRICE_LADDER=false) и поля PREMIUM_PLANS.
+MSK = 3 * 3600
+PRICE_STAGES = (
+    {"start": "2026-12-12", "end": "2027-03-12", "month": (99, 65), "year": (790, 525),
+     "label": "Стартовая цена для первых участников"},
+    {"start": "2027-03-12", "end": "2027-09-12", "month": (149, 100), "year": (1199, 800),
+     "label": "Специальная цена раннего доступа"},
+    {"start": "2027-09-12", "end": None, "month": (199, 135), "year": (1499, 1000),
+     "label": "Поддержка развития проекта"},
+)
+
+
+def _msk_ts(day: str) -> float:
+    """Начало календарного дня по Москве в секундах эпохи."""
+    y, m, d = (int(x) for x in day.split("-"))
+    import calendar
+    return float(calendar.timegm((y, m, d, 0, 0, 0)) - MSK)
+
+
+def price_stage(now: float | None = None) -> dict:
+    """Текущий этап лестницы: {start, end, month, year, label}."""
+    ts = time.time() if now is None else now
+    for st in PRICE_STAGES:
+        if ts >= _msk_ts(st["start"]) and (st["end"] is None or ts < _msk_ts(st["end"])):
+            return st
+    return PRICE_STAGES[0] if ts < _msk_ts(PRICE_STAGES[0]["start"]) else PRICE_STAGES[-1]
+
+
+def stage_label(now: float | None = None) -> str:
+    return price_stage(now)["label"]
+
+
+def _ladder_offers(now: float | None = None) -> list[dict]:
+    st = price_stage(now)
+    out = []
+    for key, days, pair in (("month", 30, st["month"]), ("year", 365, st["year"])):
+        out.append({"key": key, "days": days, "rub": pair[0], "stars": pair[1],
+                    "title": {30: "Месяц", 365: "Год"}.get(days, f"{days} дней")})
+    return out
+
 # новые функции: включаются по шагам — сначала тестировщикам, потом подписке или всем
 NEW_FEATURES = {"voice": "🎙 Голосовой ввод (продукты, пожелания, полка)",
                 "photo_recipe": "📷 Рецепт по фото холодильника",
@@ -106,7 +157,6 @@ ROLLOUT_LEVELS = {"off": "выключено", "testers": "тестировщи�
 DEFAULT_ROLLOUT = {"kbju": "premium"}
 FEATURE_TITLES = {"memory": "Исключение продуктов и полка",
                   "pdf": "PDF для чтения без интернета", "cart": "Корзина ВкусВилла с ценами",
-                  "noads": "Сайт без рекламы",
                   "tailor": "«🎯 Под меня»: рецепт из книги под ваши исключения, цель и пожелания",
                   "mylist": "📝 Свой список покупок с галочками — отправить и отмечать вместе",
                   "kbju": "📊 КБЖУ-справка: калории и БЖУ на 100 г, порцию и ваше количество"}
@@ -234,12 +284,14 @@ def kbju_on(uid) -> bool:
 
 
 def can_upsell(uid) -> bool:
-    """Есть ли смысл показывать «Оформить подписку» (подписка включена и её ещё нет)."""
+    """Есть ли смысл показывать «Поддержать проект» (подписка включена и её ещё нет)."""
     return paywall_for(uid) and plan_of(uid) != "premium"
 
 
-def offers() -> list[dict]:
-    """[{key, days, rub, stars, title}] из PREMIUM_PLANS."""
+def offers(now: float | None = None) -> list[dict]:
+    """[{key, days, rub, stars, title}] из расписания цен или PREMIUM_PLANS (ручной режим)."""
+    if cfg("PRICE_LADDER"):
+        return _ladder_offers(now)
     out = []
     for part in (cfg("PREMIUM_PLANS") or "").split(","):
         if "=" not in part:
@@ -377,23 +429,24 @@ def next_step(uid) -> dict | None:
     if plan_of(uid) == "premium":
         return None
     if trial_available(uid):
-        return {"text": f"Можно {int(cfg('TRIAL_DAYS'))} дней бесплатно попробовать все функции тарифа «{PREMIUM_NAME}».", "action": "trial"}
-    return {"text": f"В тарифе «{PREMIUM_NAME}» больше рецептов в день и все функции.", "action": "sub"}
+        return {"text": f"Можно {int(cfg('TRIAL_DAYS'))} дней бесплатно попробовать удобные функции в благодарность.", "action": "trial"}
+    return {"text": "Если проект полезен, его можно поддержать — откроются удобные функции и больше подборов.", "action": "sub"}
 
 
 def locked_text(what: str, uid) -> str:
     """Текст при нажатии на функцию, которой нет в текущем тарифе."""
-    extra = f" Можно {int(cfg('TRIAL_DAYS'))} дней попробовать бесплатно: Профиль → Настройки → Подписка." if trial_available(uid) else " Профиль → Настройки → Подписка."
-    return f"{what}: доступно в тарифе «{PREMIUM_NAME}».{extra}"
+    extra = (f" Можно {int(cfg('TRIAL_DAYS'))} дней попробовать бесплатно: Профиль → Настройки → Поддержать проект."
+             if trial_available(uid) else " Профиль → Настройки → Поддержать проект.")
+    return f"Программа «{PREMIUM_NAME}»: {what} открывается за поддержку проекта.{extra}"
 
 
 def status_text(uid) -> str:
     plan = plan_of(uid)
     if plan == "open":
-        return "💎 Сейчас все функции открыты для всех."
+        return "💛 Сейчас все функции открыты для всех."
     if plan == "premium":
         until = accounts.premium_until(uid)
-        return f"💎 Тариф «{PREMIUM_NAME}» действует до {time.strftime('%d.%m.%Y', time.localtime(until))}."
-    lim = limits_of("free")
+        return f"💛 Программа «{PREMIUM_NAME}»: функции открыты до {time.strftime('%d.%m.%Y', time.localtime(until))}. Спасибо за поддержку проекта!"
+    lim = limits_of("anon" if plan == "anon" else "free")
     parts = [f"{KIND_TITLES[k]}: {n}" + (f" за {d} дн." if d > 1 else "") for k, (n, d) in lim.items() if k in KIND_TITLES]
     return "🆓 Бесплатный план — " + "; ".join(parts) + "."

@@ -115,10 +115,10 @@ async def main():
     check("в книге под рецептом «🎯 Под меня»", f"tl:o:{bid}" in kb and "🎯 Под меня" in kb)
     s.calls.clear()
     await botmod.dp.feed_update(b, upd(FREE, f"bk:v:{bid}"))
-    check("без подписки кнопка с 💎", "💎 Под меня" in str([d.get("reply_markup") for n, d in s.calls if n == "SendMessage"][-1]))
+    check("без подписки кнопка с 💛", "💛 Под меня" in str([d.get("reply_markup") for n, d in s.calls if n == "SendMessage"][-1]))
     s.calls.clear()
     await botmod.dp.feed_update(b, upd(FREE, f"tl:o:{bid}"))
-    check("без подписки: объяснение и кнопка подписки, ИИ не спрошен", any("в подписке" in t for t in texts(s)) and not seen)
+    check("без подписки: объяснение и поддержка проекта, ИИ не спрошен", any("за поддержку проекта" in t for t in texts(s)) and not seen)
 
     s.calls.clear()
     await botmod.dp.feed_update(b, upd(PRO, f"tl:o:{bid}"))

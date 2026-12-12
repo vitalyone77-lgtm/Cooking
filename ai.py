@@ -8,6 +8,7 @@ OpenRouter. Это нужно, чтобы сбой/пустой ответ од�
 рецепт на самом деле обычный (курица+рис и т.п.) — раньше при пустом ответе Groq пользователь
 просто получал "не получилось составить рецепт", хотя вторая попытка почти всегда срабатывает.
 """
+import contextvars
 import logging
 import httpx
 
@@ -16,6 +17,14 @@ import profile_ctx
 from prompts import SYSTEM_PROMPT, build_user_prompt
 
 logger = logging.getLogger(__name__)
+
+# Скрытая экономика (usage._set_cheap): после месячного запаса текстовые подборы платящего идут по
+# бесплатному каскаду — Groq → OpenRouter :free → DeepSeek только при сбое. Контекст задачи, не глобально.
+CHEAP = contextvars.ContextVar("cooking_cheap", default=False)
+
+
+def set_cheap(on: bool) -> None:
+    CHEAP.set(bool(on))
 
 
 class _Truncated(RuntimeError):
@@ -38,6 +47,8 @@ def provider_chain() -> list[tuple[str, str]]:
     free = [("openrouter", m) for m in config.OPENROUTER_FREE_MODELS if config.OPENROUTER_API_KEY]
     groq = [("groq", config.GROQ_MODEL)] if config.GROQ_API_KEY else []
     deep = [("deepseek", config.DEEPSEEK_MODEL)] if config.DEEPSEEK_API_KEY else []
+    if CHEAP.get():
+        return groq + free + deep
     if mode == "auto":
         return deep + groq + free
     if mode == "openrouter":
