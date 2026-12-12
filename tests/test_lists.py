@@ -428,6 +428,7 @@ check("людям не показываются технические подр�
 
 # ---------- посты о функциях по расписанию ----------
 config.VK_SECTION_PHOTOS = ""       # проверяем запасной путь через function_photo, а не обложки из .env
+config.VK_GROUP_ID = 123456         # числовой id: тест не ходит в ВК за номером сообщества
 _posted = []
 
 
@@ -525,7 +526,7 @@ check("гостю: войти", plans.next_step("w1")["action"] == "login")
 plans.plan_of = lambda u: "free"
 plans.trial_available = lambda u: True
 check("вошёл: попробовать бесплатно", plans.next_step("1")["action"] == "trial" and "бесплатно" in plans.next_step("1")["text"])
-check("нажатие на закрытое: тариф и как попробовать", "доступно в тарифе «Повар»" in plans.locked_text("PDF", "1") and "бесплатно" in plans.locked_text("PDF", "1"))
+check("нажатие на закрытое: программа и как попробовать", "«Повар»" in plans.locked_text("PDF", "1") and "поддержку проекта" in plans.locked_text("PDF", "1") and "бесплатно" in plans.locked_text("PDF", "1"))
 plans.trial_available = lambda u: False
 check("пробный использован: о подписке", plans.next_step("1")["action"] == "sub")
 plans.plan_of = lambda u: "premium"

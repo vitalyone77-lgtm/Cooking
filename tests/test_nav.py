@@ -87,7 +87,7 @@ check("2. нет очистки адреса без hash",
 cfg = open(os.path.join(PROJ, "config.py"), encoding="utf-8").read()
 c = re.search(r'os\.getenv\("PREMIUM_FEATURES",\s*"([^"]+)"\)', cfg)
 default = set((c.group(1) if c else "").split(","))
-want = {"memory", "pdf", "cart", "noads", "tailor", "mylist", "kbju"}
+want = {"memory", "pdf", "cart", "tailor", "mylist", "kbju"}
 check("3. дефолт PREMIUM_FEATURES совпадает с продом", default == want,
       f"{sorted(default)} / {sorted(want)}")
 

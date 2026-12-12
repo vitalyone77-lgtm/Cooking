@@ -95,6 +95,7 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
     <p class="note">Telegram id через запятую или с новой строки (свой id можно узнать у @userinfobot). Тестировщикам видны функции в режиме «тестировщики», а когда подписка включена — у них полный доступ бесплатно.</p>
     <textarea id="s-testers" rows="3" style="width:100%;max-width:520px" placeholder="123456789, 987654321"></textarea>
     <h2>Цены</h2>
+    <label class="row" style="margin-bottom:8px"><input type="checkbox" id="s-price-ladder"> <strong>Цены по расписанию</strong> <span class="note" id="s-ladder-note"></span></label>
     <label class="row" style="margin-bottom:8px"><input type="checkbox" id="s-stars-auto"> <strong>Цену в звёздах считать по курсу</strong> <span class="note" id="s-stars-note"></span></label>
     <div class="tbl"><table><thead><tr><th>Код</th><th>Дней</th><th>₽</th><th>⭐ звёзд</th><th></th></tr></thead><tbody id="s-offers"></tbody></table></div>
     <div class="row" style="margin-top:8px"><button id="add-offer">+ тариф</button><span class="note">Пробный период: <input type="number" id="s-trial" min="0" max="60"> дней (включается сам при первом упоре в лимит, 0 — без пробного)</span></div>
@@ -128,7 +129,7 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
       <input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" required>
       <button class="pri">Загрузить</button><div class="err" id="ae"></div>
     </form>
-    <p class="note">Если в месте несколько активных баннеров — показываются случайно. Подписчикам реклама не показывается, если «без рекламы» отмечено в подписке.</p>
+    <p class="note">Если в месте несколько активных баннеров — показываются случайно. Реклама показывается всем: «без рекламы» больше не входит в поддержку проекта.</p>
   </section>
 
   <section data-s="msgs" class="hide">
@@ -205,6 +206,8 @@ function renderSettings(st){
   $("p-role").textContent=owner?"Вы владелец — можно менять всё. Изменения доходят до бота и сайта примерно за 15 секунд.":
     "Вы партнёр: доступ только для просмотра. Менять настройки, цены и функции может владелец.";
   $("s-paywall").checked=st.paywall;$("s-paywall").disabled=!owner;
+  $("s-price-ladder").checked=!!st.price_ladder;$("s-price-ladder").disabled=!owner;
+  $("s-ladder-note").textContent="— "+st.stage_note+". Цены и звёзды меняются по календарю; чтобы задать свои, снимите галочку.";
   $("s-stars-auto").checked=st.stars_auto;$("s-stars-auto").disabled=!owner;$("s-stars-note").textContent="— раз в день по курсу ЦБ"+(st.stars_usd?" ("+st.stars_usd.toFixed(2)+" ₽ за доллар)":"")+", если цена разошлась больше чем на 5%. Чтобы ввести звёзды вручную, снимите галочку.";
   var kinds=["recipe","daymenu","week","missing","photo"];
   $("s-limits").innerHTML=kinds.map(function(k){return '<tr><td>'+esc(st.kind_titles[k]||k)+'</td>'+["anon","free","premium"].map(function(p){var v=(st.limits[p]||{})[k]||[0,1];
@@ -215,6 +218,8 @@ function renderSettings(st){
     Object.keys(st.rollout_levels).map(function(l){return '<option value="'+l+'"'+(st.rollout[f]===l?" selected":"")+'>'+esc(st.rollout_levels[l])+'</option>';}).join("")+'</select></td></tr>';}).join("");
   $("s-testers").value=(st.testers||[]).join(", ");
   $("s-offers").innerHTML=st.offers.map(offerRow).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#s-offers input"),function(i){i.disabled=!owner||!!st.price_ladder;});
+  $("add-offer").disabled=!owner||!!st.price_ladder;
   $("s-trial").value=st.trial_days;
   $("s-promo").innerHTML=(st.promo||[]).map(function(p){return promoRow(p.code,p);}).join("");
   $("s-cap").value=st.daily_cap;$("s-anon").value=st.anon_cap;$("s-ip").value=st.ip_cap;$("s-share").value=st.partner_share;
@@ -307,7 +312,7 @@ function collect(){
   var rollout={};Array.prototype.forEach.call(document.querySelectorAll("[data-roll]"),function(s){rollout[s.getAttribute("data-roll")]=s.value;});
   var body={limits:limits,offers:offers,promo:promo,rollout:rollout,testers:$("s-testers").value,trial_days:parseInt($("s-trial").value||"0",10),
     features:Array.prototype.filter.call(document.querySelectorAll("[data-feat]"),function(i){return i.checked;}).map(function(i){return i.getAttribute("data-feat");})};
-  if(ROLE==="owner"){body.stars_auto=$("s-stars-auto").checked;body.paywall=$("s-paywall").checked;body.daily_cap=parseInt($("s-cap").value,10);body.anon_cap=parseInt($("s-anon").value,10);body.ip_cap=parseInt($("s-ip").value,10);body.partner_share=parseInt($("s-share").value,10);}
+  if(ROLE==="owner"){body.stars_auto=$("s-stars-auto").checked;body.price_ladder=$("s-price-ladder").checked;body.paywall=$("s-paywall").checked;body.daily_cap=parseInt($("s-cap").value,10);body.anon_cap=parseInt($("s-anon").value,10);body.ip_cap=parseInt($("s-ip").value,10);body.partner_share=parseInt($("s-share").value,10);}
   return body;
 }
 function loadMsgs(){

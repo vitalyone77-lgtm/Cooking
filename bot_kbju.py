@@ -74,12 +74,12 @@ def showcase_text() -> str:
             continue
         f = found[0]
         lines.append(f"• {f['name']}: {_m(foods.nutrition(f, 100))} на 100 г; порция — {foods.portion_kcal(f)} ккал.")
-    lines += ["", "Полная справка по любому продукту — в подписке «Повар»."]
+    lines += ["", "Полная справка по любому продукту открывается за поддержку проекта."]
     return "\n".join(lines)
 
 
 def _upsell_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💎 Подписка", callback_data="pf:sub")],
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💛 Поддержать", callback_data="pf:sub")],
                                                   [InlineKeyboardButton(text="⬅️ Профиль", callback_data="pf:main")]])
 
 
@@ -130,7 +130,7 @@ async def kbju_add(callback: CallbackQuery):
     uid = callback.message.chat.id
     if not plans.kbju_on(uid):
         usage.event("gate_kbju", uid)
-        await callback.answer("КБЖУ-справка — в подписке", show_alert=True)
+        await callback.answer("КБЖУ-справка открывается за поддержку проекта", show_alert=True)
         return
     try:
         _, _, fid, grams = callback.data.split(":", 3)

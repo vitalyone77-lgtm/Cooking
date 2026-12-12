@@ -140,19 +140,29 @@ LIMITS_OPEN = os.getenv("LIMITS_OPEN", f"recipe={WEB_LIMIT_RECIPE}/1,daymenu={WE
 LIMITS_FREE = os.getenv("LIMITS_FREE", "recipe=3/1,daymenu=1/7,week=0/3,missing=2/1,photo=1/1")
 LIMITS_PREMIUM = os.getenv("LIMITS_PREMIUM", "recipe=6/1,daymenu=2/1,week=1/2,missing=10/1,photo=5/1")
 LIMITS_ANON = os.getenv("LIMITS_ANON", "recipe=1/1,daymenu=0/1,week=0/3,missing=1/1,photo=0/1")   # сайт без входа
-# Функции только для подписки (при PAYWALL_ENABLED): memory (полка — продукты, которые уже есть дома), pdf, cart (корзина ВкусВилла с ценами), noads (сайт без рекламы), tailor («Под меня»), mylist (свой список покупок), kbju (КБЖУ-справка)
-PREMIUM_FEATURES = [x.strip() for x in os.getenv("PREMIUM_FEATURES", "memory,pdf,cart,noads,tailor,mylist,kbju").split(",") if x.strip()]
+# Функции только для подписки (при PAYWALL_ENABLED): memory (полка - продукты, которые уже есть дома), pdf, cart (корзина ВкусВилла с ценами), tailor («Под меня»), mylist (свой список покупок), kbju (КБЖУ-справка)
+PREMIUM_FEATURES = [x.strip() for x in os.getenv("PREMIUM_FEATURES", "memory,pdf,cart,tailor,mylist,kbju").split(",") if x.strip()]
 # Новые функции — кому включены: off (никому), testers (только тестировщикам), premium (подписке), all (всем).
-# voice — голосовой ввод, photo_recipe — рецепт по фото холодильника, photo_shelf — полка по фото
-FEATURE_ROLLOUT = os.getenv("FEATURE_ROLLOUT", "voice=testers,photo_recipe=testers,photo_shelf=testers")
+# voice — голосовой ввод, photo_recipe — рецепт по фото холодильника, photo_shelf — полка по фото.
+# Фото-функции открыты всем: бесплатный лимит 1/день и бонус за поддержку до 5/день должны работать у всех.
+FEATURE_ROLLOUT = os.getenv("FEATURE_ROLLOUT", "voice=testers,photo_recipe=all,photo_shelf=all")
 # Тестировщики: Telegram id через запятую — им видны функции в режиме testers и полный доступ при подписке
 TESTER_IDS = [x.strip() for x in os.getenv("TESTER_IDS", "").split(",") if x.strip().lstrip("-").isdigit()]
 VISION_MODEL = os.getenv("VISION_MODEL", "deepseek-v4-flash-vision-exp")   # DeepSeek с картинками
 STT_MODEL = os.getenv("STT_MODEL", "whisper-large-v3-turbo")              # распознавание голоса (Groq)
 VOICE_DAILY = _env_num("VOICE_DAILY", 30, int)                          # голосовых в сутки на человека
 TRIAL_DAYS = _env_num("TRIAL_DAYS", 7, int)     # пробный полный доступ — включается сам при первом упоре в лимит
-# Тарифы: имя=дни:цена_в_рублях:цена_в_звёздах
-PREMIUM_PLANS = os.getenv("PREMIUM_PLANS", "month=30:290:220,year=365:2900:2200")
+# Тарифы: имя=дни:цена_в_рублях:цена_в_звёздах. При PRICE_LADDER=true цены берутся из расписания
+# plans.PRICE_STAGES, а эти значения — ручной запасной вариант (админка может выключить расписание).
+PREMIUM_PLANS = os.getenv("PREMIUM_PLANS", "month=30:99:65,year=365:790:525")
+PRICE_LADDER = os.getenv("PRICE_LADDER", "true").lower() == "true"
+# Скрытая защита себестоимости (fair-use). В витрине — «увеличенные лимиты», без обещания точных цифр.
+PREMIUM_TEXT_MONTH = _env_num("PREMIUM_TEXT_MONTH", 100, int)      # текстовых подборов в месяц на основном приоритете
+PREMIUM_PHOTO_MONTH = _env_num("PREMIUM_PHOTO_MONTH", 20, int)     # фото в месяц без снижения дневного лимита
+PREMIUM_TEXT_DAILY = _env_num("PREMIUM_TEXT_DAILY", 3, int)        # потолок рецептов в день после месячного запаса
+FREE_TEXT_MONTH = _env_num("FREE_TEXT_MONTH", 25, int)             # личный месячный потолок бесплатного аккаунта
+FREE_PHOTO_MONTH = _env_num("FREE_PHOTO_MONTH", 5, int)
+FREE_MONTHLY_POOL = _env_num("FREE_MONTHLY_POOL", 1500, int)       # общий месячный запас бесплатных генераций проекта
 # Оплата: Telegram Stars работают без договора; рубли — через платёжный сервис (данные пришлют позже):
 # PAYMENT_PROVIDER_TOKEN — токен из @BotFather → Payments (ЮKassa и др.) для счёта прямо в боте;
 PAYMENT_STARS_ENABLED = os.getenv("PAYMENT_STARS_ENABLED", "true").lower() == "true"
@@ -166,7 +176,7 @@ SELLER_NAME = os.getenv("SELLER_NAME", "").strip()
 SELLER_INN = os.getenv("SELLER_INN", "").strip()
 SELLER_PHONE = os.getenv("SELLER_PHONE", "").strip()
 SELLER_EMAIL = os.getenv("SELLER_EMAIL", "").strip()
-STARS_AUTO = os.getenv("STARS_AUTO", "true").lower() == "true"     # цену в звёздах считать от рублей по курсу ЦБ (stars_rate.py)
+STARS_AUTO = os.getenv("STARS_AUTO", "false").lower() == "true"    # цену в звёздах считать от рублей по курсу ЦБ (stars_rate.py); по умолчанию выключено: звёзды фиксированы в расписании
 STAR_USD = _env_num("STAR_USD", 0.013, float)                    # сколько долларов получаем за звезду при выводе
 PAYANYWAY_CHECK_RUB = _env_num("PAYANYWAY_CHECK_RUB", 0, int)   # служебный тариф для проверки новой платёжки настоящими деньгами: 0 — нет его ни у кого
 PAYANYWAY_SIGN_FORM = os.getenv("PAYANYWAY_SIGN_FORM", "1")   # 0 — не подписывать форму оплаты (на счёте самозанятого подпись формы не включена, с подписью Монета отвечает «Неправильная подпись»)

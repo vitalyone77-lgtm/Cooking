@@ -11,6 +11,7 @@
 Сайт и бот — разные процессы, поэтому счётчик в отдельном файле SQLite (режим WAL), который видят оба.
 """
 import contextvars
+import calendar
 import os
 import sqlite3
 import threading
@@ -29,7 +30,13 @@ _ready = False
 
 CAP_TEXT = ("😔 Дневной запас подборов закончился. Приходите завтра. Сохранённые меню и избранное открываются как обычно.")
 ANON_CAP_TEXT = ("😔 Запас подборов для сайта без входа на сегодня закончился. Войдите в профиль, и подборы снова будут доступны.")
-TRIAL_TEXT = ("🎁 Лимиты на сегодня закончились, поэтому я подключил вам тариф «Повар» на {days} дней бесплатно, чтобы вы познакомились со всеми функциями.")
+TRIAL_TEXT = ("🎁 Лимиты на сегодня закончились, поэтому я включил вам удобные функции программы «{name}» в благодарность "
+              "на {days} дней, чтобы вы познакомились с ними.")
+MONTH_TEXT = ("Общий запас бесплатных запросов на этот месяц уже исчерпан. Вы можете дождаться обновления 1-го числа "
+              "или поддержать развитие проекта — в благодарность откроем увеличенные лимиты и удобные функции без ожидания 💛")
+POOL_TEXT = MONTH_TEXT
+TEXT_KINDS = ("recipe", "daymenu", "week", "weekday", "missing")
+PHOTO_KINDS = ("photo", "label")
 
 
 class _KeepOpen(sqlite3.Connection):
@@ -67,6 +74,8 @@ def _conn():
         c.execute("CREATE INDEX IF NOT EXISTS events_ts ON events(ts, name)")
         if "ip" not in {r[1] for r in c.execute("PRAGMA table_info(gens)")}:
             c.execute("ALTER TABLE gens ADD COLUMN ip TEXT")
+        if "pay" not in {r[1] for r in c.execute("PRAGMA table_info(gens)")}:
+            c.execute("ALTER TABLE gens ADD COLUMN pay INTEGER DEFAULT 0")   # 1 — платящий: не входит в общий бесплатный пул
         c.execute("CREATE INDEX IF NOT EXISTS gens_acc ON gens(uid, kind, ts)")
         c.execute("CREATE INDEX IF NOT EXISTS gens_ip ON gens(ip, ts)")
         c.commit()
@@ -105,6 +114,61 @@ def msk_midnight(days_back: int = 0) -> float:
     return now - (now % 86400) - days_back * 86400 - MSK
 
 
+def month_start(now: float | None = None) -> float:
+    """Начало календарного месяца по Москве."""
+    t = time.time() if now is None else now
+    y, m = time.gmtime(t + MSK)[:2]
+    return float(calendar.timegm((y, m, 1, 0, 0, 0)) - MSK)
+
+
+def month_count(uid, kinds=None, pay: int | None = None) -> int:
+    """Сколько генераций у человека в этом календарном месяце (можно ограничить видами/платностью)."""
+    sql, args = "SELECT COUNT(*) FROM gens WHERE uid=? AND ts >= ?", [str(uid), month_start()]
+    if kinds:
+        sql += " AND kind IN (" + ",".join("?" * len(kinds)) + ")"
+        args += list(kinds)
+    if pay is not None:
+        sql += " AND COALESCE(pay, 0)=?"
+        args.append(pay)
+    return _count(sql, args)
+
+
+def pool_used() -> int:
+    """Бесплатные генерации всего проекта за месяц (для общего месячного запаса)."""
+    return _count("SELECT COUNT(*) FROM gens WHERE ts >= ? AND COALESCE(pay, 0)=0", (month_start(),))
+
+
+def effective_limit(uid, kind: str) -> tuple[int, int] | None:
+    """Лимит с учётом скрытого fair-use: после месячного запаса дневной потолок мягко снижается."""
+    import plans
+    lim = plans.limit(uid, kind)
+    if not lim or plans.plan_of(uid) != "premium":
+        return lim
+    if kind in TEXT_KINDS and month_count(uid, TEXT_KINDS) >= int(plans.cfg("PREMIUM_TEXT_MONTH")):
+        if kind == "recipe":
+            return min(lim[0], int(plans.cfg("PREMIUM_TEXT_DAILY"))), lim[1]
+    if kind in PHOTO_KINDS and month_count(uid, PHOTO_KINDS) >= int(plans.cfg("PREMIUM_PHOTO_MONTH")):
+        return min(lim[0], 1), lim[1]
+    return lim
+
+
+def _monthly_refusal(uid, kind: str) -> str:
+    """Личный месячный запас бесплатного аккаунта и общий пул проекта. Пусто — можно продолжать."""
+    import plans
+    plan = plans.plan_of(uid)
+    if plan not in ("free", "anon"):
+        return ""
+    if plan == "free":
+        if kind in TEXT_KINDS and month_count(uid, TEXT_KINDS) >= int(plans.cfg("FREE_TEXT_MONTH")):
+            return MONTH_TEXT
+        if kind in PHOTO_KINDS and month_count(uid, PHOTO_KINDS) >= int(plans.cfg("FREE_PHOTO_MONTH")):
+            return MONTH_TEXT
+    pool = int(plans.cfg("FREE_MONTHLY_POOL") or 0)
+    if pool > 0 and pool_used() >= pool:
+        return POOL_TEXT
+    return ""
+
+
 def total_today() -> int:
     return _count("SELECT COUNT(*) FROM gens WHERE ts >= ?", (msk_midnight(),))
 
@@ -115,13 +179,13 @@ def cap_reached() -> bool:
     return cap > 0 and total_today() >= cap
 
 
-def log(src: str, uid, kind: str, ip: str | None = None) -> int:
+def log(src: str, uid, kind: str, ip: str | None = None, pay: int = 0) -> int:
     with _lock:
         c = _conn()
         try:
             with c:
-                return c.execute("INSERT INTO gens(src, uid, kind, ts, ip) VALUES (?, ?, ?, ?, ?)",
-                                 (src, str(uid), kind, time.time(), ip)).lastrowid
+                return c.execute("INSERT INTO gens(src, uid, kind, ts, ip, pay) VALUES (?, ?, ?, ?, ?, ?)",
+                                 (src, str(uid), kind, time.time(), ip, int(pay or 0))).lastrowid
         finally:
             c.close()
 
@@ -138,8 +202,7 @@ def used(uid, kind: str, days: int = 1) -> int:
 
 def left(uid, kind: str) -> tuple[int, int, int] | None:
     """(осталось, всего, за сколько дней) — для счётчика «осталось сегодня»; None — без ограничения."""
-    import plans
-    lim = plans.limit(uid, kind)
+    lim = effective_limit(uid, kind)
     if not lim:
         return None
     n, days = lim
@@ -166,7 +229,7 @@ def _refusal(uid, kind: str, n: int, days: int) -> str:
     if n == 0:
         what = {"daymenu": "Меню на день", "week": "План на 3 дня", "photo": "Распознавание фото", "label": "Проверка состава"}.get(kind, "Эта функция")
         return (f"{what} доступно после входа в профиль" if anon
-                else f"{what} — в подписке 💎")
+                else f"{what} открывается за поддержку проекта 💛")
     if days == 1:
         text = "Лимит подборов на сегодня исчерпан. Приходите завтра. Готовые меню и избранное открываются как обычно."
     elif kind == "week":
@@ -176,7 +239,7 @@ def _refusal(uid, kind: str, n: int, days: int) -> str:
     if anon and plans.paywall_for(uid):
         text += " Войдите в профиль, и подборов станет больше."
     elif plans.can_upsell(uid):
-        text += " С подпиской 💎 — больше подборов каждый день."
+        text += " Если проект полезен, его можно поддержать — подборов станет больше 💛"
     return text
 
 
@@ -210,7 +273,8 @@ def try_spend(uid, kind: str, src: str, ip: str | None = None) -> tuple[int | No
     anon = plans.is_anon(uid)
     anon_cap = int(plans.cfg("DAILY_GEN_CAP_ANON")) if anon else 0
     ip_cap = int(plans.cfg("WEB_IP_DAILY_GENS")) if anon else 0
-    lim = plans.limit(uid, kind)
+    lim = effective_limit(uid, kind)
+    month_why = _monthly_refusal(uid, kind)
 
     def checked(limit) -> tuple[int | None, str]:
         """Под _lock: только счётчики этой базы. -> (id, "") записано; (None, текст) отказ; (None, "limit") упёрлись в лимит тарифа.
@@ -221,7 +285,9 @@ def try_spend(uid, kind: str, src: str, ip: str | None = None) -> tuple[int | No
         c.execute("BEGIN IMMEDIATE")
         try:
             why = ""
-            if cap > 0 and q("SELECT COUNT(*) FROM gens WHERE ts >= ?", (msk_midnight(),)) >= (cap * 3 // 2 if premium else cap):
+            if month_why:
+                why = month_why
+            elif cap > 0 and q("SELECT COUNT(*) FROM gens WHERE ts >= ?", (msk_midnight(),)) >= (cap * 3 // 2 if premium else cap):
                 why = CAP_TEXT
             elif anon_cap > 0 and q("SELECT COUNT(*) FROM gens WHERE uid LIKE 'w%' AND ts >= ?", (msk_midnight(),)) >= anon_cap:
                 why = ANON_CAP_TEXT
@@ -233,7 +299,8 @@ def try_spend(uid, kind: str, src: str, ip: str | None = None) -> tuple[int | No
             if why:
                 c.rollback()
                 return None, why
-            rid = c.execute("INSERT INTO gens(src, uid, kind, ts, ip) VALUES (?, ?, ?, ?, ?)", (src, uid, kind, time.time(), ip)).lastrowid
+            rid = c.execute("INSERT INTO gens(src, uid, kind, ts, ip, pay) VALUES (?, ?, ?, ?, ?, ?)",
+                            (src, uid, kind, time.time(), ip, 1 if premium else 0)).lastrowid
             c.commit()
             return rid, ""
         except BaseException:
@@ -242,20 +309,36 @@ def try_spend(uid, kind: str, src: str, ip: str | None = None) -> tuple[int | No
 
     with _lock:
         rid, why = checked(lim)
-    if rid or why != "limit":
-        return rid, why
+    if rid:
+        _set_cheap(uid, premium, kind)
+        return rid, ""
+    if why != "limit":
+        return None, why
     until = plans.maybe_start_trial(uid)                 # первый упор в лимит: пробный период (база аккаунтов, вне _lock)
-    lim2 = plans.limit(uid, kind) if until else None
+    lim2 = effective_limit(uid, kind) if until else None
     if lim2:
         with _lock:
             rid, why = checked(lim2)
         if rid:
             event("trial_start", uid)
-            return rid, TRIAL_TEXT.format(days=plans.cfg("TRIAL_DAYS"))
+            _set_cheap(uid, True, kind)
+            return rid, TRIAL_TEXT.format(days=plans.cfg("TRIAL_DAYS"), name=plans.PREMIUM_NAME)
         if why != "limit":
             return None, why
     event(f"limit_{kind}", uid)
     return None, _refusal(uid, kind, lim[0], lim[1])
+
+
+def _set_cheap(uid, premium: bool, kind: str) -> None:
+    """Скрытая экономика: после месячного запаса текстовые подборы платящего идут по бесплатному каскаду моделей."""
+    try:
+        import ai
+        import plans
+        cheap = bool(premium and kind in TEXT_KINDS
+                     and month_count(uid, TEXT_KINDS) > int(plans.cfg("PREMIUM_TEXT_MONTH")))
+        ai.set_cheap(cheap)
+    except Exception:  # noqa: BLE001 — экономика не должна ломать подбор
+        pass
 
 
 # Попытки, списанные внутри тяжёлой кнопки (OneHeavyAtATime ставит список на время обработки). Пока кнопка работает,

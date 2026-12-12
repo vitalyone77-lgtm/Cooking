@@ -325,7 +325,7 @@ async def view_recipe(callback: CallbackQuery):
         markup.inline_keyboard.append(_vote_row(r["id"], book.votes([r["id"]], uid)[r["id"]]))
         import plans
         import tailor
-        markup.inline_keyboard.append([InlineKeyboardButton(text=("🎯 Под меня" if plans.has_feature(uid, tailor.FEATURE) else "💎 Под меня"),
+        markup.inline_keyboard.append([InlineKeyboardButton(text=("🎯 Под меня" if plans.has_feature(uid, tailor.FEATURE) else "💛 Под меня"),
                                                             callback_data=f"tl:o:{r['id']}"),
                                        InlineKeyboardButton(text="📖 К книге", callback_data="bk:l:0")])
     await callback.message.answer(r["text"] + "\n\n" + " ".join(r["tags"]), reply_markup=markup)
@@ -384,7 +384,7 @@ async def tailor_open(callback: CallbackQuery, state: FSMContext):
         usage.event("gate_tailor", uid)
         await callback.answer()
         await callback.message.answer(
-            "💎 «Под меня» — в подписке «Повар».\n\nБот переделает любой рецепт из книги под вас: уберёт то, что вы не едите, "
+            "💛 «Под меня» открывается за поддержку проекта.\n\nБот переделает любой рецепт из книги под вас: уберёт то, что вы не едите, "
             "подгонит порцию под вашу цель по калориям и учтёт пожелания словами («без лука», «на 4 порции», «в мультиварке»).",
             reply_markup=upsell_kb(uid), parse_mode=None)
         return

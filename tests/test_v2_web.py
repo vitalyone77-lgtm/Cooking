@@ -126,10 +126,7 @@ with TestClient(web_api.app) as cl:
           and cl.get("/api/me", headers=h1).json()["memory"] is False)
     accounts.grant_days(TG, 30, "payment")
     check("с подпиской — PDF доступен", cl.post("/api/pdf", json={"items": [{"title": "a", "text": "b"}]}, headers=h1).status_code in (200, 501))
-    with web_api.web_db.db() as c:
-        c.execute("INSERT INTO ads(slot,title,image,url,active,created) VALUES('top','t','x.png','https://e.x',1,0)")
-    check("с подпиской — без рекламы", cl.get("/api/ad", params={"slot": "top"}, headers=h1).json()["ad"] is None
-          and cl.get("/api/ad", params={"slot": "top"}, headers=h2).json()["ad"] is not None)
+    check("рекламы на сайте нет: витрина её не обещает", "Сайт без рекламы" not in open("web/index.html", encoding="utf-8").read())
     config.PAYWALL_ENABLED = False
 
     # защита: лимит на IP для сайта без входа, частота запросов

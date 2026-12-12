@@ -107,7 +107,7 @@ async def main():
     t, kb = bot_profile._profile_view(PRO) if hasattr(bot_profile, "_profile_view") else (None, None)
 
     await botmod.dp.feed_update(b, upd(FREE, "ml:o"))
-    check("без подписки: объяснение и подписка", any("в подписке" in d.get("text", "") for d in sent(s)))
+    check("без подписки: объяснение и поддержка проекта", any("за поддержку проекта" in d.get("text", "") for d in sent(s)))
     s.calls.clear()
     await botmod.dp.feed_update(b, upd(PRO, "ml:o"))
     check("с подпиской: просит продукты", any("Что купить" in d.get("text", "") for d in sent(s)))

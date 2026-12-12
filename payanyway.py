@@ -92,7 +92,7 @@ def form_fields(order: dict) -> dict:
     site = (config.WEB_APP_URL or "https://menu.ymayaka.ru").rstrip("/")
     sig = form_signature(str(config.PAYANYWAY_MNT_ID), order["id"], order["amount"], "RUB", "", order["test"], config.PAYANYWAY_CODE)
     fields = {"MNT_ID": str(config.PAYANYWAY_MNT_ID), "MNT_TRANSACTION_ID": order["id"], "MNT_CURRENCY_CODE": "RUB", "MNT_AMOUNT": order["amount"],
-              "MNT_TEST_MODE": str(order["test"]), "MNT_DESCRIPTION": f"Кухонный помощник: подписка «{plans.PREMIUM_NAME}», {o['title'].lower()}",
+              "MNT_TEST_MODE": str(order["test"]), "MNT_DESCRIPTION": f"Кухонный помощник: поддержка проекта, доступ к функциям «{plans.PREMIUM_NAME}», {o['title'].lower()}",
               "MNT_SUCCESS_URL": site + "/?pay=ok", "MNT_FAIL_URL": site + "/?pay=fail", "MNT_RETURN_URL": site + "/", "moneta.locale": "ru"}
     if str(config.PAYANYWAY_SIGN_FORM).strip().lower() not in ("0", "false", "no", "off"):
         fields["MNT_SIGNATURE"] = sig
@@ -105,7 +105,7 @@ def pay_page(order: dict) -> str:
     return ("<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             "<meta name=robots content=noindex><title>Оплата</title>"
             "<body style='font-family:system-ui,sans-serif;max-width:480px;margin:40px auto;padding:0 16px;text-align:center'>"
-            f"<h1 style='font-size:22px'>Переходим к оплате</h1><p>Подписка «{escape(plans.PREMIUM_NAME)}», {escape(str(order['amount']))} ₽.</p>"
+            f"<h1 style='font-size:22px'>Переходим к оплате</h1><p>Поддержка проекта, доступ к функциям «{escape(plans.PREMIUM_NAME)}», {escape(str(order['amount']))} ₽.</p>"
             f"<form method=post action='{escape(config.PAYANYWAY_URL, quote=True)}' id=f>{fields}"
             "<button type=submit style='font-size:18px;padding:12px 24px;border-radius:12px;border:0;background:#2d6a4f;color:#fff'>Перейти к оплате</button></form>"
             "<p style='font-size:14px;margin-top:18px'><a href='/oplata'>Условия оплаты и возврата</a></p>"
@@ -116,7 +116,7 @@ def success_response(p: dict, info: dict | None) -> str:
     """Ответ на уведомление: XML с кодом 200. Для самозанятых поддержка велела не передавать INVENTORY, а описывать покупку в MNT_DESCRIPTION."""
     g = lambda k: str(p.get(k, "") or "")
     o = plans.offer(info["plan"]) if info else None
-    name = f"Подписка «{plans.PREMIUM_NAME}»" + (f", {o['title'].lower()}" if o else "")
+    name = f"Поддержка проекта: доступ к функциям «{plans.PREMIUM_NAME}»" + (f", {o['title'].lower()}" if o else "")
     sig = _md5("200" + g("MNT_ID") + g("MNT_TRANSACTION_ID") + config.PAYANYWAY_CODE)
     return ('<?xml version="1.0" encoding="UTF-8"?>' + chr(10) + "<MNT_RESPONSE>"
             f"<MNT_ID>{escape(g('MNT_ID'))}</MNT_ID><MNT_TRANSACTION_ID>{escape(g('MNT_TRANSACTION_ID'))}</MNT_TRANSACTION_ID>"
@@ -164,7 +164,7 @@ def notify_paid(info: dict) -> None:
     import feedback
     try:
         if info["until"] and config.BOT_TOKEN and str(info["uid"]).isdigit() and int(info["uid"]) < accounts.VK_OFFSET:
-            text = f"🎉 Спасибо за оплату! Подписка действует до {time.strftime('%d.%m.%Y', time.localtime(info['until']))}."
+            text = f"🎉 Спасибо за поддержку! Функции открыты до {time.strftime('%d.%m.%Y', time.localtime(info['until']))}."
             httpx.post(f"https://api.telegram.org/bot{config.BOT_TOKEN}/sendMessage", json={"chat_id": int(info["uid"]), "text": text}, timeout=5)
     except Exception as e:  # noqa: BLE001
         logger.warning("Сообщение об оплате человеку не ушло: %s", e)

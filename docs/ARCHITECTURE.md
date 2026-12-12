@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 70 скриптов в `tests/` (64 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
+| Тесты | 72 скрипта в `tests/` (66 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
 
 ---
 
@@ -69,7 +69,7 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 70 тестовых скриптов
+├── tests/                      # 72 тестовых скрипта
 │   ├── run_all.sh              # 64 теста в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
@@ -301,9 +301,9 @@ Cooking/
 
 | Модуль | Ответственность |
 |---|---|
-| `plans.py` | тарифы и лимиты (настройки в админке, значения по умолчанию — в `.env`); `kbju_on` — доступ к справке |
-| `usage.py` | учёт генераций и лимитов на аккаунт (общий для бота и сайта) |
-| `stars_rate.py` | пересчёт рублёвой цены в Telegram Stars по курсу ЦБ |
+| `plans.py` | тарифы, лестница цен и лимиты (настройки в админке, значения по умолчанию — в `.env`); `kbju_on` — доступ к справке |
+| `usage.py` | учёт генераций и лимитов на аккаунт (общий для бота и сайта); месячный запас и скрытый fair-use |
+| `stars_rate.py` | пересчёт рублёвой цены в Telegram Stars по курсу ЦБ; при `STARS_AUTO=false` не используется — звёзды фиксированы в тарифах |
 | `payanyway.py` | оплата картой и СБП через PayAnyWay |
 | `payinfo.py` | страница с условиями оплаты |
 | `referrals.py` | дни тарифа за приглашённых друзей |
@@ -320,7 +320,7 @@ Cooking/
 | `backup.py` | ночные копии баз и файлов, хранение 14 дней |
 | `feedback.py` | обратная связь с уведомлением владельцу |
 | `helpdata.py` | тексты справки для бота и сайта |
-| `tests/` | регрессионные тесты (64 файла) |
+| `tests/` | регрессионные тесты (72 файла) |
 
 ### 4.8. Списки, ссылки и админка (ноябрь–декабрь 2026)
 
@@ -413,6 +413,18 @@ Cooking/
 | Каскад LLM | `ai.provider_chain`, `ai.build_payload`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=deepseek`, `OPENROUTER_FREE_MODELS` | DeepSeek (`deepseek-flash`) → Groq (`openai/gpt-oss-120b`) → OpenRouter free; reasoning у OpenRouter выключен, у gpt-oss — `reasoning_effort: low`; список моделей меняется через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
 | Минуты и таймеры | `prompts.COOKING_RULES`, `timers.has_cooking`, `timers.step_timers`, `bot_cook.render`, `recipe_share.py`, `web/index.html` (`hasCook`, `stepTimers`) | минуты только для тепловой готовки/ожидания (варка, жарка, тушение, запекание, подсушивание, настаивание, маринование); шаг из одной нарезки/мойки/смешивания кнопку таймера не получает |
 
+### 4.14. Поддержка проекта и fair-use (декабрь 2026)
+
+| Возможность | Код | Контракт |
+|---|---|---|
+| Лестница цен | `plans.PRICE_STAGES`, `plans.price_stage`, `plans.stage_label`, `plans.offers`, `config.PRICE_LADDER` | по Москве: 12.12.2026–11.03.2027 — 99 ₽/65 ⭐ и 790 ₽/525 ⭐ («Стартовая цена для первых участников»); 12.03–11.09.2027 — 149/100 и 1199/800 («Специальная цена раннего доступа»); с 12.09.2027 — 199/135 и 1499/1000 («Поддержка развития проекта»); публичного таймера нет — только подпись текущего этапа |
+| Ручной режим | `config.PREMIUM_PLANS`, `web_api.admin_settings`, `web/admin.html` | формат `month=30:99:65,year=365:790:525`; сохранение тарифов без галочки «Цены по расписанию» ставит `PRICE_LADDER=false` и включает ручные значения |
+| Фиксированные звёзды | `config.STARS_AUTO=false`, `bot_profile.pre_checkout` | автопересчёт по курсу ЦБ выключен по умолчанию; в `pre_checkout_query` допуск 95–105 % от цены счёта, старые инвойсы 220/270 ⭐ отклоняются |
+| Fair-use платящего | `usage.effective_limit`, `usage.month_count`, `usage._set_cheap`, `ai.CHEAP` | 100 текстовых подборов в календарный месяц идут на DeepSeek; дальше дневной потолок `PREMIUM_TEXT_DAILY=3`, каскад Groq → OpenRouter `:free` → DeepSeek при сбое; после 20 фото в месяц — 1 фото в день |
+| Месячный запас бесплатного | `usage._monthly_refusal`, `usage.MONTH_TEXT`, `usage.POOL_TEXT` | 25 текстовых и 5 фото в календарный месяц сверх дневных лимитов; общий пул `FREE_MONTHLY_POOL=1500` бесплатных генераций в месяц; отказ предлагает поддержать развитие проекта |
+| Апселл | `bot.support_line`, `web/index.html` (`supportNudge`), `plans.can_upsell` | внизу удачного рецепта и списка покупок, только бесплатным, не чаще 1 раза в 4 подбора |
+| Тексты и витрина | `plans.status_text`, `locked_text`, `next_step`, `payinfo.py`, `payanyway.py` | «Поддержать проект», «в благодарность открываются функции „Повар“»; «Купить/Оформить подписку» и «Сайт без рекламы» убраны; `/oplata` и PayAnyWay описывают услугу доступа к цифровым функциям |
+
 ---
 
 ## 5. Данные и настройки
@@ -448,7 +460,7 @@ Cooking/
 - Все секреты и параметры читаются **только** через `config.py` из `.env` (`load_dotenv()`).
 - Шаблон переменных — `.env.example`; реальный `.env` в git не попадает (см. `.gitignore`).
 - Ключевые группы настроек: `BOT_TOKEN`, провайдеры LLM и их ключи (`LLM_PROVIDER=deepseek`, `OPENROUTER_FREE_MODELS`), `TAVILY_API_KEY`, лимиты и тарифы
-  (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_FEATURES` — по умолчанию `memory,pdf,cart,noads,tailor,mylist,kbju`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
+  (`LIMITS_*`, `DAILY_GEN_CAP*`, `PREMIUM_PLANS`, `PRICE_LADDER`, `PREMIUM_FEATURES` — по умолчанию `memory,pdf,cart,tailor,mylist,kbju`, fair-use `PREMIUM_TEXT_MONTH`/`PREMIUM_TEXT_DAILY`/`PREMIUM_PHOTO_MONTH`/`FREE_TEXT_MONTH`/`FREE_PHOTO_MONTH`/`FREE_MONTHLY_POOL`), магазины (`STORE_URL_*`, `VKUSVILL_*`), веб
   (`WEB_SECRET`, `WEB_APP_URL`, `WEB_DATA_DIR`, `WEB_DAILY_LIMIT`), напоминания (`REMINDER_*`),
   платежи (`PAYANYWAY_*`, `PAYMENT_*`), соцсети (`VK_*`, `SOCIAL_*`), админы (`ADMIN_TG_IDS`).
 

@@ -44,7 +44,7 @@ shops = helpdata.SECTION_BY_KEY["shops"][1]
 check("про магазины: ВкусВилл — корзина одной кнопкой", "ВкусВилл: корзина одной кнопкой" in shops)
 check("про магазины: остальные в перспективе, пока поиск магазина", "в перспективе" in shops and "откроется его поиск" in shops and "положить нужный товар в корзину для доставки" in shops, shops)
 check("про магазины: войти в браузере в профиль магазина", "войдите в браузере в свой профиль магазина" in shops)
-check("справка говорит про тариф «Повар» и пробную неделю", "«Повар»" in helpdata.SECTION_BY_KEY["plan"][1] and "7 дней бесплатно" in helpdata.SECTION_BY_KEY["plan"][1])
+check("справка говорит про поддержку проекта и пробную неделю", "поддержк" in helpdata.SECTION_BY_KEY["plan"][1].lower() and "7 дней бесплатно" in helpdata.SECTION_BY_KEY["plan"][1])
 check("справка без старых ссылок и длинных разделов",
       "pump-um" not in helpdata.INTRO and all(len(t) < 1800 for _, _, t in helpdata.SECTIONS))
 note = shopping.format_store_links(["молоко"], "fiveka")

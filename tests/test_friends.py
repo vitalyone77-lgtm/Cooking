@@ -73,7 +73,7 @@ check("повторный запуск ничего не добавляет", rf
 check("бонус не считается пробным периодом: проба остаётся", not accounts.trial_used(A))
 accounts.apply_payment("pw:901", F1, 290, "RUB", 30, "month")
 notes = rf.process()
-check("друг оплатил: неделя стала месяцем", 29.9 < left(A) < 30.1 and "оформил подписку" in notes[0][1], f"{left(A)} {notes}")
+check("друг оплатил: неделя стала месяцем", 29.9 < left(A) < 30.1 and "поддержал проект" in notes[0][1], f"{left(A)} {notes}")
 check("повторно за ту же оплату не начисляем", rf.process() == [] and 29.9 < left(A) < 30.1)
 accounts.apply_payment("pw:902", F1, 290, "RUB", 30, "month")
 check("вторая оплата того же друга месяц не добавляет", rf.process() == [] and 29.9 < left(A) < 30.1)

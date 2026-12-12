@@ -50,8 +50,8 @@ def stats(uid) -> dict:
 
 
 def rules() -> list[str]:
-    return [f"Друг открыл вашу ссылку, вошёл и получил первый рецепт: вам {WEEK} дней тарифа «{plans.PREMIUM_NAME}». У друга, как у всех, есть пробный период.",
-            f"Друг оформил подписку: ваша неделя превращается в месяц ({MONTH} дней).",
+    return [f"Друг открыл вашу ссылку, вошёл и получил первый рецепт: вам {WEEK} дней удобных функций. У друга, как у всех, есть пробный период.",
+            f"Друг поддержал проект: ваша неделя превращается в месяц ({MONTH} дней).",
             f"Недель за приход не больше {MAX_WEEKS} за 30 дней, месяцы за оплату без ограничений. Считаются только новые люди.",
             "Дни прибавляются к текущему сроку. Деньгами бонусы не выплачиваются."]
 
@@ -104,15 +104,15 @@ def process() -> list[tuple[str, str]]:
             accounts._q("INSERT OR IGNORE INTO friend_rewards(friend, inviter, base, days, paid, ts) VALUES(?,?,?,?,0,?)", (friend, inviter, base, base, now))
             if base:
                 accounts.add_bonus_days(inviter, base)
-                out.append((inviter, f"🎁 По вашей ссылке пришёл друг: +{base} дней тарифа «{plans.PREMIUM_NAME}», он действует до {_until_text(inviter)}."))
+                out.append((inviter, f"🎁 По вашей ссылке пришёл друг: +{base} дней удобных функций, он действует до {_until_text(inviter)}."))
             else:
-                out.append((inviter, f"🎁 По вашей ссылке пришёл друг. За 30 дней уже начислено {MAX_WEEKS} недель, поэтому эта не добавлена. Если друг оформит подписку, вы получите {MONTH} дней."))
+                out.append((inviter, f"🎁 По вашей ссылке пришёл друг. За 30 дней уже начислено {MAX_WEEKS} недель, поэтому эта не добавлена. Если друг поддержит проект, вы получите {MONTH} дней."))
             days, was_paid = base, 0
         if paid and not was_paid:
             add = MONTH - days
             accounts._q("UPDATE friend_rewards SET days=?, paid=1 WHERE friend=?", (MONTH, friend))
             accounts.add_bonus_days(inviter, add)
-            out.append((inviter, f"🎉 Ваш друг оформил подписку, спасибо! Начислен месяц: +{add} дней тарифа «{plans.PREMIUM_NAME}», он действует до {_until_text(inviter)}."))
+            out.append((inviter, f"🎉 Ваш друг поддержал проект, спасибо! Начислен месяц: +{add} дней тарифа «{plans.PREMIUM_NAME}», он действует до {_until_text(inviter)}."))
         elif was_paid and not paid:                # оплату вернули: прибавка за неё больше не положена
             accounts._q("UPDATE friend_rewards SET days=base, paid=0 WHERE friend=?", (friend,))
             accounts.add_bonus_days(inviter, -(MONTH - base))
