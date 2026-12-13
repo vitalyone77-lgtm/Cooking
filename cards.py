@@ -1,11 +1,12 @@
 """
-Фирменные рисованные карточки (Pillow): кремовый фон, крупный заголовок и подзаголовок слева,
-цветной круг с векторной иллюстрацией справа, подпись «● Кухонный помощник» внизу.
-Без нейросети: бесплатно, быстро, всегда получается. Сезонные и праздничные наборы декора
-делают карточки разными круглый год.
+Фирменные рисованные карточки (Pillow): тёплый кремовый фон с лёгкой фактурой,
+тонкая рамка, крупный заголовок слева и живая сезонная сцена справа.
+Без нейросети: бесплатно, быстро, всегда получается. Сезонные и праздничные
+наборы декора делают карточки разными круглый год.
 """
 import math
 import os
+import random
 import re
 from io import BytesIO
 
@@ -15,7 +16,7 @@ W, H = 1200, 800
 BG, GREEN, SOFT, PEACH = "#FBF7F2", "#2F6B4F", "#E6F0EA", "#FBE3C4"
 INK, MUTED, GREEN_DARK = "#2B2622", "#6B625A", "#24593F"
 
-# Палитры круга и акцентов. Ключи совпадают со style из calendar_themes.
+# Палитры сцены и акцентов. Ключи совпадают со style из calendar_themes.
 PALETTES = {
     "default":     {"circle": "#E6F0EA", "accent": "#2F6B4F", "soft": "#FBE3C4", "extra": "#D97A4A"},
     "winter":      {"circle": "#DCE8F3", "accent": "#2F5D7A", "soft": "#F7EBDD", "extra": "#C96B4A"},
@@ -36,9 +37,16 @@ _FONTS = [
     (os.getenv("CARD_FONT", ""), os.getenv("CARD_FONT_BOLD", "")),
 ]
 
+# Заголовки — антиква: она делает карточку «книжной», а не служебной.
+_SERIFS = [
+    ("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"),
+    (r"C:\Windows\Fonts\georgia.ttf", r"C:\Windows\Fonts\georgiab.ttf"),
+    (r"C:\Windows\Fonts\times.ttf", r"C:\Windows\Fonts\timesbd.ttf"),
+]
 
-def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    for regular, heavy in _FONTS:
+
+def _font(size: int, bold: bool = False, serif: bool = False) -> ImageFont.FreeTypeFont:
+    for regular, heavy in (_SERIFS if serif else []) + _FONTS:
         path = heavy if bold else regular
         if path and os.path.exists(path):
             return ImageFont.truetype(path, size)
@@ -47,6 +55,59 @@ def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 
 def _palette(style: str) -> dict:
     return PALETTES.get((style or "default").lower(), PALETTES["default"])
+
+
+def _mix(c1: str, c2: str, t: float) -> str:
+    """Смешать два цвета: t=0 — c1, t=1 — c2."""
+    t = max(0.0, min(1.0, t))
+    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{int(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+
+def _luminance(color: str) -> float:
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255
+
+
+def _readable(color: str) -> str:
+    """Тёмный вариант акцента для текста: жёлтый на кремовом не читается."""
+    return color if _luminance(color) < 0.62 else _mix(color, INK, 0.62)
+
+
+def _blob(d, cx, cy, r, fill):
+    """Мягкая органическая форма — не обязательный ровный круг."""
+    pts = []
+    for i in range(72):
+        a = 2 * math.pi * i / 72
+        rr = r * (1 + 0.035 * math.sin(3 * a + 0.8) + 0.02 * math.cos(5 * a + 1.7))
+        pts.append((cx + math.cos(a) * rr * 1.03, cy + math.sin(a) * rr * 0.96))
+    d.polygon(pts, fill=fill)
+
+
+def _star(d, x, y, r, color):
+    d.polygon([(x, y - r), (x + r * 0.26, y - r * 0.26), (x + r, y),
+               (x + r * 0.26, y + r * 0.26), (x, y + r),
+               (x - r * 0.26, y + r * 0.26), (x - r, y), (x - r * 0.26, y - r * 0.26)],
+              fill=color)
+
+
+def _heart(d, x, y, r, color):
+    d.ellipse((x - r, y - r * 0.9, x, y + r * 0.1), fill=color)
+    d.ellipse((x, y - r * 0.9, x + r, y + r * 0.1), fill=color)
+    d.polygon([(x - r, y - r * 0.05), (x + r, y - r * 0.05), (x, y + r)], fill=color)
+
+
+def _capsule(d, x, y, length, width, angle, fill, outline=None):
+    ux, uy = math.cos(angle), math.sin(angle)
+    x0, y0 = x - ux * length / 2, y - uy * length / 2
+    x1, y1 = x + ux * length / 2, y + uy * length / 2
+    d.line([(x0, y0), (x1, y1)], fill=fill, width=int(width))
+    r = width / 2
+    d.ellipse((x0 - r, y0 - r, x0 + r, y0 + r), fill=fill)
+    d.ellipse((x1 - r, y1 - r, x1 + r, y1 + r), fill=fill)
+    if outline:
+        d.line([(x0, y0), (x1, y1)], fill=outline, width=max(2, int(width * 0.22)))
 
 
 def parse(title: str, recipe_text: str) -> dict:
@@ -71,17 +132,17 @@ def _wrap(draw, text: str, font, max_width: int) -> list[str]:
     return lines + ([cur] if cur else [])
 
 
-def _fit(draw, text: str, max_width: int, sizes, max_lines: int):
+def _fit(draw, text: str, max_width: int, sizes, max_lines: int, serif: bool = True):
     """Подобрать размер шрифта так, чтобы строк было не больше max_lines."""
     fsize, lines = sizes[-1], []
     for fsize in sizes:
-        lines = _wrap(draw, text, _font(fsize, True), max_width)
+        lines = _wrap(draw, text, _font(fsize, True, serif), max_width)
         if len(lines) <= max_lines:
             break
     if len(lines) > max_lines:
         lines = lines[:max_lines]
         last = lines[-1]
-        while last and draw.textlength(last + "…", font=_font(fsize, True)) > max_width:
+        while last and draw.textlength(last + "…", font=_font(fsize, True, serif)) > max_width:
             last = last[:-1].rstrip()
         lines[-1] = last + "…"
     return fsize, lines
@@ -98,13 +159,21 @@ def _pill(draw, x: int, y: int, text: str, font, fill=SOFT, color=GREEN_DARK, pa
 # ---------- векторные примитивы ----------
 
 def _leaf(d, x, y, length, width, angle, fill):
+    """Гладкий лист: две симметричные дуги, а не ромб."""
     ux, uy = math.cos(angle), math.sin(angle)
     vx, vy = -uy, ux
-    tip = (x + ux * length, y + uy * length)
-    a = (x + ux * length * 0.45 + vx * width, y + uy * length * 0.45 + vy * width)
-    b = (x + ux * length * 0.45 - vx * width, y + uy * length * 0.45 - vy * width)
-    d.polygon([(x, y), a, tip, b], fill=fill)
-    d.line([(x, y), tip], fill=fill, width=3)
+    pts = []
+    for i in range(9):
+        t = i / 8
+        w = math.sin(math.pi * t) * width
+        pts.append((x + ux * length * t + vx * w, y + uy * length * t + vy * w))
+    for i in range(7, -1, -1):
+        t = i / 8
+        w = math.sin(math.pi * t) * width
+        pts.append((x + ux * length * t - vx * w, y + uy * length * t - vy * w))
+    d.polygon(pts, fill=fill)
+    d.line([(x, y), (x + ux * length * 0.82, y + uy * length * 0.82)],
+           fill=_mix(fill, "#FFFFFF", 0.28), width=2)
 
 
 def _snowflake(d, x, y, size, color, width=3):
@@ -122,17 +191,22 @@ def _pine(d, x, y, length, angle, color):
         px, py = x + ux * length * t, y + uy * length * t
         for side in (-1, 1):
             d.line([(px, py), (px - uy * 16 * side + ux * 9, py + ux * 16 * side + uy * 9)], fill=color, width=3)
+    for t in (0.35, 0.55, 0.75, 0.9):
+        px, py = x + ux * length * t, y + uy * length * t
+        _leaf(d, px, py, length * 0.16, length * 0.035, angle + 0.9, color)
+        _leaf(d, px, py, length * 0.16, length * 0.035, angle - 0.9, color)
 
 
 def _tulip(d, x, y, height, color, green):
     top = y - height
-    d.line([(x, y), (x, top + height * 0.25)], fill=green, width=5)
-    _leaf(d, x, y - height * 0.08, height * 0.30, height * 0.07, math.radians(-155), green)
-    _leaf(d, x, y - height * 0.03, height * 0.26, height * 0.06, math.radians(-25), green)
-    r = height * 0.10
-    d.ellipse((x - r, top - r * 0.6, x + r, top + r * 1.4), fill=color)
-    d.ellipse((x - r * 1.55, top + r * 0.15, x + r * 0.05, top + r * 1.55), fill=color)
-    d.ellipse((x - r * 0.05, top + r * 0.15, x + r * 1.55, top + r * 1.55), fill=color)
+    d.line([(x, y), (x, top + height * 0.22)], fill=green, width=5)
+    _leaf(d, x, y - height * 0.10, height * 0.30, height * 0.075, math.radians(-155), green)
+    _leaf(d, x, y - height * 0.03, height * 0.26, height * 0.065, math.radians(-25), green)
+    r = height * 0.16
+    d.ellipse((x - r * 1.10, top - r * 0.30, x + r * 1.10, top + r * 2.25), fill=color)
+    d.ellipse((x - r * 1.02, top - r * 0.95, x + r * 0.12, top + r * 1.35), fill=color)
+    d.ellipse((x - r * 0.12, top - r * 0.95, x + r * 1.02, top + r * 1.35), fill=color)
+    d.line([(x, top + r * 0.55), (x, top + r * 1.9)], fill=_mix(color, "#FFFFFF", 0.28), width=3)
 
 
 def _berry(d, x, y, r, color):
@@ -146,8 +220,15 @@ def _mandarin(d, x, y, r, color, green):
     _leaf(d, x, y - r * 0.9, r * 0.9, r * 0.28, math.radians(-55), green)
 
 
-def _candle(d, x, y, h, width, color, flame, glow):
-    d.ellipse((x - width * 1.6, y - width * 2.2, x + width * 1.6, y + width * 0.6), fill=glow)
+def _candle(d, x, y, h, width, color, flame, glow, back):
+    """Свеча с мягким тёплым ореолом: плавный градиент от цвета фона к тёплому."""
+    steps = 14
+    for i in range(steps, 0, -1):
+        t = i / steps
+        k = 0.5 + 2.7 * t
+        fill = _mix(back, glow, 0.04 + 0.22 * (1 - t))
+        d.ellipse((x - width * k, y - h - width * k * 1.15,
+                   x + width * k, y - h + width * k * 1.05), fill=fill)
     d.rounded_rectangle((x - width / 2, y - h, x + width / 2, y), radius=width * 0.18, fill=color)
     d.line([(x, y - h), (x, y - h - width * 0.35)], fill=INK, width=4)
     d.polygon([(x, y - h - width * 1.35), (x + width * 0.42, y - h - width * 0.45),
@@ -164,9 +245,21 @@ def _pumpkin(d, x, y, r, color, dark, green):
 
 def _pancakes(d, x, y, r, color, butter):
     for i in range(4):
-        yy = y + r * 0.35 - i * r * 0.16
-        d.ellipse((x - r, yy - r * 0.24, x + r, yy + r * 0.24), fill=color, outline="#E0A33A", width=2)
-    d.rounded_rectangle((x - r * 0.2, y - r * 0.62, x + r * 0.2, y - r * 0.48), radius=4, fill=butter)
+        yy = y + r * 0.30 - i * r * 0.15
+        d.ellipse((x - r, yy - r * 0.22, x + r, yy + r * 0.22), fill=color, outline="#D69A2F", width=2)
+        d.arc((x - r * 0.86, yy - r * 0.10, x + r * 0.86, yy + r * 0.22), 20, 160,
+              fill="#C9882A", width=3)
+    top = y - r * 0.15
+    # мёд: лужица сверху и подтёки по бокам
+    d.ellipse((x - r * 0.44, top - r * 0.14, x + r * 0.44, top + r * 0.08), fill="#C9882A")
+    for dx, hh in ((-0.30, 0.34), (0.02, 0.48), (0.30, 0.26)):
+        d.rounded_rectangle((x + r * dx - r * 0.035, top - r * 0.02,
+                             x + r * dx + r * 0.035, top + r * hh), radius=r * 0.035, fill="#C9882A")
+    # масло и ягоды
+    d.rounded_rectangle((x - r * 0.16, top - r * 0.26, x + r * 0.16, top - r * 0.12),
+                        radius=5, fill=butter, outline="#F2D79A", width=2)
+    d.ellipse((x - r * 0.42, top - r * 0.20, x - r * 0.22, top), fill="#C94C4C")
+    d.ellipse((x + r * 0.22, top - r * 0.18, x + r * 0.42, top + r * 0.02), fill="#B84F72")
 
 
 def _kulich(d, x, y, w, h, cake, icing, sprinkle):
@@ -178,121 +271,451 @@ def _kulich(d, x, y, w, h, cake, icing, sprinkle):
         d.line([(x + dx, y - h - h * 0.02), (x + dx - 7, y - h + h * 0.08)], fill=sprinkle, width=3)
 
 
-def _skewer(d, x, y, length, meat, veg, flame):
+def _skewer(d, x, y, length, meat, veg, flame=None):
     d.line([(x - length / 2, y + length * 0.18), (x + length / 2, y - length * 0.18)], fill="#8A6A4A", width=5)
     for i in range(3):
         t = i / 3
         cx = x - length * 0.28 + length * 0.28 * i
         cy = y + length * 0.10 - length * 0.10 * i
         d.rounded_rectangle((cx - 22, cy - 22, cx + 22, cy + 22), radius=8, fill=meat if i % 2 else veg)
-    d.polygon([(x + length * 0.38, y + length * 0.02), (x + length * 0.50, y + length * 0.16),
-               (x + length * 0.40, y + length * 0.28)], fill=flame)
-    d.polygon([(x + length * 0.45, y + length * 0.06), (x + length * 0.56, y + length * 0.18),
-               (x + length * 0.46, y + length * 0.28)], fill="#F2C14E")
+        d.ellipse((cx - 13, cy - 13, cx + 5, cy + 3), fill=_mix(meat if i % 2 else veg, "#FFFFFF", 0.30))
+        for gx in (-9, 2, 13):
+            d.line([(cx + gx - 4, cy - 14), (cx + gx + 6, cy + 14)],
+                   fill=_mix(meat if i % 2 else veg, "#000000", 0.16), width=2)
+    if flame:
+        d.polygon([(x + length * 0.38, y + length * 0.02), (x + length * 0.50, y + length * 0.16),
+                   (x + length * 0.40, y + length * 0.28)], fill=flame)
+        d.polygon([(x + length * 0.45, y + length * 0.06), (x + length * 0.56, y + length * 0.18),
+                   (x + length * 0.46, y + length * 0.28)], fill="#F2C14E")
 
 
-def _plate(d, cx, cy, k, pal):
-    r1, r2, r3 = int(150 * k), int(112 * k), int(74 * k)
-    d.ellipse((cx - r1, cy - r1, cx + r1, cy + r1), fill=pal["soft"])
-    d.ellipse((cx - r2, cy - r2, cx + r2, cy + r2), fill=BG, outline=pal["accent"], width=8)
-    d.ellipse((cx - r3, cy - r3, cx + r3, cy + r3), fill="#FBE3C4")
-    for dx in (-38, 0, 38):
-        pts = [(cx + int(dx * k) + 10 * math.sin(i / 20 * math.pi * 2.4), cy - r1 - 12 - i * 2.6 * k) for i in range(21)]
-        d.line(pts, fill=pal["accent"], width=8, joint="curve")
+def _spoon(d, x, y, length, angle, color):
+    ux, uy = math.cos(angle), math.sin(angle)
+    d.line([(x, y), (x + ux * length, y + uy * length)], fill=color, width=9)
+    d.rounded_rectangle((x - 15, y - 21, x + 15, y + 21), radius=14, fill=color)
+    d.ellipse((x - 8, y - 13, x + 7, y + 8), fill=_mix(color, "#FFFFFF", 0.18))
 
 
-def _illustration(draw, cx, cy, r, style, pal):
-    """Цветной круг с векторной сценой и мелкими акцентами вокруг."""
-    d, s = draw, r / 175.0
-    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=pal["circle"])
-    draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=pal["accent"], width=3)
+def _tomato(d, x, y, r, green):
+    d.ellipse((x - r, y - r * 0.92, x + r, y + r * 0.98), fill="#D64545")
+    d.arc((x - r * 0.72, y - r * 0.70, x + r * 0.18, y + r * 0.12), 190, 300, fill="#F08A7A", width=4)
+    for ang in range(0, 360, 60):
+        _leaf(d, x, y - r * 0.78, r * 0.52, r * 0.14, math.radians(ang), green)
+
+
+def _cucumber(d, x, y, length, width, angle, color, dark):
+    _capsule(d, x, y, length, width, angle, color, dark)
+    ux, uy = math.cos(angle), math.sin(angle)
+    d.line([(x - ux * length * 0.36, y - uy * length * 0.36),
+            (x + ux * length * 0.36, y + uy * length * 0.36)],
+           fill=_mix(color, "#FFFFFF", 0.55), width=3)
+    for t in (-0.22, 0.0, 0.22):
+        px, py = x + ux * length * t, y + uy * length * t
+        d.ellipse((px - 3, py - 3, px + 3, py + 3), fill=dark)
+
+
+def _herb(d, x, y, length, angle, color):
+    ux, uy = math.cos(angle), math.sin(angle)
+    d.line([(x, y), (x + ux * length, y + uy * length)], fill=color, width=4)
+    for t, side in ((0.24, 1), (0.42, -1), (0.60, 1), (0.78, -1)):
+        px, py = x + ux * length * t, y + uy * length * t
+        _leaf(d, px, py, length * 0.30, length * 0.075, angle + side * 0.95, color)
+
+
+def _mug(d, x, y, w, h, color, drink, accent, steam):
+    # ручка рисуется первой и «прячется» за корпусом — иначе висит отдельной дугой
+    d.arc((x + w * 0.26, y - h * 0.70, x + w * 0.92, y - h * 0.18), -75, 105, fill=accent, width=11)
+    d.rounded_rectangle((x - w / 2, y - h, x + w / 2, y), radius=w * 0.18,
+                        fill=color, outline=accent, width=3)
+    d.ellipse((x - w * 0.46, y - h - 8, x + w * 0.46, y - h + 18), fill=drink)
+    d.ellipse((x - w * 0.30, y - h - 2, x + w * 0.30, y - h + 10), fill=_mix(drink, "#FFFFFF", 0.18))
+    for k, dx in enumerate((-w * 0.18, 0, w * 0.18)):
+        pts = [(x + dx + math.sin(i * 0.9 + k) * 6, y - h - 24 - i * 9) for i in range(7)]
+        d.line(pts, fill=steam, width=3, joint="curve")
+
+
+def _cinnamon(d, x, y, length, angle, color, dark):
+    _capsule(d, x, y, length, 13, angle, color, dark)
+    ux, uy = math.cos(angle), math.sin(angle)
+    d.line([(x - ux * length * 0.34, y - uy * length * 0.34),
+            (x + ux * length * 0.34, y + uy * length * 0.34)], fill=dark, width=3)
+
+
+def _cookie(d, x, y, r, color, dark):
+    d.ellipse((x - r, y - r, x + r, y + r), fill=color, outline=dark, width=2)
+    for dx, dy in ((-0.35, -0.25), (0.22, -0.38), (0.38, 0.20), (-0.18, 0.34), (-0.45, 0.12)):
+        d.ellipse((x + dx * r - 4, y + dy * r - 4, x + dx * r + 4, y + dy * r + 4), fill=dark)
+
+
+def _lemon(d, x, y, r, color):
+    d.ellipse((x - r, y - r, x + r, y + r), fill=color, outline=_mix(color, "#000000", 0.18), width=2)
+    d.ellipse((x - r * 0.78, y - r * 0.78, x + r * 0.78, y + r * 0.78), fill="#FFF6DA")
+    for ang in range(0, 360, 45):
+        a = math.radians(ang)
+        d.line([(x, y), (x + math.cos(a) * r * 0.72, y + math.sin(a) * r * 0.72)], fill=color, width=2)
+
+
+def _apple(d, x, y, r, color, dark, green):
+    d.ellipse((x - r, y - r * 0.95, x + r, y + r), fill=color, outline=dark, width=2)
+    d.ellipse((x - r * 0.62, y - r * 0.55, x - r * 0.10, y + r * 0.05), fill=_mix(color, "#FFFFFF", 0.45))
+    d.line([(x, y - r * 0.88), (x + r * 0.06, y - r * 1.28)], fill="#6B4A2A", width=4)
+    _leaf(d, x + r * 0.06, y - r * 1.18, r * 0.48, r * 0.14, math.radians(-30), green)
+
+
+def _egg(d, x, y, rx, ry, color, light, dark):
+    d.ellipse((x - rx, y - ry, x + rx, y + ry), fill=color, outline=dark, width=2)
+    for dy in (-0.35, 0.0, 0.35):
+        d.arc((x - rx * 0.9, y + dy * ry - ry * 0.20, x + rx * 0.9, y + dy * ry + ry * 0.20),
+              200, 340, fill=light, width=3)
+    d.ellipse((x - rx * 0.36, y - ry * 0.42, x - rx * 0.12, y - ry * 0.18), fill=light)
+
+
+def _willow(d, x, y, length, angle, branch, bud):
+    ux, uy = math.cos(angle), math.sin(angle)
+    d.line([(x, y), (x + ux * length, y + uy * length)], fill=branch, width=4)
+    for t in (0.25, 0.42, 0.60, 0.78, 0.92):
+        px, py = x + ux * length * t, y + uy * length * t
+        for side in (-1, 1):
+            bx, by = px + side * 10, py - 10
+            d.ellipse((bx - 8, by - 8, bx + 8, by + 8), fill=bud)
+            d.ellipse((bx - 4, by - 6, bx + 4, by + 2), fill=_mix(bud, "#FFFFFF", 0.45))
+
+
+def _gift(d, x, y, w, h, color, ribbon):
+    d.rounded_rectangle((x - w / 2, y - h, x + w / 2, y), radius=w * 0.08, fill=color, outline=ribbon, width=3)
+    d.rectangle((x - w * 0.08, y - h, x + w * 0.08, y), fill=ribbon)
+    d.rectangle((x - w / 2, y - h * 0.58, x + w / 2, y - h * 0.44), fill=ribbon)
+    d.ellipse((x - w * 0.30, y - h - h * 0.18, x - w * 0.02, y - h + h * 0.08), fill=ribbon)
+    d.ellipse((x + w * 0.02, y - h - h * 0.18, x + w * 0.30, y - h + h * 0.08), fill=ribbon)
+    d.ellipse((x - w * 0.06, y - h - h * 0.04, x + w * 0.06, y - h + h * 0.08), fill=_mix(ribbon, "#FFFFFF", 0.25))
+
+
+def _vase(d, x, y, w, h, color, accent):
+    """Ваза с плечиками и узким горлом — силуэт вместо трапеции."""
+    body = [(x - w * 0.30, y - h * 0.96), (x - w * 0.46, y - h * 0.58),
+            (x - w * 0.50, y - h * 0.16), (x - w * 0.30, y),
+            (x + w * 0.30, y), (x + w * 0.50, y - h * 0.16),
+            (x + w * 0.46, y - h * 0.58), (x + w * 0.30, y - h * 0.96)]
+    d.polygon(body, fill=color)
+    d.line(body + [body[0]], fill=accent, width=3, joint="curve")
+    d.ellipse((x - w * 0.34, y - h - 9, x + w * 0.34, y - h + 11), fill=color, outline=accent, width=3)
+    d.arc((x - w * 0.36, y - h * 0.55, x + w * 0.36, y - h * 0.05), 200, 340,
+          fill=_mix(color, "#FFFFFF", 0.55), width=5)
+    d.line([(x + w * 0.22, y - h * 0.30), (x + w * 0.30, y - h * 0.06)],
+           fill=_mix(color, "#000000", 0.08), width=4)
+
+
+def _glass(d, x, y, w, h, juice, accent, light):
+    d.rounded_rectangle((x - w / 2, y - h, x + w / 2, y), radius=w * 0.12,
+                        fill=_mix("#FFFFFF", light, 0.35), outline=accent, width=3)
+    d.rectangle((x - w / 2 + 5, y - h * 0.52, x + w / 2 - 5, y - 5), fill=juice)
+    d.ellipse((x - w / 2 + 5, y - h * 0.52 - 8, x + w / 2 - 5, y - h * 0.52 + 8), fill=_mix(juice, "#FFFFFF", 0.22))
+    for dx, dy, r in ((-w * 0.2, -h * 0.22, 4), (w * 0.14, -h * 0.36, 3), (w * 0.05, -h * 0.12, 5)):
+        d.ellipse((x + dx - r, y + dy - r, x + dx + r, y + dy + r), fill=_mix(juice, "#FFFFFF", 0.55))
+    d.line([(x + w * 0.16, y - h - 18), (x + w * 0.30, y - h * 0.35)], fill=accent, width=5)
+
+
+def _grill(d, x, y, w, h, dark, accent):
+    d.rounded_rectangle((x - w / 2, y - h / 2, x + w / 2, y + h / 2), radius=h * 0.35, fill=dark)
+    for i in range(4):
+        yy = y - h * 0.28 + i * h * 0.18
+        d.line([(x - w * 0.40, yy), (x + w * 0.40, yy)], fill=accent, width=3)
+
+
+def _smoke(d, x, y, length, color):
+    for k, dx in enumerate((-18, 0, 18)):
+        pts = [(x + dx + math.sin(i * 0.8 + k) * 9, y - i * length / 8) for i in range(9)]
+        d.line(pts, fill=color, width=3, joint="curve")
+
+
+def _flame(d, x, y, h, w, outer, inner):
+    d.polygon([(x, y - h), (x + w * 0.48, y - h * 0.42), (x, y), (x - w * 0.48, y - h * 0.42)], fill=outer)
+    d.polygon([(x, y - h * 0.72), (x + w * 0.24, y - h * 0.30), (x, y - h * 0.08),
+               (x - w * 0.24, y - h * 0.30)], fill=inner)
+
+
+def _sun(d, x, y, r, color):
+    d.ellipse((x - r, y - r, x + r, y + r), fill=color)
+    for ang in range(0, 360, 45):
+        a = math.radians(ang)
+        d.line([(x + math.cos(a) * r * 1.28, y + math.sin(a) * r * 1.28),
+                (x + math.cos(a) * r * 1.55, y + math.sin(a) * r * 1.55)], fill=color, width=4)
+
+
+# ---------- композиция карточки ----------
+
+def _background(w: int, h: int, pal: dict) -> Image.Image:
+    """Тёплый градиент, мягкие пятна и едва заметная бумажная фактура."""
+    img = Image.new("RGB", (w, h), BG)
+    d = ImageDraw.Draw(img)
+    top = _mix(BG, pal["circle"], 0.07)
+    bottom = _mix(BG, pal["soft"], 0.10)
+    for y in range(h):
+        d.line([(0, y), (w, y)], fill=_mix(top, bottom, y / max(1, h - 1)))
+    # очень мягкое световое пятно слева снизу, без чёткой границы
+    d.ellipse((-360, h - 300, 430, h + 330), fill=_mix(BG, pal["soft"], 0.13))
+    rnd = random.Random(17 * len(pal["accent"]) + 3 * w + h)
+    for _ in range(80):
+        x, y = rnd.randrange(64, w - 64), rnd.randrange(64, h - 64)
+        r = rnd.choice((1, 1, 1, 2))
+        dot = _mix(BG, pal["accent"], 0.10)
+        d.ellipse((x - r, y - r, x + r, y + r), fill=dot)
+    return img
+
+
+def _frame(d, w: int, h: int, pal: dict):
+    """Тонкая двойная рамочка с ромбиками в углах — «открытка», а не слайд."""
+    outer = _mix(pal["accent"], BG, 0.45)
+    inner = _mix(pal["accent"], BG, 0.72)
+    d.rounded_rectangle((26, 26, w - 26, h - 26), radius=34, outline=outer, width=3)
+    d.rounded_rectangle((36, 36, w - 36, h - 36), radius=28, outline=inner, width=1)
+    for x, y in ((26, 26), (w - 26, 26), (26, h - 26), (w - 26, h - 26)):
+        _star(d, x, y, 9, outer)
+
+
+def _board(d, cx, cy, r, pal):
+    """Стол-подложка: к нему «прикрепляется» вся сцена."""
+    rx, ry = r * 1.02, r * 0.15
+    d.ellipse((cx - rx, cy - ry + 12, cx + rx, cy + ry + 12), fill=_mix(BG, pal["accent"], 0.20))
+    d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill="#FFFCF7",
+              outline=_mix(pal["accent"], BG, 0.42), width=3)
+    d.ellipse((cx - rx * 0.86, cy - ry * 0.62, cx + rx * 0.86, cy + ry * 0.62),
+              outline=_mix(pal["accent"], BG, 0.72), width=2)
+
+
+def _bowl(d, cx, rim_y, r, pal):
+    w = r * 0.84
+    d.rounded_rectangle((cx - w, rim_y, cx + w, rim_y + r * 0.72), radius=r * 0.30,
+                        fill=pal["soft"], outline=_readable(pal["accent"]), width=5)
+    d.ellipse((cx - w, rim_y - r * 0.22, cx + w, rim_y + r * 0.22),
+              fill=_mix(pal["soft"], "#FFFFFF", 0.45), outline=_readable(pal["accent"]), width=5)
+    d.ellipse((cx - w * 0.82, rim_y - r * 0.15, cx + w * 0.82, rim_y + r * 0.15), fill="#E7A64C")
+    d.arc((cx - r * 0.26, rim_y - r * 0.15, cx + r * 0.10, rim_y + r * 0.10), 250, 60,
+          fill="#FFF7EA", width=8)
+    for dx, ang in ((-0.32, -0.9), (0.0, -1.25), (0.30, -0.7)):
+        _leaf(d, cx + r * dx, rim_y - r * 0.02, r * 0.20, r * 0.055, ang, GREEN_DARK)
+    _smoke(d, cx - r * 0.18, rim_y - r * 0.55, r * 0.42, _mix(pal["accent"], BG, 0.45))
+
+
+def _accents(d, cx, cy, r, style, pal, accent_ink):
+    """Мелкий сезонный декор вокруг сцены: снежинки, лепестки, искры."""
+    faint = _mix(pal["accent"], BG, 0.18)
+    if style in ("winter", "newyear"):
+        for dx, dy, sz in ((-1.10, -0.62, 0.075), (0.94, -0.92, 0.060),
+                           (1.16, 0.18, 0.055), (-0.82, 0.82, 0.050)):
+            _snowflake(d, cx + r * dx, cy + r * dy, r * sz, faint, width=3)
+        if style == "newyear":
+            for dx, dy, sz in ((-0.95, 0.12, 0.045), (0.72, -0.55, 0.034)):
+                _star(d, cx + r * dx, cy + r * dy, r * sz, accent_ink)
+    elif style in ("spring", "mar8"):
+        for dx, dy, sz in ((-1.05, -0.55, 0.05), (1.05, -0.35, 0.045), (-0.72, 0.78, 0.04)):
+            _leaf(d, cx + r * dx, cy + r * dy, r * 0.24, r * 0.06,
+                  math.radians(-40 if dx < 0 else -140), faint)
+        if style == "mar8":
+            for dx, dy, sz in ((0.92, 0.55, 0.07), (-0.92, -0.18, 0.055)):
+                _heart(d, cx + r * dx, cy + r * dy, r * sz, _mix("#D06A92", BG, 0.25))
+    elif style == "summer":
+        for dx, dy, sz in ((-1.02, 0.62, 0.055), (1.05, -0.62, 0.045), (0.78, 0.78, 0.035)):
+            _leaf(d, cx + r * dx, cy + r * dy, r * 0.24, r * 0.06,
+                  math.radians(-40 if dx < 0 else -140), faint)
+        for dx, dy, sz in ((-0.85, -0.72, 0.035), (1.14, 0.12, 0.03)):
+            d.ellipse((cx + r * dx - r * sz, cy + r * dy - r * sz,
+                       cx + r * dx + r * sz, cy + r * dy + r * sz), fill=faint)
+    elif style == "autumn":
+        for dx, dy, ang in ((-1.05, -0.52, 35), (1.08, -0.25, 145), (0.86, 0.72, -25), (-0.78, 0.62, 215)):
+            _leaf(d, cx + r * dx, cy + r * dy, r * 0.30, r * 0.085, math.radians(ang), faint)
+    elif style == "maslenitsa":
+        for dx, dy, sz in ((-1.02, -0.42, 0.04), (1.10, -0.30, 0.035), (0.92, 0.68, 0.03)):
+            d.ellipse((cx + r * dx - r * sz, cy + r * dy - r * sz,
+                       cx + r * dx + r * sz, cy + r * dy + r * sz), fill=faint)
+    elif style == "easter":
+        for dx, dy, sz in ((-1.04, 0.42, 0.03), (1.08, -0.42, 0.03), (0.72, 0.78, 0.025)):
+            d.ellipse((cx + r * dx - r * sz, cy + r * dy - r * sz,
+                       cx + r * dx + r * sz, cy + r * dy + r * sz), fill=accent_ink)
+    elif style == "may":
+        _smoke(d, cx - r * 0.35, cy - r * 0.30, r * 0.50, _mix(pal["accent"], BG, 0.50))
+        for dx, dy, ang in ((-1.02, 0.50, -40), (1.08, -0.42, -140)):
+            _leaf(d, cx + r * dx, cy + r * dy, r * 0.30, r * 0.075, math.radians(ang), faint)
+
+
+def _wash(d, w, h, pal, fill):
+    """Свободная цветная «заливка» справа с волнистой кромкой — не круг и не рамка."""
+    x0, pts = w * 0.585, []
+    for y in range(-24, h + 25, 14):
+        pts.append((x0 + math.sin(y / 92.0) * 15 + math.sin(y / 41.0) * 5, y))
+    d.polygon(pts + [(w + 4, h + 30), (w + 4, -30)], fill=fill)
+    d.line(pts, fill=_mix(pal["accent"], BG, 0.55), width=2, joint="curve")
+
+
+def _scene(d, w, h, cx, cy, r, style, pal):
+    """Открытая сезонная сцена: предметы стоят на столе и выходят за цветную заливку."""
+    back = _mix(pal["circle"], BG, 0.78)
+    _wash(d, w, h, pal, back)
+
+    accent = _readable(pal["accent"])
+    board_y = cy + r * 0.62
+    _board(d, cx, board_y, r, pal)
+    base = board_y - r * 0.04
 
     if style == "default":
-        _plate(d, cx, cy + 10 * s, 0.86, pal)
-    elif style in ("winter", "newyear"):
-        _pine(d, cx - r * 0.55, cy + r * 0.55, r * 0.95, math.radians(-30), pal["accent"])
-        _candle(d, cx + r * 0.18, cy + r * 0.62, r * 0.55, r * 0.16, pal["extra"], pal["accent"], pal["soft"])
-        _mandarin(d, cx + r * 0.55, cy - r * 0.15, r * 0.20, "#E08A3C", pal["accent"])
-        for x, y, size in ((-0.45, -0.45, 0.10), (0.05, -0.60, 0.08), (0.62, 0.38, 0.09), (-0.10, 0.18, 0.07)):
-            _snowflake(d, cx + r * x, cy + r * y, r * size, "#FFFFFF" if style == "newyear" else pal["accent"], width=3)
+        _bowl(d, cx, cy - r * 0.04, r, pal)
+        _tomato(d, cx - r * 0.86, base - r * 0.02, r * 0.17, pal["accent"])
+        _tomato(d, cx + r * 0.92, base - r * 0.06, r * 0.12, pal["accent"])
+        _herb(d, cx - r * 0.54, base + r * 0.02, r * 0.24, math.radians(-72), pal["accent"])
+    elif style == "winter":
+        _pine(d, cx - r * 1.02, cy - r * 0.72, r * 0.82, math.radians(38), accent)
+        _pine(d, cx + r * 1.02, cy - r * 0.58, r * 0.66, math.radians(142), accent)
+        _mug(d, cx, cy + r * 0.58, r * 0.90, r * 0.82, "#FFFDF9", "#7A4B2A", accent,
+             _mix(pal["accent"], BG, 0.45))
+        for dx in (-0.17, 0.01, 0.19):
+            d.rounded_rectangle((cx + r * dx - r * 0.060, cy - r * 0.30,
+                                 cx + r * dx + r * 0.060, cy - r * 0.23), radius=6,
+                                fill="#FFF9EF", outline="#EADCC8", width=1)
+        _cinnamon(d, cx - r * 0.62, base - r * 0.02, r * 0.40, math.radians(-10), "#B07A45", "#8A5A2E")
+        _cookie(d, cx + r * 0.58, base - r * 0.08, r * 0.13, "#D9A05B", "#8A5A2E")
+    elif style == "newyear":
+        _pine(d, cx - r * 1.04, cy - r * 0.86, r * 0.94, math.radians(36), accent)
+        _pine(d, cx + r * 1.02, cy - r * 0.80, r * 0.86, math.radians(144), accent)
+        _gift(d, cx + r * 0.76, base, r * 0.42, r * 0.40, "#B84F5C", "#F2C14E")
+        _mandarin(d, cx - r * 0.82, base - r * 0.10, r * 0.17, "#E08A3C", pal["accent"])
+        _mandarin(d, cx - r * 0.55, base + r * 0.02, r * 0.13, "#E8963F", pal["accent"])
+        d.ellipse((cx - r * 0.34, base - r * 0.04, cx + r * 0.34, base + r * 0.10),
+                  fill=_mix(pal["accent"], BG, 0.12), outline=accent, width=2)
+        d.ellipse((cx - r * 0.25, base - r * 0.05, cx + r * 0.25, base + r * 0.05),
+                  fill=_mix(pal["accent"], BG, 0.34))
+        _candle(d, cx + r * 0.02, base + r * 0.02, r * 1.02, r * 0.19, "#FFF6E5", "#F2C14E",
+                "#F7D9A0", back)
     elif style in ("spring", "mar8"):
-        for i, dx in enumerate((-0.40, 0.02, 0.44)):
-            _tulip(d, cx + r * dx, cy + r * 0.55, r * (0.95 - abs(dx) * 0.25), pal["extra"], pal["accent"])
-        for x, y in ((-0.55, -0.30), (0.48, -0.42)):
-            _leaf(d, cx + r * x, cy + r * y, r * 0.30, r * 0.07, math.radians(-60 if x < 0 else -120), pal["accent"])
+        _vase(d, cx, base + r * 0.02, r * 0.56, r * 0.60, "#F5EFE4", accent)
+        flowers = (("#E08AA6", -0.20, 0.92), ("#D9822B", 0.16, 1.04), ("#B84F72", -0.02, 0.74))
+        if style == "mar8":
+            flowers = (("#D06A92", -0.24, 1.00), ("#E08AA6", 0.0, 1.08), ("#F2C14E", 0.24, 0.94))
+        for color, dx, h in flowers:
+            _tulip(d, cx + r * dx, base - r * 0.50, r * h, color, pal["accent"])
+        _herb(d, cx - r * 0.38, base - r * 0.54, r * 0.44, math.radians(-108), pal["accent"])
+        _herb(d, cx + r * 0.38, base - r * 0.54, r * 0.40, math.radians(-72), pal["accent"])
+
     elif style == "summer":
-        d.ellipse((cx - r * 0.24, cy - r * 0.62, cx + r * 0.24, cy - r * 0.14), fill="#F2C14E")
-        for ang in range(0, 360, 45):
-            a = math.radians(ang)
-            d.line([(cx + math.cos(a) * r * 0.30, cy - r * 0.38 + math.sin(a) * r * 0.30),
-                    (cx + math.cos(a) * r * 0.40, cy - r * 0.38 + math.sin(a) * r * 0.40)],
-                   fill="#F2C14E", width=5)
-        d.ellipse((cx - r * 0.55, cy + r * 0.02, cx + r * 0.02, cy + r * 0.52), fill="#D64545")
-        _leaf(d, cx - r * 0.26, cy + r * 0.02, r * 0.24, r * 0.07, math.radians(-95), pal["accent"])
-        for x, y in ((0.34, 0.28), (0.50, 0.10), (0.44, 0.48)):
-            _berry(d, cx + r * x, cy + r * y, r * 0.10, "#B84F72")
-        _leaf(d, cx + r * 0.34, cy + r * 0.04, r * 0.28, r * 0.08, math.radians(-30), pal["accent"])
+        _sun(d, cx + r * 0.76, cy - r * 0.78, r * 0.20, "#F2C14E")
+        _glass(d, cx - r * 0.10, base + r * 0.02, r * 0.54, r * 1.02, "#F0B94B", accent, "#D9EDF5")
+        _lemon(d, cx - r * 0.82, base - r * 0.08, r * 0.24, "#F2C14E")
+        for dx, dy in ((0.62, -0.02), (0.78, 0.02), (0.70, 0.10)):
+            _berry(d, cx + r * dx, base + r * dy, r * 0.075, "#B84F72")
+        _herb(d, cx + r * 0.58, base - r * 0.12, r * 0.30, math.radians(-105), pal["accent"])
     elif style == "autumn":
-        _pumpkin(d, cx, cy + r * 0.30, r * 0.38, "#E08A3C", "#A8542B", pal["accent"])
-        _leaf(d, cx - r * 0.55, cy - r * 0.25, r * 0.34, r * 0.10, math.radians(35), "#C96B4A")
-        _leaf(d, cx + r * 0.55, cy - r * 0.35, r * 0.30, r * 0.09, math.radians(145), "#D9822B")
-        _leaf(d, cx + r * 0.58, cy + r * 0.02, r * 0.28, r * 0.08, math.radians(-30), pal["accent"])
+        _pumpkin(d, cx, cy + r * 0.10, r * 0.50, "#E08A3C", "#A8542B", pal["accent"])
+        _apple(d, cx - r * 0.76, base - r * 0.14, r * 0.20, "#C94C4C", "#8E2F2F", pal["accent"])
+        _apple(d, cx + r * 0.64, base - r * 0.10, r * 0.17, "#D9822B", "#8E5A2F", pal["accent"])
+        _leaf(d, cx - r * 0.92, cy - r * 0.58, r * 0.34, r * 0.09, math.radians(35), "#C96B4A")
+        _leaf(d, cx + r * 0.92, cy - r * 0.46, r * 0.30, r * 0.08, math.radians(150), "#D9822B")
     elif style == "maslenitsa":
-        _pancakes(d, cx, cy + r * 0.34, r * 0.52, "#E8B04B", "#FFF3C4")
-        for ang in range(0, 360, 45):
-            a = math.radians(ang)
-            d.line([(cx + math.cos(a) * r * 0.70, cy - r * 0.42 + math.sin(a) * r * 0.70),
-                    (cx + math.cos(a) * r * 0.84, cy - r * 0.42 + math.sin(a) * r * 0.84)],
-                   fill=pal["accent"], width=5)
+        _sun(d, cx, cy - r * 0.68, r * 0.27, "#F2C14E")
+        _pancakes(d, cx, cy + r * 0.10, r * 0.70, "#E8B04B", "#FFF3C4")
     elif style == "easter":
-        _kulich(d, cx - r * 0.12, cy + r * 0.58, r * 0.52, r * 0.82, "#D9A05B", "#FFF6E5", pal["accent"])
-        d.ellipse((cx + r * 0.18, cy + r * 0.20, cx + r * 0.62, cy + r * 0.62), fill="#B84F72")
-        d.arc((cx + r * 0.24, cy + r * 0.28, cx + r * 0.56, cy + r * 0.54), 200, 340, fill="#FFF6E5", width=4)
-        _leaf(d, cx + r * 0.52, cy + r * 0.02, r * 0.28, r * 0.08, math.radians(-40), pal["accent"])
+        _willow(d, cx + r * 0.90, cy - r * 0.66, r * 0.82, math.radians(118), "#8A6A4A", "#D9C7A8")
+        _kulich(d, cx - r * 0.10, base + r * 0.02, r * 0.58, r * 0.90, "#D9A05B", "#FFF6E5", accent)
+        _egg(d, cx - r * 0.76, base - r * 0.10, r * 0.18, r * 0.24, "#B84F72", "#F7D9E3", "#8E3A57")
+        _egg(d, cx + r * 0.58, base - r * 0.06, r * 0.17, r * 0.23, "#6E9A4E", "#E3F0DC", "#4F7A3A")
     elif style == "may":
-        _skewer(d, cx, cy + r * 0.18, r * 1.05, "#C96B4A", pal["accent"], "#F2C14E")
-        _leaf(d, cx - r * 0.50, cy + r * 0.58, r * 0.30, r * 0.08, math.radians(-50), pal["accent"])
+        _sun(d, cx + r * 0.74, cy - r * 0.70, r * 0.18, "#F2C14E")
+        _skewer(d, cx, base - r * 0.17, r * 1.12, "#C96B4A", pal["accent"])
+        _lemon(d, cx - r * 0.84, base - r * 0.10, r * 0.17, "#F2C14E")
+        for dx, dy in ((0.55, -0.02), (0.70, 0.04)):
+            _berry(d, cx + r * dx, base + r * dy, r * 0.06, "#B84F72")
+        _herb(d, cx + r * 0.78, base - r * 0.18, r * 0.26, math.radians(-110), pal["accent"])
+        _leaf(d, cx - r * 0.92, cy - r * 0.50, r * 0.32, r * 0.085, math.radians(35), pal["accent"])
+        _leaf(d, cx + r * 0.92, cy - r * 0.38, r * 0.28, r * 0.075, math.radians(150), pal["accent"])
     else:
-        _plate(d, cx, cy + 10 * s, 0.86, pal)
+        _bowl(d, cx, cy - r * 0.04, r, pal)
+
+    _accents(d, cx, cy, r, style, pal, accent)
 
 
-def _header(draw, title, subtitle, badge, w, h, pal):
+def _header(draw, title, subtitle, badge, w, h, pal, valign="center"):
     """Значок, заголовок и подзаголовок слева. -> нижняя граница текста."""
-    left = 80
-    top = 40 if h < 700 else 62
-    max_w = min(640, w - 470)
-    badge_font = _font(26, True)
-    _pill(draw, left, top, badge, badge_font, fill=pal["circle"], color=pal["accent"], pad_y=8)
-    y = top + 84
-    sizes = (72, 64, 56, 50, 44) if h >= 700 else (68, 60, 54, 48)
+    left, max_w = 84, 496
+    badge_size = 23 if h >= 680 else 21
+    badge_h = 0
+    if badge:
+        badge_h = badge_size + 20 + 26
+
+    sizes = (68, 62, 56, 50, 46) if h >= 840 else (64, 58, 52, 46, 42) if h >= 700 else (58, 52, 46, 42)
     fsize, lines = _fit(draw, title, max_w, sizes, 3)
-    f = _font(fsize, True)
+    title_h = len(lines) * int(fsize * 1.14)
+    sub_font = _font(29 if h >= 700 else 26)
+    sub_line = 38 if h >= 700 else 33
+    sub_lines = _wrap(draw, subtitle, sub_font, max_w)[:3] if subtitle else []
+    sub_h = (12 + len(sub_lines) * sub_line) if sub_lines else 0
+    total = badge_h + title_h + sub_h + 34
+
+    if valign == "center":
+        y = max(46, (h - total) // 2 + 6)
+    else:
+        y = 42 if h >= 700 else 38
+
+    if badge:
+        _badge_at(draw, left, y, badge, badge_size, max_w, pal)
+        y += badge_h
+
+    font = _font(fsize, True, serif=True)
     for ln in lines:
-        draw.text((left, y), ln, font=f, fill=INK)
-        y += int(fsize * 1.16)
-    if subtitle:
-        sub_font = _font(31)
-        for ln in _wrap(draw, subtitle, sub_font, max_w)[:3]:
-            draw.text((left, y + 6), ln, font=sub_font, fill=MUTED)
-            y += 40
-    return y
+        draw.text((left, y), ln, font=font, fill=INK)
+        y += int(fsize * 1.14)
+
+    if sub_lines:
+        y += 8
+        for ln in sub_lines:
+            draw.text((left, y), ln, font=sub_font, fill=MUTED)
+            y += sub_line
+
+    y += 14
+    rule_w = 132
+    rule_color = _mix(pal["accent"], BG, 0.38)
+    draw.line([(left, y), (left + rule_w, y)], fill=rule_color, width=3)
+    _leaf(draw, left + int(rule_w * 0.48), y, 24, 7, math.radians(-58), _readable(pal["accent"]))
+    _leaf(draw, left + int(rule_w * 0.56), y, 22, 6, math.radians(122), _readable(pal["accent"]))
+    return y + 16
+
+
+def _badge_at(draw, x, y, text, size, max_w, pal):
+    f = _font(size, True)
+    original = text
+    while text and draw.textlength(text, font=f) > max_w - 56:
+        text = text[:-1].rstrip()
+    if text != original:
+        text += "…"
+    tw = int(draw.textlength(text, font=f))
+    bh = f.size + 20
+    fill = _mix(pal["circle"], BG, 0.45)
+    line = _mix(pal["accent"], BG, 0.30)
+    color = _readable(pal["accent"])
+    draw.rounded_rectangle((x, y, x + tw + 52, y + bh), radius=bh // 2, fill=fill, outline=line, width=2)
+    draw.ellipse((x + 20, y + bh // 2 - 4, x + 28, y + bh // 2 + 4), fill=color)
+    draw.text((x + 38, y + 9), text, font=f, fill=color)
 
 
 def _footer(draw, w, h, pal):
-    draw.ellipse((80, h - 52, 96, h - 36), fill=pal["accent"])
-    draw.text((110, h - 62), "Кухонный помощник", font=_font(26), fill=MUTED)
+    y = (h - 58) if h >= 700 else (h - 50)
+    color = _readable(pal["accent"])
+    draw.ellipse((84, y - 15, 116, y + 17), fill=color)
+    _leaf(draw, 100, y + 12, 22, 7, math.radians(-90), BG)
+    draw.text((130, y - 13), "Кухонный помощник", font=_font(25, True), fill=INK)
+    x = 130 + int(draw.textlength("Кухонный помощник", font=_font(25, True))) + 18
+    draw.ellipse((x, y - 2, x + 6, y + 4), fill=_mix(pal["accent"], BG, 0.35))
+    draw.text((x + 16, y - 11), "menu.ymayaka.ru", font=_font(22), fill=MUTED)
 
 
 def post_card(title: str, subtitle: str = "", *, style: str = "default", size: tuple[int, int] = (1200, 630),
               badge: str = "Кухонный помощник") -> bytes:
-    """Универсальная рисованная карточка: заголовок, подзаголовок, сезонная иллюстрация, подпись."""
+    """Универсальная рисованная карточка: заголовок, подзаголовок, сезонная сцена, подпись."""
     w, h = size
     pal = _palette(style)
-    img = Image.new("RGB", (w, h), BG)
+    img = _background(w, h, pal)
     draw = ImageDraw.Draw(img)
-    r = 175 if h < 700 else 205
-    _illustration(draw, w - 260, h // 2 + 10, r, style, pal)
-    _header(draw, title, subtitle, badge, w, h, pal)
+    r = 255 if h >= 840 else 205 if h >= 700 else 185
+    _scene(draw, w, h, w - 325, h // 2 + (24 if h >= 700 else 0), r, style, pal)
+    _frame(draw, w, h, pal)
+    _header(draw, title, subtitle, badge, w, h, pal, valign="center")
     _footer(draw, w, h, pal)
     out = BytesIO()
     img.save(out, "PNG")
@@ -305,30 +728,33 @@ def make_card(title: str, recipe_text: str, size: tuple[int, int] = (1200, 630),
     w, h = size
     pal = _palette(style)
     d = parse(title, recipe_text)
-    img = Image.new("RGB", (w, h), BG)
+    img = _background(w, h, pal)
     draw = ImageDraw.Draw(img)
-    r = 175 if h < 700 else 205
-    _illustration(draw, w - 260, h // 2 + 10, r, style, pal)
-    y = _header(draw, d["title"], subtitle, badge, w, h, pal)
+    r = 255 if h >= 840 else 205 if h >= 700 else 185
+    _scene(draw, w, h, w - 325, h // 2 + (24 if h >= 700 else 0), r, style, pal)
+    _frame(draw, w, h, pal)
+    y = _header(draw, d["title"], subtitle, badge, w, h, pal, valign="top")
 
-    x, small = 80, _font(28)
-    chips_end = y + 8
+    x, small = 84, _font(27)
+    chips_end = y + 4
     if d["time"]:
-        x = _pill(draw, x, y + 8, d["time"], small, fill=pal["circle"], color=pal["accent"], pad_y=8)
+        x = _pill(draw, x, y + 6, d["time"], small, fill=pal["circle"], color=_readable(pal["accent"]), pad_y=8)
     if d["servings"]:
         word = "порция" if d["servings"] == "1" else "порции" if d["servings"] in ("2", "3", "4") else "порций"
-        x = _pill(draw, x, y + 8, f"{d['servings']} {word}", small, fill=pal["circle"], color=pal["accent"], pad_y=8)
+        x = _pill(draw, x, y + 6, f"{d['servings']} {word}", small,
+                  fill=pal["circle"], color=_readable(pal["accent"]), pad_y=8)
     if d["time"] or d["servings"]:
-        chips_end += small.size + 16 + 8
+        chips_end += small.size + 16 + 6
 
     if d["kcal"]:
         ky = max(chips_end + 18, h - 205)
-        big = _font(56, True)
-        draw.text((80, ky), f"{d['kcal']} ккал", font=big, fill=GREEN)
-        draw.text((80 + int(draw.textlength(f"{d['kcal']} ккал", font=big)) + 16, ky + 22), "на порцию", font=_font(28), fill=MUTED)
+        big = _font(56, True, serif=True)
+        draw.text((84, ky), f"{d['kcal']} ккал", font=big, fill=_readable(pal["accent"]))
+        draw.text((84 + int(draw.textlength(f"{d['kcal']} ккал", font=big)) + 16, ky + 22),
+                  "на порцию", font=_font(28), fill=MUTED)
         parts = [f"{n} {d[k]} г" for n, k in (("Белки", "protein"), ("Жиры", "fat"), ("Углеводы", "carb")) if d[k]]
         if parts:
-            draw.text((80, ky + 76), "   ".join(parts), font=_font(30), fill=INK)
+            draw.text((84, ky + 76), "   ".join(parts), font=_font(30), fill=INK)
 
     _footer(draw, w, h, pal)
     out = BytesIO()

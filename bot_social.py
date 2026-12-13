@@ -108,8 +108,9 @@ def _cover_caption(slot: dict) -> str:
     gid = social.normalize_group(config.VK_GROUP_ID) or "242928153"
     return (f"🎨 Обложка ВК: {slot['label']}\n"
             f"Слот: {slot['slot']}\n\n"
-            f"Эту карточку бот рисует сам — загружать её в альбом не обязательно.\n"
-            f"Если хотите свою: загрузите фото в альбом сообщества и пришлите ссылку вида\n"
+            f"Карточку бот рисует сам. Но ВК не даёт загрузить её ключом сообщества:\n"
+            f"если в .env задан VK_PHOTO_TOKEN (пользовательский ключ с правом photos), бот загрузит сам.\n"
+            f"Без него загрузите карточку в альбом сообщества и пришлите ссылку вида\n"
             f"https://vk.ru/photo-{gid}_457239031\n"
             f"или ответьте этой ссылкой на это сообщение. Своя обложка важнее рисованной.")
 
@@ -117,7 +118,7 @@ def _cover_caption(slot: dict) -> str:
 async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
     try:
         img = cards.post_card(slot["title"], "", style=slot.get("style") or "default",
-                              size=(1200, 900), badge="Обложка ВК")
+                              size=(1200, 900), badge=slot.get("label") or "Кухонный помощник")
     except Exception:  # noqa: BLE001
         logger.exception("Обложка ВК не нарисовалась")
         return False
