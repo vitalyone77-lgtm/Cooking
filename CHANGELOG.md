@@ -8,7 +8,7 @@
 - **Что стало.** `cards.py` рисует фирменные карточки локально (Pillow, без сети): кремовый фон, заголовок и подзаголовок слева, цветной круг с векторной сценой справа, подпись «● Кухонный помощник». Стили `winter/newyear/spring/mar8/summer/autumn/maslenitsa/easter/may/default` выбираются по дате через `calendar_themes.style_for`. В календарь добавлены Масленица и Пасха с плавающими датами (юлианская пасхалия +13 дней), слотов стало 229. ВК всегда получает рисованную карточку; нейросеть осталась только для Telegram-канала и распознавания фото. Своя обложка, загруженная через `/covers`, важнее рисованной; фото из `VK_SECTION_PHOTOS` — только запасной путь. Ежедневная задача `vk_covers` из планировщика убрана. Появился промо-набор из 9 карточек 1200×900 (`cards.promo_cards`, `scripts/make_promo_cards.py --out DIR [--season]`, команда `/promocards`), папка — `PROMO_CARDS_DIR=promo_cards` (в git не попадает).
 - **Тесты.** Новые `tests/test_cards_style.py` (стили, размеры, праздничные даты, приоритет своей обложки, отсутствие нейросети для ВК) и `tests/test_promo_cards.py` (9 карточек, уникальность, CLI, `--season`); обновлены `test_calendar_themes`, `test_social`, `test_social2`, `test_social_images`, `test_tgimage`, `test_audit2`. Оба файла добавлены в `tests/run_all.sh` и `check.ps1`.
 - **Документы.** `docs/decisions/ADR-018-drawn-vk-cards.md`, `docs/ARCHITECTURE.md` (4.11, 4.12, 4.15), `docs/STATE.md`.
-- **Выкладка.** Хеши коммитов и прод — заполняются после merge и deploy.
+- **Выкладка.** Код `26dd202`; merge — `cda8478`; прод — `cda8478`; службы active, `/api/health` 200, `build_image` на проде отдал PNG 19,7 КБ.
 
 ## 11.12.2026 (таймер подсушивания, одинаковые меры, чиабата в хлебе)
 
