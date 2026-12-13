@@ -310,10 +310,63 @@ async def vk_photo_attachment(image: bytes) -> str:
         raise RuntimeError(f"Картинка не загрузилась в ВКонтакте ({type(e).__name__})") from None
 
 
-async def build_image(title: str, text: str) -> bytes | None:
-    """Картинка блюда: живая от нейросети, если она доступна (images.pick_provider), иначе фирменная карточка.
-    None — картинки отключены или не получились."""
-    return await images.make_dish_image(title, text)
+async def build_image(title: str, text: str, style: str | None = None) -> bytes | None:
+    """Фирменная рисованная карточка для ВКонтакте (cards.py). Нейросеть для ВК не используется."""
+    try:
+        return cards.make_card(title, text, style=style or post_style())
+    except Exception:  # noqa: BLE001
+        logger.warning("ВК: карточка не нарисовалась")
+        return None
+
+
+async def build_tg_image(title: str, text: str) -> bytes | None:
+    """Живая картинка для Telegram-канала, если включён нейросетевой провайдер. Для ВК она не используется."""
+    provider = (config.TG_IMAGE_PROVIDER or "").strip().lower()
+    if provider not in ("free", "cloudflare", "leonardo") or not images.configured():
+        return None
+    try:
+        return await images.make_dish_image(title, text, provider)
+    except Exception:  # noqa: BLE001
+        logger.exception("Картинка для канала не получилась")
+        return None
+
+
+def post_style(day: date | None = None) -> str:
+    """Сезонный/праздничный стиль карточки на день публикации."""
+    d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
+    return calendar_themes.style_for(d)
+
+
+def pick_custom_cover(section: str | None, gid: int, day: date | None = None) -> str | None:
+    """Обложка, которую владелец явно загрузил через /covers: праздник → месяц → сезон.
+    Старые фото из .env здесь не участвуют — рисованная карточка важнее них."""
+    d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
+    code = SECTION_PHOTO.get(section or "", section or "")
+    keys = []
+    holiday = calendar_themes.holiday_at(d)
+    if holiday:
+        keys.append(holiday["key"])
+    month = calendar_themes.month_key(d)
+    season = calendar_themes.season_key(d)
+    keys += [f"{code}_{month}" if code else "", month,
+             f"{code}_{season}" if code else "", season]
+    for key in keys:
+        if not key:
+            continue
+        ids = calendar_themes.custom_ids(key)
+        if ids:
+            return _cover_from_ids(gid, ids, d.toordinal())
+    return None
+
+
+async def custom_cover(section: str | None, day: date | None = None) -> str | None:
+    """Своя обложка из vk:covers, если её загрузили. None — рисуем фирменную карточку."""
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            gid = await group_numeric_id(client)
+    except (httpx.HTTPError, ValueError, RuntimeError):
+        return None
+    return pick_custom_cover(section, gid, day)
 
 
 async def function_photo() -> str | None:
@@ -442,20 +495,35 @@ def _recipe_page_attachment(title: str, body: str, image: bytes | None, draw_car
         return None
 
 
-async def publish(bot, title: str, text: str, image: bytes | None = None, body: str | None = None, section: str | None = None) -> dict:
+async def publish(bot, title: str, text: str, image: bytes | None = None, body: str | None = None,
+                  section: str | None = None, style: str | None = None) -> dict:
     """Публикует везде, где настроено (с картинкой, если она есть). -> {"vk": id|None, "tg": id|None, "errors": [...]}.
-    В ВК без VK_PHOTO_TOKEN сразу прикрепляется страница рецепта /r/<slug>: ВК показывает её превью с картинкой
-    из og:image. Нативное фото на стене грузится только с пользовательским ключом. Шаблон раздела — запасной путь."""
+    В ВК всегда идёт наша рисованная карточка (cards.py) или своя обложка из vk:covers; нейросеть для ВК не используется.
+    Без VK_PHOTO_TOKEN карточка уходит страницей /r/<slug>: ВК показывает её превью из og:image. image — картинка
+    для Telegram-канала (её же можно передать как запасную для ВК, если карточка не нарисовалась)."""
     out = {"vk": None, "tg": None, "errors": []}
+    style = style or post_style()
     if configured_vk():
         attachment = None
-        if image is not None and (config.VK_PHOTO_TOKEN or "").strip():
-            try:
-                attachment = await vk_photo_attachment(image)
-            except RuntimeError as e:
-                logger.warning("ВК: фото на стену не загрузилось, прикрепляю страницу рецепта: %s", e)
+        try:
+            attachment = await custom_cover(section)
+        except Exception:  # noqa: BLE001
+            logger.warning("ВК: свою обложку не удалось взять")
+        card = None
         if not attachment:
-            attachment = _recipe_page_attachment(title, body or text, image)
+            try:
+                card = cards.make_card(title, body or text, style=style)
+            except Exception:  # noqa: BLE001
+                logger.warning("ВК: карточка не нарисовалась, беру присланную картинку")
+                card = None
+            vk_image = card or image
+            if vk_image and (config.VK_PHOTO_TOKEN or "").strip():
+                try:
+                    attachment = await vk_photo_attachment(vk_image)
+                except RuntimeError as e:
+                    logger.warning("ВК: фото на стену не загрузилось, прикрепляю страницу рецепта: %s", e)
+            if not attachment:
+                attachment = _recipe_page_attachment(title, body or text, vk_image)
         if not attachment:
             attachment = await _fallback_photo(section)
         fallback = await _fallback_photo(section) if attachment and attachment.startswith("http") else None
@@ -466,12 +534,7 @@ async def publish(bot, title: str, text: str, image: bytes | None = None, body: 
         except RuntimeError as e:
             out["errors"].append(str(e))
     if configured_tg():
-        tg_image = image
-        if not tg_image and config.TG_IMAGE_PROVIDER in ("free", "leonardo", "cloudflare") and images.configured():
-            try:
-                tg_image = await images.make_dish_image(title, body or text, config.TG_IMAGE_PROVIDER)
-            except Exception:  # noqa: BLE001
-                logger.exception("Картинка для канала не получилась, беру обычную")
+        tg_image = image or await build_tg_image(title, body or text)
         try:
             out["tg"] = await post_tg(bot, text, tg_image)
         except Exception as e:  # noqa: BLE001
@@ -528,18 +591,22 @@ async def publish_feature(bot, key: str) -> dict:
     -> {"vk", "tg", "errors"}; сбой в одном месте не мешает другому."""
     out = {"vk": None, "tg": None, "errors": []}
     try:
-        card = cards.feature_card(feature_posts.BY_KEY[key][1])
+        card = cards.feature_card(feature_posts.BY_KEY[key][1], style=post_style())
     except Exception as e:  # noqa: BLE001
         logger.warning("Карточка функции не нарисовалась: %s", type(e).__name__)
         card = None
     if configured_vk():
         attachment = None
-        if card and (config.VK_PHOTO_TOKEN or "").strip():
+        try:
+            attachment = await custom_cover("funkcii")
+        except Exception:  # noqa: BLE001
+            logger.warning("ВК: свою обложку функции не удалось взять")
+        if not attachment and card and (config.VK_PHOTO_TOKEN or "").strip():
             try:
                 attachment = await vk_photo_attachment(card)
             except RuntimeError as e:
                 logger.warning("ВК: карточка функции не загрузилась, прикрепляю страницу: %s", e)
-        if not attachment:
+        if not attachment and card:
             attachment = _recipe_page_attachment(feature_posts.BY_KEY[key][1], feature_text(key), card, draw_card=False)
         if not attachment:
             attachment = await _fallback_photo("funkcii")
@@ -592,8 +659,7 @@ async def daily_job(bot) -> None:
     try:
         d = await build_post_full()
         title, text = d["title"], d["text"]
-        image = await build_image(title, d["body"]) if (config.SOCIAL_IMAGES and images.configured()) else None
-        res = await publish(bot, title, text, image, d["body"], d["section"])
+        res = await publish(bot, title, text, None, d["body"], d["section"])
     except Exception as e:  # noqa: BLE001
         logger.exception("Рецепт дня не опубликован")
         await _tell_admins(bot, f"⚠️ Рецепт дня не опубликован: {e}")

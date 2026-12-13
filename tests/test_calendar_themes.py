@@ -44,8 +44,23 @@ def reset():
 
 # ---------- календарь: окна и приоритет ----------
 for key, h in calendar_themes.HOLIDAYS.items():
-    start, end = D(2026, *h["start"]), D(2026, *h["end"])
-    check(f"{key}: длина окна = числу карточек", (end - start).days + 1 == len(h["days"]))
+    start, end = calendar_themes.holiday_window(key, 2026)
+    check(f"{key}: длина окна = числу карточек", (end - start).days + 1 == len(h["days"]), f"{start}..{end}")
+
+check("Православная Пасха 2026 — 12 апреля", calendar_themes._orthodox_easter(2026) == D(2026, 4, 12))
+check("Православная Пасха 2027 — 2 мая", calendar_themes._orthodox_easter(2027) == D(2027, 5, 2))
+check("Масленица 2026 — 16–22 февраля",
+      calendar_themes.holiday_window("holiday_maslenitsa", 2026) == (D(2026, 2, 16), D(2026, 2, 22)))
+check("Пасха 2026 — окно накануне и после праздника",
+      calendar_themes.holiday_window("holiday_easter", 2026) == (D(2026, 4, 11), D(2026, 4, 15)))
+check("17 февраля — Масленица", calendar_themes.theme_for(D(2026, 2, 17))["key"] == "holiday_maslenitsa")
+check("12 апреля — Пасха", calendar_themes.theme_for(D(2026, 4, 12))["key"] == "holiday_easter")
+check("у праздников есть стиль карточки",
+      all(h.get("style") for h in calendar_themes.HOLIDAYS.values()),
+      str([k for k, h in calendar_themes.HOLIDAYS.items() if not h.get("style")]))
+check("у месяцев и сезонов есть стиль карточки",
+      all(m.get("style") for m in calendar_themes.MONTHS.values())
+      and all(s.get("style") for s in calendar_themes.SEASONS.values()))
 
 check("24 декабря — Новый год", calendar_themes.theme_for(D(2026, 12, 24))["key"] == "holiday_newyear")
 check("30 декабря — ещё Новый год", calendar_themes.theme_for(D(2026, 12, 30))["key"] == "holiday_newyear")
@@ -56,8 +71,10 @@ check("7 января — январь", calendar_themes.theme_for(D(2027, 1, 7)
 check("20 февраля — 23 февраля", calendar_themes.theme_for(D(2027, 2, 20))["key"] == "holiday_feb23")
 check("24 февраля — февраль", calendar_themes.theme_for(D(2027, 2, 24))["key"] == "m02")
 check("5 марта — 8 Марта", calendar_themes.theme_for(D(2027, 3, 5))["key"] == "holiday_mar8")
-check("9 марта — март", calendar_themes.theme_for(D(2027, 3, 9))["key"] == "m03")
-check("1 мая — майские", calendar_themes.theme_for(D(2027, 5, 1))["key"] == "holiday_may")
+check("9 марта — Масленица", calendar_themes.theme_for(D(2027, 3, 9))["key"] == "holiday_maslenitsa")
+check("15 марта — март", calendar_themes.theme_for(D(2027, 3, 15))["key"] == "m03")
+check("1 мая 2026 — майские", calendar_themes.theme_for(D(2026, 5, 1))["key"] == "holiday_may")
+check("1 мая 2027 — Пасха", calendar_themes.theme_for(D(2027, 5, 1))["key"] == "holiday_easter")
 check("6 мая — май", calendar_themes.theme_for(D(2027, 5, 6))["key"] == "m05")
 check("сезон есть в теме месяца", calendar_themes.theme_for(D(2026, 7, 1))["season"] == "summer")
 check("у месяца есть промпт обложки", all(m.get("cover_prompt") for m in calendar_themes.MONTHS.values()))
@@ -182,7 +199,7 @@ async def test_queue():
 
     reset()
     p = calendar_themes.progress(D(2026, 12, 7))
-    check("прогресс: 217 целей", p["total"] == 217 and p["done"] == 0, str(p))
+    check("прогресс: 229 целей", p["total"] == 229 and p["done"] == 0, str(p))
     calendar_themes.save_cover("zavtrak_winter", "777")
     p = calendar_themes.progress(D(2026, 12, 7))
     check("прогресс растёт", p["done"] == 1, str(p))

@@ -89,55 +89,55 @@ SECTION_PROMPTS = {code: profile["prompt"] for code, profile in COVER_PROFILES.i
 SECTION_SCENES = {code: profile["scene"] for code, profile in COVER_PROFILES.items()}
 
 MONTHS = {
-    "m01": {"title": "Январь", "hint": "уютные супы, цитрусы и зимние овощи",
+    "m01": {"title": "Январь", "style": "winter", "hint": "уютные супы, цитрусы и зимние овощи",
             "cover_prompt": "атмосферный зимний натюрморт: цитрусы, корнеплоды, хвоя, тёплая керамика и специи",
             "scene": "atmospheric winter still life with citrus, root vegetables, pine branches, warm ceramics and spices"},
-    "m02": {"title": "Февраль", "hint": "бобовые, печёные корнеплоды и блины",
+    "m02": {"title": "Февраль", "style": "winter", "hint": "бобовые, печёные корнеплоды и блины",
             "cover_prompt": "февральский кухонный натюрморт: бобовые, печёные корнеплоды, мука, деревянная доска и тёмная керамика",
             "scene": "February kitchen still life with legumes, baked roots, flour, a wooden board and dark ceramics"},
-    "m03": {"title": "Март", "hint": "первая зелень и лёгкие весенние салаты",
+    "m03": {"title": "Март", "style": "spring", "hint": "первая зелень и лёгкие весенние салаты",
             "cover_prompt": "весенний натюрморт: первая зелень, яйца, светлая керамика и весенние цветы",
             "scene": "spring still life with early greens, eggs, light ceramics and spring flowers"},
-    "m04": {"title": "Апрель", "hint": "спаржа, яйца, творог и много зелени",
+    "m04": {"title": "Апрель", "style": "spring", "hint": "спаржа, яйца, творог и много зелени",
             "cover_prompt": "апрельский натюрморт: спаржа, зелень, творог, льняная салфетка и светлая посуда",
             "scene": "April still life with asparagus, herbs, cottage cheese, a linen napkin and light tableware"},
-    "m05": {"title": "Май", "hint": "пикник, гриль, молодой картофель и редис",
+    "m05": {"title": "Май", "style": "spring", "hint": "пикник, гриль, молодой картофель и редис",
             "cover_prompt": "майский натюрморт на природе: зелень, редис, молодая картошка, деревянная доска и угли",
             "scene": "May outdoor still life with greens, radishes, new potatoes, a wooden board and glowing coals"},
-    "m06": {"title": "Июнь", "hint": "ягоды, окрошка и лёгкий белок",
+    "m06": {"title": "Июнь", "style": "summer", "hint": "ягоды, окрошка и лёгкий белок",
             "cover_prompt": "летний натюрморт: ягоды, зелень, холодная вода с цитрусом и льняная скатерть",
             "scene": "summer still life with berries, herbs, cold citrus water and a linen cloth"},
-    "m07": {"title": "Июль", "hint": "томаты, кабачки и холодные супы",
+    "m07": {"title": "Июль", "style": "summer", "hint": "томаты, кабачки и холодные супы",
             "cover_prompt": "июльский натюрморт: томаты, кабачки, базилик, керамика и солнечный свет",
             "scene": "July still life with tomatoes, zucchini, basil, ceramics and sunlight"},
-    "m08": {"title": "Август", "hint": "перцы, баклажаны, урожай и заготовки",
+    "m08": {"title": "Август", "style": "summer", "hint": "перцы, баклажаны, урожай и заготовки",
             "cover_prompt": "августовский натюрморт: перцы, баклажаны, зелень, корзина урожая и доска",
             "scene": "August harvest still life with peppers, aubergines, herbs, a basket of produce and a board"},
-    "m09": {"title": "Сентябрь", "hint": "грибы, тыква, яблоки и сытные салаты",
+    "m09": {"title": "Сентябрь", "style": "autumn", "hint": "грибы, тыква, яблоки и сытные салаты",
             "cover_prompt": "сентябрьский натюрморт: грибы, тыква, яблоки, специи и тёплая керамика",
             "scene": "September still life with mushrooms, pumpkin, apples, spices and warm ceramics"},
-    "m10": {"title": "Октябрь", "hint": "тыква, капуста и запекание",
+    "m10": {"title": "Октябрь", "style": "autumn", "hint": "тыква, капуста и запекание",
             "cover_prompt": "октябрьский натюрморт: тыква, капуста, запечённые овощи на доске и свечи",
             "scene": "October still life with pumpkin, cabbage, roasted vegetables on a board and candles"},
-    "m11": {"title": "Ноябрь", "hint": "корнеплоды, горячее и витамин C",
+    "m11": {"title": "Ноябрь", "style": "autumn", "hint": "корнеплоды, горячее и витамин C",
             "cover_prompt": "ноябрьский натюрморт: корнеплоды, цитрусы, специи, тёплый плед и керамика",
             "scene": "November still life with root vegetables, citrus, spices, a warm blanket and ceramics"},
-    "m12": {"title": "Декабрь", "hint": "цитрусы, праздничные блюда и специи",
+    "m12": {"title": "Декабрь", "style": "winter", "hint": "цитрусы, праздничные блюда и специи",
             "cover_prompt": "декабрьский натюрморт: цитрусы, хвоя, специи, свечи и праздничная посуда",
             "scene": "December still life with citrus, pine branches, spices, candles and festive tableware"},
 }
 
 SEASONS = {
-    "winter": {"title": "Зима", "hint": "согревающие блюда, корнеплоды, цитрусы",
+    "winter": {"title": "Зима", "style": "winter", "hint": "согревающие блюда, корнеплоды, цитрусы",
                "cover_prompt": "уютный зимний натюрморт: хвоя, цитрусы, корнеплоды, свечи и тёплая керамика",
                "scene": "cozy winter still life with pine branches, citrus, root vegetables, candles and warm ceramics"},
-    "spring": {"title": "Весна", "hint": "свежая зелень, лёгкие блюда, первые овощи",
+    "spring": {"title": "Весна", "style": "spring", "hint": "свежая зелень, лёгкие блюда, первые овощи",
                "cover_prompt": "светлый весенний натюрморт: первая зелень, весенние цветы, яйца и светлая керамика",
                "scene": "bright spring still life with early greens, spring flowers, eggs and light ceramics"},
-    "summer": {"title": "Лето", "hint": "ягоды, томаты, холодные супы и гриль",
+    "summer": {"title": "Лето", "style": "summer", "hint": "ягоды, томаты, холодные супы и гриль",
                "cover_prompt": "летний натюрморт: ягоды, томаты, зелень, льняная скатерть и солнечный свет",
                "scene": "summer still life with berries, tomatoes, herbs, a linen cloth and sunlight"},
-    "autumn": {"title": "Осень", "hint": "грибы, тыква, яблоки и запекание",
+    "autumn": {"title": "Осень", "style": "autumn", "hint": "грибы, тыква, яблоки и запекание",
                "cover_prompt": "осенний натюрморт: грибы, тыква, яблоки, специи и тёплая керамика",
                "scene": "autumn still life with mushrooms, pumpkin, apples, spices and warm ceramics"},
 }
@@ -154,9 +154,51 @@ SEASON_MONTHS = {
 SEASON_NEXT = {"winter": "spring", "spring": "summer", "summer": "autumn", "autumn": "winter"}
 
 HOLIDAYS = {
+    "holiday_maslenitsa": {
+        "title": "Масленица", "short": "Масленица",
+        "start_days": -55, "end_days": -49, "style": "maslenitsa",
+        "hint": "блины, начинки и всё, что к ним подают",
+        "cover_prompt": "масленичная сервировка: стопка блинов, сметана, мёд, варенье и самовар",
+        "scene": "Maslenitsa table setting with a stack of pancakes, sour cream, honey, jam and a samovar",
+        "days": [
+            {"label": "блины", "prompt": "масленичная сервировка с блинами: сметана, мёд, варенье и самовар",
+             "scene": "Maslenitsa table setting with pancakes, sour cream, honey, jam and a samovar"},
+            {"label": "начинки", "prompt": "масленичная сервировка с начинками для блинов: творог, ягоды, мёд и орехи",
+             "scene": "Maslenitsa table setting with pancake fillings, cottage cheese, berries, honey and nuts"},
+            {"label": "оладьи", "prompt": "масленичная сервировка с оладьями: сметана, варенье и льняная салфетка",
+             "scene": "Maslenitsa table setting with fritters, sour cream, jam and a linen napkin"},
+            {"label": "сырники", "prompt": "масленичная сервировка с сырниками: творог, ягоды, сметана и светлая посуда",
+             "scene": "Maslenitsa table setting with cheese pancakes, cottage cheese, berries, sour cream and light tableware"},
+            {"label": "блинный пирог", "prompt": "масленичная сервировка с блинным пирогом: начинка, зелень и керамика",
+             "scene": "Maslenitsa table setting with a pancake pie, filling, herbs and ceramics"},
+            {"label": "выпечка", "prompt": "масленичная сервировка с домашней выпечкой: мука, масло, доска и тёплая керамика",
+             "scene": "Maslenitsa table setting with homemade pastry, flour, butter, a board and warm ceramics"},
+            {"label": "напиток", "prompt": "масленичная сервировка с горячими напитками: самовар, чашки, мёд и цитрусы",
+             "scene": "Maslenitsa table setting with hot drinks, a samovar, cups, honey and citrus"},
+        ],
+    },
+    "holiday_easter": {
+        "title": "Пасха", "short": "Пасха",
+        "start_days": -1, "end_days": 3, "style": "easter",
+        "hint": "кулич, творожная пасха, крашенки и светлое праздничное меню",
+        "cover_prompt": "пасхальная сервировка: кулич с глазурью, творожная пасха, крашеные яйца, верба и светлая керамика",
+        "scene": "Easter table setting with an iced kulich, cottage-cheese paskha, dyed eggs, willow branches and light ceramics",
+        "days": [
+            {"label": "кулич", "prompt": "пасхальная сервировка с куличом: глазурь, посыпка, изюм и светлая керамика",
+             "scene": "Easter table setting with an iced kulich, sprinkles, raisins and light ceramics"},
+            {"label": "творожная пасха", "prompt": "пасхальная сервировка с творожной пасхой: цукаты, орехи, изюм и светлая посуда",
+             "scene": "Easter table setting with cottage-cheese paskha, candied fruit, nuts, raisins and light tableware"},
+            {"label": "крашенки", "prompt": "пасхальная сервировка с крашеными яйцами: верба, льняная салфетка и плетёная корзина",
+             "scene": "Easter table setting with dyed eggs, willow branches, a linen napkin and a woven basket"},
+            {"label": "закуска", "prompt": "пасхальная сервировка с общими закусками: зелень, яйца, хлеб и светлая керамика",
+             "scene": "Easter table setting with shared appetizers, herbs, eggs, bread and light ceramics"},
+            {"label": "десерт", "prompt": "пасхальная сервировка со сладким столом: выпечка, ягоды, творог и светлая посуда",
+             "scene": "Easter dessert table setting with pastry, berries, cottage cheese and light tableware"},
+        ],
+    },
     "holiday_newyear": {
         "title": "Новогодний стол", "short": "Новый год",
-        "start": (12, 24), "end": (12, 30),
+        "start": (12, 24), "end": (12, 30), "style": "newyear",
         "hint": "эффектные, но доступные блюда для новогоднего стола",
         "cover_prompt": "праздничная новогодняя сервировка: свечи, хвоя, мандарины, ёлочные игрушки, красивая посуда и специи",
         "scene": "festive New Year table setting with candles, pine branches, mandarins, ornaments, elegant plates and spices",
@@ -179,7 +221,7 @@ HOLIDAYS = {
     },
     "holiday_post_ny": {
         "title": "После Нового года", "short": "после НГ",
-        "start": (1, 2), "end": (1, 6),
+        "start": (1, 2), "end": (1, 6), "style": "winter",
         "hint": "лёгкое меню после праздников: разгрузочные супы и тёплые салаты",
         "cover_prompt": "светлая сервировка после праздников: свежие овощи, зелень, вода с цитрусом и простая керамика",
         "scene": "light post-holiday table setting with fresh vegetables, greens, citrus water and simple ceramics",
@@ -198,7 +240,7 @@ HOLIDAYS = {
     },
     "holiday_feb23": {
         "title": "23 февраля", "short": "23 февраля",
-        "start": (2, 20), "end": (2, 23),
+        "start": (2, 20), "end": (2, 23), "style": "winter",
         "hint": "праздничный ужин: сытные мясные и горячие блюда",
         "cover_prompt": "праздничная февральская сервировка: деревянная доска, хлеб, специи, тёмная керамика и свечи",
         "scene": "festive February table setting with a wooden board, bread, spices, dark ceramics and candles",
@@ -215,7 +257,7 @@ HOLIDAYS = {
     },
     "holiday_mar8": {
         "title": "8 Марта", "short": "8 Марта",
-        "start": (3, 5), "end": (3, 8),
+        "start": (3, 5), "end": (3, 8), "style": "mar8",
         "hint": "весеннее праздничное меню и лёгкие десерты",
         "cover_prompt": "весенняя праздничная сервировка: тюльпаны, светлая керамика, ягоды и лёгкие ткани",
         "scene": "spring festive table setting with tulips, light ceramics, berries and soft textiles",
@@ -232,7 +274,7 @@ HOLIDAYS = {
     },
     "holiday_may": {
         "title": "Майские", "short": "май",
-        "start": (5, 1), "end": (5, 5),
+        "start": (5, 1), "end": (5, 5), "style": "may",
         "hint": "блюда для пикника, мангала и весенних выходных",
         "cover_prompt": "майская сервировка на природе: угли, деревянная доска, овощи, зелень и льняная скатерть",
         "scene": "May outdoor table setting with glowing coals, a wooden board, vegetables, herbs and a linen cloth",
@@ -285,6 +327,14 @@ def _ids(data: dict, slot: str) -> list[str]:
 def slot_ids(slot: str) -> list[str]:
     """ID фото слота: сначала загруженные в vk:covers, затем старые из .env."""
     return _ids(_load(), slot)
+
+
+def custom_ids(slot: str) -> list[str]:
+    """ID, которые владелец явно загрузил через /covers. Старые фото из .env сюда не попадают:
+    они не должны перебивать сезонные рисованные карточки."""
+    entry = _load().get(slot) or {}
+    raw = entry.get("ids") if isinstance(entry, dict) else entry
+    return [str(v).strip() for v in (raw or []) if str(v).strip().isdigit()]
 
 
 def slot_target(slot: str) -> int:
@@ -369,8 +419,21 @@ def bump_quota(day: date | None = None) -> int:
     return n
 
 
+def _orthodox_easter(year: int) -> date:
+    """Православная Пасха: юлианская пасхалия, переведённая в григорианский календарь (+13 дней)."""
+    a, b, c = year % 4, year % 7, year % 19
+    d = (19 * c + 15) % 30
+    e = (2 * a + 4 * b - d + 34) % 7
+    month, day = divmod(d + e + 114, 31)
+    return date(year, month, day + 1) + timedelta(days=13)
+
+
 def holiday_window(key: str, year: int) -> tuple[date, date]:
+    """Окно праздника. У Масленицы и Пасхи даты плавающие — считаем от православной Пасхи."""
     h = HOLIDAYS[key]
+    if "start_days" in h:
+        easter = _orthodox_easter(year)
+        return easter + timedelta(days=h["start_days"]), easter + timedelta(days=h["end_days"])
     return date(year, *h["start"]), date(year, *h["end"])
 
 
@@ -391,7 +454,7 @@ def holiday_candidates(day: date, horizon: int = 21) -> list[dict]:
             until = 0
         else:
             if start < day:
-                start = date(day.year + 1, *h["start"])
+                start, end = holiday_window(key, day.year + 1)
             until = (start - day).days
             if until > horizon:
                 continue
@@ -414,16 +477,24 @@ def theme_for(day: date) -> dict:
     if holiday:
         return {"level": "holiday", "key": holiday["key"], "title": holiday["title"],
                 "hint": holiday["hint"], "cover_prompt": holiday["cover_prompt"],
-                "scene": holiday["scene"], "season": season, "month": month_key(day)}
+                "scene": holiday["scene"], "season": season, "month": month_key(day),
+                "style": holiday.get("style") or SEASONS[season]["style"]}
     month = MONTHS[month_key(day)]
     return {"level": "month", "key": month_key(day), "title": month["title"],
             "hint": month["hint"], "cover_prompt": month["cover_prompt"],
-            "scene": month["scene"], "season": season, "month": month_key(day)}
+            "scene": month["scene"], "season": season, "month": month_key(day),
+            "style": month.get("style") or SEASONS[season]["style"]}
 
 
-def _slot(slot: str, title: str, prompt: str, scene: str, index: int = 0, target: int = 1) -> dict:
+def style_for(day: date) -> str:
+    """Стиль рисованной карточки на день: праздник → месяц → сезон."""
+    return theme_for(day)["style"]
+
+
+def _slot(slot: str, title: str, prompt: str, scene: str, index: int = 0, target: int = 1,
+          style: str = "default") -> dict:
     return {"slot": slot, "index": index, "done": len(slot_ids(slot)), "target": target,
-            "title": title,
+            "title": title, "style": style,
             "prompt": f"{prompt.rstrip(' .')}. {COVER_RULE_RU}.",
             "scene": f"{scene.rstrip(' ,.')}; {COVER_RULE_EN}",
             "label": f"{title} {index + 1}/{target}"}
@@ -437,6 +508,7 @@ def _season_slots(season: str) -> list[dict]:
             "title": f"{SECTION_LABELS[code]}, {SEASONS[season]['title'].lower()}",
             "prompt": f"{SEASONS[season]['cover_prompt']}. {SECTION_PROMPTS[code]}",
             "scene": f"{SEASONS[season]['scene']}, {SECTION_SCENES[code]}",
+            "style": SEASONS[season].get("style") or season,
         })
     return out
 
@@ -449,6 +521,7 @@ def _month_slots(month: str) -> list[dict]:
             "title": f"{SECTION_LABELS[code]}, {MONTHS[month]['title'].lower()}",
             "prompt": f"{MONTHS[month]['cover_prompt']}. {SECTION_PROMPTS[code]}",
             "scene": f"{MONTHS[month]['scene']}, {SECTION_SCENES[code]}",
+            "style": MONTHS[month].get("style") or SEASONS[SEASON_BY_MONTH[int(month[1:])]]["style"],
         })
     return out
 
@@ -468,7 +541,8 @@ def next_needed_cover(day: date | None = None) -> dict | None:
         if len(ids) < len(h["days"]):
             card = h["days"][len(ids)]
             return _slot(item["key"], f"{h['title']}: {card['label']}", card["prompt"],
-                         card["scene"], index=len(ids), target=len(h["days"]))
+                         card["scene"], index=len(ids), target=len(h["days"]),
+                         style=h.get("style") or "default")
 
     for season in (current, following):
         for item in _season_slots(season):

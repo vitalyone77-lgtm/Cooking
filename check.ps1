@@ -228,7 +228,7 @@ $preferred = @(
     'test_missing', 'test_reminder', 'test_bot_timers', 'test_bot_book', 'test_diary',
     'test_payanyway', 'test_book', 'test_v2_web', 'test_v2_admin', 'test_help',
     'test_privacy', 'test_vk_login', 'test_web_missing', 'test_abuse', 'test_limits',
-    'test_promo', 'test_launch', 'test_cards_pages', 'test_vision', 'test_double',
+    'test_promo', 'test_launch', 'test_cards_pages', 'test_cards_style', 'test_promo_cards', 'test_vision', 'test_double',
     'test_bot_pdf', 'test_meal_order', 'test_extras', 'test_friends', 'test_stars',
     'test_audit', 'test_qty', 'test_foodsearch_js', 'test_buttons', 'test_share',
     'test_gen', 'test_speed', 'test_job_js', 'test_digest', 'test_combo', 'test_tailor',

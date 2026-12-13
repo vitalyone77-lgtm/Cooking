@@ -124,7 +124,8 @@ async def main():
     att = [c for c in vk_calls if c[0].endswith("wall.post")][-1][1].get("attachments", "")
     check("без VK_PHOTO_TOKEN фото не грузим, а прикрепляем страницу с картинкой",
           not photo_calls and att.startswith("https://menu.test/r/")
-          and accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) == b"PNGDATA", f"{photo_calls} {att}")
+          and (accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) or b"")[:4] == b"\x89PNG",
+          f"{photo_calls} {att}")
     check("перед ссылкой на страницу ВК проверяет её через utils.checkLink (служебный вызов, не запись)",
           check_calls and check_calls[-1][0].endswith("utils.checkLink")
           and check_calls[-1][1]["url"].startswith("https://menu.test/r/"))
