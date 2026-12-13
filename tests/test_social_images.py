@@ -327,13 +327,14 @@ async def main():
     check("off: картинки выключены", not images.configured() and await images.make_dish_image("Суп", RECIPE) is None)
     config.IMAGE_PROVIDER = "leonardo"
 
-    # --- единый провайдер: картинка из TG-провайдера и для ВК/черновика ---
+    # --- единый стиль: для ВК всегда рисованная карточка, TG-провайдер её не подменяет ---
+    cfg_was = (config.IMAGE_PROVIDER, config.TG_IMAGE_PROVIDER)
     config.IMAGE_PROVIDER, config.TG_IMAGE_PROVIDER = "card", "free"
-    check("build_image: IMAGE_PROVIDER=card + TG=free берёт живую картинку",
-          await social.build_image("Суп", RECIPE) == b"FREEJPEG")
+    check("build_image: для ВК рисуется фирменная карточка, а не живая картинка",
+          is_png(await social.build_image("Суп", RECIPE)))
     config.LEONARDO_API_KEY = ""
     config.TG_IMAGE_PROVIDER = "leonardo"
-    check("build_image: недоступный TG-провайдер откатывается на карточку", is_png(await social.build_image("Суп", RECIPE)))
+    check("build_image: недоступный TG-провайдер на карточку ВК не влияет", is_png(await social.build_image("Суп", RECIPE)))
     config.TG_IMAGE_PROVIDER = "free"
     config.IMAGE_PROVIDER, config.LEONARDO_API_KEY = "leonardo", LEO_SECRET
 
@@ -346,8 +347,8 @@ async def main():
     check("без VK_PHOTO_TOKEN фото в ВК не грузим: прикреплена страница рецепта",
           names == ["utils.checkLink", "wall.post"] and att.startswith("https://menu.test/r/")
           and res["vk"] == 91 and not res["errors"], f"{names} {att} {res}")
-    check("страница без VK_PHOTO_TOKEN сохранила ту же картинку",
-          accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) == b"PNGDATA")
+    check("страница без VK_PHOTO_TOKEN сохранила рисованную карточку",
+          (accounts.pub_recipe_image(att.rsplit("/", 1)[-1]) or b"")[:4] == b"\x89PNG")
 
     # первый link_photo: повторяем с вложением, карточка сохраняется
     vk["link_error_once"] = True
@@ -408,7 +409,7 @@ async def main():
     check("ВК отказал в загрузке на стену (код 27): запись вышла ссылкой на страницу, без ошибки в ответе",
           len(posts()) == n + 1 and att.startswith("https://menu.test/r/") and res["vk"] == 91
           and not res["errors"] and "27" not in str(res), str(res))
-    check("страница для фолбэка сохранила ту же картинку", accounts.pub_recipe_image(slug) == b"PNGDATA")
+    check("страница для фолбэка сохранила карточку", (accounts.pub_recipe_image(slug) or b"")[:4] == b"\x89PNG")
     vk["upload_error"] = False
     config.VK_PHOTO_TOKEN = ""
 
@@ -454,25 +455,25 @@ async def main():
         return b"AUTOIMG"
     social.build_image = fake_build_image
     config.VK_PHOTO_TOKEN = "vk1.a.USER"
-    for flag, expect_photo in ((False, False), (True, True)):
+    for flag in (False, True):
         config.SOCIAL_AUTOPOST, config.SOCIAL_IMAGES = True, flag
         accounts.sess_set(social.LAST_KEY, {})
         n = len(posts())
         await social.daily_job(None)
         att = posts()[-1][1].get("attachments", "")
-        check(f"автопубликация при SOCIAL_IMAGES={flag}: {'фото' if expect_photo else 'страница с карточкой'}",
-              len(posts()) == n + 1 and att.startswith("photo-" if expect_photo else "https://menu.test/r/"), str(att))
+        check(f"автопубликация при SOCIAL_IMAGES={flag}: карточка ВК рисуется всегда",
+              len(posts()) == n + 1 and att.startswith("photo-"), str(att))
     config.VK_PHOTO_TOKEN = ""
     config.SOCIAL_AUTOPOST, config.SOCIAL_IMAGES = False, False
 
     # --- кнопки владельца ---
     await botmod.dp.feed_update(b, msg(A, "/postvk"))
     m = [p for p in sent("SendMessage") if "Черновик" in p.get("text", "")][-1]
-    check("в черновике есть «С картинкой», когда ключ Leonardo задан", "🖼 С картинкой" in btns(m) and "✅ Опубликовать" in btns(m), str(btns(m)))
+    check("в черновике есть «С карточкой» и «Опубликовать» — карточка рисуется локально", "🖼 С карточкой" in btns(m) and "✅ Опубликовать" in btns(m), str(btns(m)))
     n = len(posts())
     await botmod.dp.feed_update(b, cb(A, "soc:img"))
     ph = sent("SendPhoto")
-    check("«С картинкой»: картинка показана, кнопки «с картинкой» и «другая»", ph and "✅ Опубликовать с картинкой" in btns(ph[-1]) and "🔄 Другая картинка" in btns(ph[-1]), str(ph)[:200])
+    check("«С карточкой»: карточка показана, кнопки «с картинкой» и «другая»", ph and "✅ Опубликовать с картинкой" in btns(ph[-1]) and "🔄 Другая картинка" in btns(ph[-1]), str(ph)[:200])
     check("до подтверждения ничего не опубликовано", len(posts()) == n)
     await botmod.dp.feed_update(b, cb(555, "soc:goimg"))
     check("чужое нажатие ничего не публикует", len(posts()) == n)
@@ -500,11 +501,11 @@ async def main():
     config.IMAGE_PROVIDER = "free"
     await botmod.dp.feed_update(b, msg(A, "/postvk"))
     m = [p for p in sent("SendMessage") if "Черновик" in p.get("text", "")][-1]
-    check("при бесплатном сервисе кнопка «С картинкой» есть и без ключа", "🖼 С картинкой" in btns(m))
+    check("кнопка «С карточкой» не зависит от ключа нейросети", "🖼 С карточкой" in btns(m))
     config.IMAGE_PROVIDER = "off"
     await botmod.dp.feed_update(b, msg(A, "/postvk"))
     m = [p for p in sent("SendMessage") if "Черновик" in p.get("text", "")][-1]
-    check("при IMAGE_PROVIDER=off кнопки «С картинкой» нет", "🖼 С картинкой" not in btns(m))
+    check("при IMAGE_PROVIDER=off карточка всё равно доступна: она рисуется локально", "🖼 С карточкой" in btns(m))
 
     # --- режим «ссылка» больше не выбирает сервер: фото грузим, страница — только фолбэк ---
     config.VK_IMAGE_MODE = "link"
@@ -526,7 +527,7 @@ async def main():
     check("ссылка: фото идёт только на стену, код 27 не показывается",
           not any("getMessagesUploadServer" in c[0] or "saveMessagesPhoto" in c[0] for c in vk["calls"]) and "27" not in str(res))
     rec = accounts.pub_recipe_get(slug)
-    check("ссылка: страница сохранена с текстом и картинкой", rec and rec["body"] == "Тело рецепта" and accounts.pub_recipe_image(slug) == b"CARDPNG", str(rec))
+    check("ссылка: страница сохранена с текстом и карточкой", rec and rec["body"] == "Тело рецепта" and (accounts.pub_recipe_image(slug) or b"")[:4] == b"\x89PNG", str(rec))
     vk["upload_error"] = False
     config.VK_PHOTO_TOKEN = ""
     n = len(posts())
@@ -551,7 +552,7 @@ async def main():
     await botmod.dp.feed_update(b, msg(A, "/postvk"))
     n = len(posts())
     await botmod.dp.feed_update(b, cb(A, "soc:go"))
-    check("авто: «Без картинки» — карточка и ссылка на страницу всё равно приложены", len(posts()) == n + 1 and posts()[-1][1].get("attachments", "").startswith("https://menu.test/r/"), str(posts()[-1][1]))
+    check("авто: «Без картинки» — карточка ВК рисуется и уходит нативным фото", len(posts()) == n + 1 and posts()[-1][1].get("attachments", "").startswith("photo-"), str(posts()[-1][1]))
     social.build_image = no_image
     await botmod.dp.feed_update(b, msg(A, "/postvk"))
     last_msgs = [p for p in sent("SendMessage") if "Картинка не получилась" in p.get("text", "")]

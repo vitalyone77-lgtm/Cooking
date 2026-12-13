@@ -202,7 +202,7 @@ SOCIAL_POST_HOUR = _env_num("SOCIAL_POST_HOUR", 9, int)
 SOCIAL_POST_MINUTE = _env_num("SOCIAL_POST_MINUTE", 30, int)
 SOCIAL_FEATURE_DAY = os.getenv("SOCIAL_FEATURE_DAY", "wed")       # пост о функции раз в неделю, между рецептами дня
 SOCIAL_FEATURE_HOUR = _env_num("SOCIAL_FEATURE_HOUR", 18, int)
-# Картинки блюд через Leonardo.ai (images.py): ключ владельца; SOCIAL_IMAGES=true — рисовать картинку к каждому рецепту дня
+# Картинки блюд для книги рецептов и Telegram (images.py). Для ВК всегда рисуется фирменная карточка (cards.py).
 # Чем делать картинку: card (фирменная карточка рецепта, бесплатно, по умолчанию), free (pollinations.ai, как в autobot),
 # leonardo (платный) или off. Если free или leonardo не справились, берётся карточка
 IMAGE_PROVIDER = os.getenv("IMAGE_PROVIDER", "card").strip().lower()
@@ -215,7 +215,7 @@ POLLINATIONS_KEY = os.getenv("POLLINATIONS_KEY", "")           # необяза�
 LEONARDO_API_KEY = os.getenv("LEONARDO_API_KEY", "")
 LEONARDO_MODEL_ID = os.getenv("LEONARDO_MODEL_ID", "7b592283-e8a7-4c5a-9ba6-d18c31f258b9")
 RECIPE_IMAGE_SIZE = _env_num("RECIPE_IMAGE_SIZE", 768, int)
-_si = os.getenv("SOCIAL_IMAGES", "").strip().lower()      # пусто: картинка к каждому посту, если она бесплатная
+_si = os.getenv("SOCIAL_IMAGES", "").strip().lower()      # пусто: карточка сразу вместе с черновиком /postvk
 SOCIAL_IMAGES = (_si == "true") if _si else IMAGE_PROVIDER in ("card", "free")
 # Как картинка попадает в запись ВК: link (ссылка на страницу рецепта, ВК показывает превью-карточку; работает с ключом сообщества)
 # или upload (загрузка фото в ВК, нужен ПОЛЬЗОВАТЕЛЬСКИЙ ключ: ключ сообщества получает отказ, код 27)
@@ -223,6 +223,7 @@ VK_IMAGE_MODE = os.getenv("VK_IMAGE_MODE", "link").strip().lower()
 # Постоянные картинки направлений из альбома сообщества: zavtrak=457239028,obed=457239029 (см. design/vk/sections)
 VK_SECTION_PHOTOS = os.getenv("VK_SECTION_PHOTOS", "").strip()
 VK_PHOTO_TOKEN = os.getenv("VK_PHOTO_TOKEN", "").strip()      # ключ пользователя с правом photos: только для загрузки фото на стену (ключу сообщества ВК это запрещает)
+PROMO_CARDS_DIR = os.getenv("PROMO_CARDS_DIR", "promo_cards").strip()   # папка для набора /promocards и scripts/make_promo_cards.py
 PARTNER_PASSWORD = os.getenv("PARTNER_PASSWORD", "")
 PARTNER_SHARE_PCT = _env_num("PARTNER_SHARE_PCT", 50, int)     # доля партнёра от выручки, %
 DEEPSEEK_BALANCE_ALERT_USD = _env_num("DEEPSEEK_BALANCE_ALERT_USD", 3, float)

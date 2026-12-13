@@ -27,3 +27,4 @@ accounts.db
 # локальные копии с ключами — не в git
 .env*copy*
 .env.*.local
+promo_cards/

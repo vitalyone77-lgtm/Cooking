@@ -1,7 +1,7 @@
 """
-/postvk — черновик «рецепта дня» для владельца: смотрим текст и картинку и жмём «Опубликовать» (сообщество ВК и/или канал).
-Если картинки бесплатные (SOCIAL_IMAGES), карточка делается сразу вместе с черновиком; если платные (Leonardo), она рисуется
-по кнопке «С картинкой». Команда только для ADMIN_TG_IDS.
+/postvk — черновик «рецепта дня» для владельца: смотрим текст и карточку и жмём «Опубликовать» (сообщество ВК и/или канал).
+Карточка для ВК рисуется локально (cards.py) и стоит ноль; SOCIAL_IMAGES=true сразу присылает её вместе с черновиком,
+иначе владелец нажимает «С картинкой». Нейросеть для ВК не используется — только для Telegram-канала. Команда для ADMIN_TG_IDS.
 """
 import logging
 import secrets
@@ -15,10 +15,10 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 import accounts
 import analytics
 import calendar_themes
+import cards
 import config
 import feature_posts
 import httpx
-import images
 import partners
 import social
 
@@ -34,8 +34,7 @@ def _is_admin(chat_id: int) -> bool:
 def _kb() -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
     b.button(text="✅ Опубликовать", callback_data="soc:go")
-    if images.configured():
-        b.button(text="🖼 С картинкой", callback_data="soc:img")
+    b.button(text="🖼 С карточкой", callback_data="soc:img")
     b.button(text="🔄 Другой рецепт", callback_data="soc:next")
     b.button(text="Отмена", callback_data="soc:no")
     b.adjust(1, 2, 1)
@@ -58,7 +57,7 @@ def _where() -> str:
 
 
 async def _send_image(bot, chat_id: int, draft: dict) -> None:
-    wait = await bot.send_message(chat_id, "⏳ Делаю картинку…", parse_mode=None)
+    wait = await bot.send_message(chat_id, "⏳ Делаю карточку…", parse_mode=None)
     img = await social.build_image(draft["title"], draft.get("body") or draft["text"])
     await wait.delete()
     if not img:
@@ -66,7 +65,9 @@ async def _send_image(bot, chat_id: int, draft: dict) -> None:
                                parse_mode=None, reply_markup=_kb())
         return
     _images[chat_id] = img
-    await bot.send_photo(chat_id, BufferedInputFile(img, "dish.png"), caption="Картинка к рецепту", reply_markup=_image_kb())
+    caption = "Карточка для ВК" + ("; в Telegram поедет живая картинка, если она включена" if social.configured_tg() else "")
+    await bot.send_photo(chat_id, BufferedInputFile(img, "dish.png"), caption=caption,
+                         parse_mode=None, reply_markup=_image_kb())
 
 
 async def _draft(bot, chat_id: int, variant: int = 0) -> None:
@@ -78,7 +79,7 @@ async def _draft(bot, chat_id: int, variant: int = 0) -> None:
         return
     draft = {"title": d["title"], "text": d["text"], "body": d["body"], "variant": variant, "section": d["section"]}
     accounts.sess_set(f"soc:draft:{chat_id}", draft)
-    auto = config.SOCIAL_IMAGES and images.configured()
+    auto = bool(config.SOCIAL_IMAGES)
     await bot.send_message(chat_id, f"Черновик ({_where()}):\n\n{d['text'][:3500]}", parse_mode=None,
                            reply_markup=None if auto else _kb())
     if auto:
@@ -107,20 +108,21 @@ def _cover_caption(slot: dict) -> str:
     gid = social.normalize_group(config.VK_GROUP_ID) or "242928153"
     return (f"🎨 Обложка ВК: {slot['label']}\n"
             f"Слот: {slot['slot']}\n\n"
-            f"Промпт: {slot['prompt']}\n\n"
-            f"Загрузите фото в альбом сообщества ВК и пришлите ссылку вида\n"
+            f"Эту карточку бот рисует сам — загружать её в альбом не обязательно.\n"
+            f"Если хотите свою: загрузите фото в альбом сообщества и пришлите ссылку вида\n"
             f"https://vk.ru/photo-{gid}_457239031\n"
-            f"или ответьте этой ссылкой на это сообщение.")
+            f"или ответьте этой ссылкой на это сообщение. Своя обложка важнее рисованной.")
 
 
 async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
     try:
-        img = await images.make_dish_image(slot["title"], slot["prompt"], scene=slot.get("scene"))
+        img = cards.post_card(slot["title"], "", style=slot.get("style") or "default",
+                              size=(1200, 900), badge="Обложка ВК")
     except Exception:  # noqa: BLE001
-        logger.exception("Обложка ВК не получилась")
+        logger.exception("Обложка ВК не нарисовалась")
         return False
     if not img:
-        logger.warning("Обложка ВК не получилась: провайдер вернул пусто (%s)", slot.get("slot"))
+        logger.warning("Обложка ВК не нарисовалась: пусто (%s)", slot.get("slot"))
         return False
     try:
         sent = await bot.send_photo(chat_id, BufferedInputFile(img, "cover.png"),
@@ -133,8 +135,9 @@ async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
 
 
 async def daily_cover_job(bot, force: bool = False):
-    """Одна обложка из очереди календаря каждому админу. force — ручной запуск из /covers."""
-    if not config.ADMIN_TG_IDS or not social.configured_vk() or not images.configured():
+    """Одна обложка из очереди календаря каждому админу. force — ручной запуск из /covers.
+    Автоматического утреннего запуска больше нет: посты рисуют карточку сами."""
+    if not config.ADMIN_TG_IDS or not social.configured_vk():
         return None
     if not force and calendar_themes.quota_used() >= calendar_themes.COVER_DAILY_LIMIT:
         return None
@@ -196,7 +199,7 @@ async def covers_next(callback: CallbackQuery):
     await callback.answer()
     slot = await daily_cover_job(callback.bot, force=True)
     if not slot:
-        await callback.message.answer("Нечего генерировать: все слоты заполнены или картинки выключены.",
+        await callback.message.answer("Нечего генерировать: все слоты заполнены.",
                                       parse_mode=None, reply_markup=_covers_kb())
 
 
@@ -238,6 +241,44 @@ async def cover_link(message: Message):
     res = calendar_themes.save_cover_link(message.chat.id, message.text or "",
                                           reply_message_id=reply.message_id if reply else None, gid=gid)
     await message.answer(res["text"], parse_mode=None)
+
+
+# ---------- промо-набор «Что умеет Кухонный помощник» (/promocards) ----------
+
+def _promo_dir():
+    from pathlib import Path
+    folder = Path(config.PROMO_CARDS_DIR).expanduser()
+    if not folder.is_absolute():
+        folder = Path(__file__).resolve().parent / folder
+    return folder
+
+
+@router.message(Command("promocards"))
+async def cmd_promocards(message: Message):
+    """Рисует 9 промо-карточек 1200×900, сохраняет их на сервере и присылает владельцу файлами."""
+    if not _is_admin(message.chat.id):
+        return
+    try:
+        items = cards.promo_cards()
+        folder = _promo_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        saved = []
+        for item in items:
+            path = folder / item["filename"]
+            path.write_bytes(item["png"])
+            saved.append((path, item))
+    except Exception as e:  # noqa: BLE001
+        logger.exception("Промо-набор не нарисовался")
+        await message.answer(f"😔 Не получилось нарисовать промо-набор: {e}", parse_mode=None)
+        return
+    await message.answer(f"🖼 Промо-набор «Что умеет Кухонный помощник»: {len(saved)} карточек 1200×900.\n"
+                         f"Папка на сервере: {folder}\nПрисылаю файлами без сжатия.", parse_mode=None)
+    for path, item in saved:
+        try:
+            await message.answer_document(BufferedInputFile(path.read_bytes(), path.name),
+                                          caption=f"{item['badge']}: {item['title']}", parse_mode=None)
+        except Exception:  # noqa: BLE001
+            logger.exception("Не удалось отправить промо-карточку %s", path.name)
 
 
 # ---------- посты о функциях (/postfunc): только по нажатию владельца, по одному ----------
