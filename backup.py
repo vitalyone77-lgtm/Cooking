@@ -100,7 +100,11 @@ REMOTE = os.getenv("BACKUP_REMOTE", "gdrive:Cooking-backups")
 
 
 def offsite(folder: Path, remote: str = REMOTE) -> str | None:
-    """Архив папки копии в облако через rclone. -> None (успех или rclone не настроен) либо текст ошибки."""
+    """Архив папки копии в облако через rclone. -> None (успех или rclone не настроен) либо текст ошибки.
+
+    После отправки архив проверяется в облаке: успешный код возврата rclone ещё не значит,
+    что файл реально на месте (аудит 14.12.2026: сбой облака оставался незамеченным).
+    """
     if not remote or not shutil.which("rclone"):
         return None
     arc = folder.parent / (folder.name + ".tar.gz")
@@ -112,6 +116,12 @@ def offsite(folder: Path, remote: str = REMOTE) -> str | None:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
             if r.returncode:
                 return f"облако: {(r.stderr or '').strip().splitlines()[-1:] or r.returncode}"
+        r = subprocess.run(["rclone", "lsf", remote, "--files-only"],
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode:
+            return f"облако: проверка не удалась: {(r.stderr or '').strip().splitlines()[-1:] or r.returncode}"
+        if arc.name not in r.stdout.split():
+            return f"облако: архив {arc.name} не найден в {remote} после отправки"
         return None
     except Exception as e:  # noqa: BLE001
         return f"облако: {type(e).__name__}: {e}"
@@ -126,6 +136,8 @@ if __name__ == "__main__":
         cloud = offsite(folder)
         if cloud:
             errors.append(cloud)
+        elif REMOTE and shutil.which("rclone"):
+            print("облако: архив", folder.name + ".tar.gz", "отправлен и найден в", REMOTE)
         print("копия:", folder, "ошибки:", errors or "нет")
         if errors:
             feedback.notify_sync("⚠️ Ночная копия сделана не полностью:\n" + "\n".join(errors[:10]))

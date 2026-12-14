@@ -22,6 +22,8 @@ import json
 import random
 import re
 import secrets
+import shutil
+import sqlite3
 import time
 import uuid
 from pathlib import Path
@@ -2604,6 +2606,12 @@ def index():
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
+@app.head("/")
+def index_head():
+    """HEAD для аптайм-мониторов: без тела, заголовки как у GET (аудит 14.12.2026: было 405)."""
+    return Response(headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/pitanie")
 def seo_index():
     return HTMLResponse(seo_pages.render_index(_site()))
@@ -2638,9 +2646,47 @@ def service_worker():
 app.mount("/icons", StaticFiles(directory=BASE / "web" / "icons"), name="icons")
 
 
+HEALTH_MIN_FREE_MB = 200       # меньше свободного места — сайт считается нездоровым (503)
+
+
+def _health_problems() -> list[str]:
+    """Быстрые проверки живого сайта: обе базы открываются на чтение, на диске есть место.
+
+    Отвечает за секунды и ничего не пишет — только открывает базы в режиме «только чтение».
+    """
+    problems = []
+    for name, path in (("база аккаунтов", accounts.DB_PATH), ("база сайта", web_db.DB_PATH)):
+        if not Path(path).exists():
+            problems.append(f"{name}: файла нет")
+            continue
+        try:
+            conn = sqlite3.connect(path, timeout=2)
+            try:
+                conn.execute("SELECT 1").fetchone()
+            finally:
+                conn.close()
+        except Exception as e:          # noqa: BLE001 — health не должен падать сам
+            problems.append(f"{name}: {type(e).__name__}")
+    try:
+        free = shutil.disk_usage(BASE).free // (1024 * 1024)
+        if free < HEALTH_MIN_FREE_MB:
+            problems.append(f"мало места на диске: {free} МБ")
+    except Exception as e:              # noqa: BLE001
+        problems.append(f"диск: {type(e).__name__}")
+    return problems
+
+
 @app.get("/api/health")
 def health():
+    problems = _health_problems()
+    if problems:
+        return JSONResponse({"ok": False, "problems": problems}, status_code=503)
     return {"ok": True}
+
+
+@app.head("/api/health")
+def health_head():
+    return Response(status_code=503 if _health_problems() else 200)
 
 
 # ---------------- SEO / GEO: robots, sitemap, llms.txt ----------------
