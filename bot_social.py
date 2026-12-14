@@ -118,7 +118,7 @@ def _cover_caption(slot: dict) -> str:
 async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
     try:
         img = cards.post_card(slot["title"], "", style=slot.get("style") or "default",
-                              size=(1200, 900), badge=slot.get("label") or "Кухонный помощник")
+                              size=(1200, 900), badge=calendar_themes.cover_badge(slot))
     except Exception:  # noqa: BLE001
         logger.exception("Обложка ВК не нарисовалась")
         return False

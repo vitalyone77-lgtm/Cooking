@@ -495,9 +495,18 @@ def _slot(slot: str, title: str, prompt: str, scene: str, index: int = 0, target
           style: str = "default") -> dict:
     return {"slot": slot, "index": index, "done": len(slot_ids(slot)), "target": target,
             "title": title, "style": style,
+            "badge": title,
             "prompt": f"{prompt.rstrip(' .')}. {COVER_RULE_RU}.",
             "scene": f"{scene.rstrip(' ,.')}; {COVER_RULE_EN}",
             "label": f"{title} {index + 1}/{target}"}
+
+
+def cover_badge(slot: dict) -> str:
+    """Ярлык на карточке: без технического счётчика вида «1/7» и без пустых подписей."""
+    badge = (slot.get("badge") or "").strip()
+    if not badge:
+        badge = re.sub(r"\s+\d+\s*/\s*\d+$", "", slot.get("label") or "").strip()
+    return badge or "Кухонный помощник"
 
 
 def _season_slots(season: str) -> list[dict]:
