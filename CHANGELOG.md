@@ -14,6 +14,7 @@
 - **Что было.** `HEAD /` и `HEAD /api/health` отвечали 405 — аптайм-монитор счёл бы сайт упавшим. `/api/health` всегда возвращал `{"ok": true}` и не замечал, что база не открывается или диск полон. Офсайт-копия в Google Drive после отправки никак не проверялась: успешный код `rclone` ещё не значит, что архив на месте, а при отсутствии `rclone` шаг молча пропускался.
 - **Что стало.** Добавлены `HEAD` для главной (с `Cache-Control: no-cache`) и `/api/health`. Health проверяет открытие `accounts.db` и `web_data/web.db` и свободное место (порог `HEALTH_MIN_FREE_MB = 200`), при проблеме отдаёт 503 с коротким списком причин. `backup.offsite()` после `copyto`/`delete` делает `rclone lsf` и возвращает ошибку, если архива нет в облаке; успешная отправка пишется в лог (`облако: архив … отправлен и найден`), сбой уходит владельцу через `feedback.notify_sync`.
 - **Проверено.** Новые `tests/test_health.py` (11 проверок) и `tests/test_backup_offsite.py` (8 проверок), оба подключены к `tests/run_all.sh`. Полный прогон `check.ps1 -SkipUi -SkipLoad`: 76 файлов, OK 70, SKIP 6, FAIL 0. `check_drift.py` — расхождений нет.
+- **Сервер.** На проде ограничен журнал: `SystemMaxUse=200M` в `/etc/systemd/journald.conf.d/99-size.conf`, `journalctl --vacuum-size=200M` (было 208 МБ). Служба `systemd-journald` активна.
 - **Документы.** `CHANGELOG.md`, `docs/STATE.md`, `docs/ARCHITECTURE.md`.
 
 ## 14.12.2026 (AI-процесс: рыбка и слон, ревью без внешних API)
