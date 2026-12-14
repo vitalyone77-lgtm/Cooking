@@ -80,7 +80,7 @@ Cooking/
 │   ├── STATE.md                # снимок состояния проекта
 │   ├── decisions/              # ADR: принятые решения и их следствия
 │   ├── designs/                # дизайн-документы фич (TEMPLATE.md)
-│   ├── workflows/              # процесс разработки (feature-development.md)
+│   ├── workflows/              # процессы (feature-development.md, ai-workflow.md)
 │   └── ARCHITECTURE.md         # этот файл
 │
 ├── scripts/                    # служебные скрипты
