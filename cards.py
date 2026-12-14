@@ -497,6 +497,146 @@ def _bowl(d, cx, rim_y, r, pal):
     _smoke(d, cx - r * 0.18, rim_y - r * 0.55, r * 0.42, _mix(pal["accent"], BG, 0.45))
 
 
+def _plate(d, cx, base, r, pal, scale: float = 1.0):
+    """Тонкая тарелка на столе — под закуски, рыбу и десерт."""
+    rx = r * 0.72 * scale
+    d.ellipse((cx - rx, base - r * 0.10 + 12, cx + rx, base + r * 0.20 + 12),
+              fill=_mix(BG, pal["accent"], 0.20))
+    d.ellipse((cx - rx, base - r * 0.10, cx + rx, base + r * 0.20), fill="#FFFCF7",
+              outline=_mix(pal["accent"], BG, 0.42), width=3)
+    d.ellipse((cx - rx * 0.80, base - r * 0.04, cx + rx * 0.80, base + r * 0.12),
+              outline=_mix(pal["accent"], BG, 0.70), width=2)
+
+
+def _pot(d, cx, base, r, pal):
+    """Кастрюля с крышкой и паром — «горячее»."""
+    w = r * 0.66
+    top = base - r * 0.60
+    edge = "#2F3B35"
+    for dx in (-1, 1):
+        hx = cx + dx * w
+        d.ellipse((hx - r * 0.11, top + r * 0.14, hx + r * 0.11, top + r * 0.28), fill=edge)
+    d.rounded_rectangle((cx - w, top, cx + w, base + r * 0.02), radius=r * 0.10,
+                        fill="#46564E", outline=edge, width=4)
+    d.ellipse((cx - w * 1.04, top - r * 0.14, cx + w * 1.04, top + r * 0.08),
+              fill="#5C6E64", outline=edge, width=4)
+    d.ellipse((cx - r * 0.09, top - r * 0.28, cx + r * 0.09, top - r * 0.12), fill="#3B4942",
+              outline=edge, width=2)
+    _smoke(d, cx - r * 0.22, top - r * 0.34, r * 0.55, _mix(pal["accent"], BG, 0.35))
+    _smoke(d, cx + r * 0.12, top - r * 0.46, r * 0.45, _mix(pal["accent"], BG, 0.45))
+
+
+def _fish(d, cx, base, r, pal):
+    """Рыба на тарелке с лимоном — «рыба»."""
+    fx = cx - r * 0.10
+    by = base - r * 0.24
+    bw, bh = r * 0.44, r * 0.26
+    d.ellipse((fx - bw, by - bh, fx + bw, by + bh), fill="#A9C3D3", outline="#6F8E9F", width=3)
+    d.polygon([(fx + bw * 0.82, by), (fx + bw * 1.38, by - bh * 0.95),
+               (fx + bw * 1.38, by + bh * 0.95)], fill="#8FAFBE", outline="#6F8E9F")
+    d.ellipse((fx - bw * 0.68, by - bh * 0.44, fx - bw * 0.48, by - bh * 0.18), fill="#2F3B35")
+    d.arc((fx - bw * 0.12, by - bh * 0.52, fx + bw * 0.70, by + bh * 0.52), 250, 290,
+          fill="#6F8E9F", width=3)
+    _lemon(d, fx - bw * 1.20, base - r * 0.02, r * 0.13, "#F2C14E")
+    _herb(d, fx - bw * 0.90, base - r * 0.10, r * 0.26, math.radians(-70), pal["accent"])
+
+
+def _potato(d, x, y, r, color):
+    """Картофелина — для гарнира."""
+    d.ellipse((x - r, y - r * 0.78, x + r, y + r * 0.78), fill=color,
+              outline=_mix(color, "#000000", 0.18), width=2)
+    for dx, dy in ((-0.35, 0.15), (0.20, -0.20), (0.35, 0.25)):
+        d.ellipse((x + r * dx - 2, y + r * dy - 2, x + r * dx + 2, y + r * dy + 2),
+                  fill=_mix(color, "#000000", 0.25))
+
+
+def _garnish(d, cx, base, r, pal):
+    """Миска с гарниром: картофель, огурец, зелень."""
+    _bowl(d, cx, base - r * 0.36, r * 0.60, pal)
+    for dx, dy, color in ((-0.34, 0.05, "#D9A05B"), (-0.10, -0.03, "#C98E4C"),
+                          (0.16, 0.04, "#D9A05B")):
+        _potato(d, cx + r * dx, base - r * 0.30 + r * dy, r * 0.09, color)
+    _cucumber(d, cx + r * 0.46, base - r * 0.28, r * 0.24, r * 0.065, math.radians(-18),
+              "#6E9A4E", "#4F7A3A")
+
+
+def _cake(d, cx, base, r, pal):
+    """Двухъярусный торт с ягодами — «десерт»."""
+    _plate(d, cx, base + r * 0.02, r, pal, 0.82)
+    w = r * 0.50
+    d.rounded_rectangle((cx - w, base - r * 0.34, cx + w, base - r * 0.02), radius=r * 0.06,
+                        fill="#E8C9A8", outline="#B98C63", width=3)
+    d.rectangle((cx - w, base - r * 0.20, cx + w, base - r * 0.10), fill="#FFF6E5")
+    w2 = w * 0.66
+    d.rounded_rectangle((cx - w2, base - r * 0.58, cx + w2, base - r * 0.32), radius=r * 0.05,
+                        fill="#E8C9A8", outline="#B98C63", width=3)
+    d.rectangle((cx - w2, base - r * 0.46, cx + w2, base - r * 0.38), fill="#FFF6E5")
+    for dx, color in ((-0.34, "#B84F72"), (0.0, "#D64545"), (0.34, "#6E9A4E")):
+        _berry(d, cx + w2 * dx, base - r * 0.61, r * 0.055, color)
+
+
+def _appetizer(d, cx, base, r, pal, accent):
+    """Тарелка с канапе — «закуска»."""
+    _plate(d, cx, base, r, pal, 0.80)
+    for dx, dy in ((-0.30, 0.02), (0.0, -0.06), (0.30, 0.04)):
+        x, y = cx + r * dx, base - r * 0.02 + r * dy
+        d.rounded_rectangle((x - r * 0.12, y - r * 0.10, x + r * 0.12, y + r * 0.06), radius=8,
+                            fill="#E0B57A", outline="#B98C63", width=2)
+        d.ellipse((x - r * 0.075, y - r * 0.18, x + r * 0.075, y - r * 0.04), fill="#D64545")
+        _herb(d, x, y - r * 0.16, r * 0.12, math.radians(-90), accent)
+
+
+def _drink(d, cx, base, r, pal, accent):
+    """Два бокала с напитком — «напиток»."""
+    _glass(d, cx - r * 0.26, base + r * 0.02, r * 0.30, r * 0.92, "#E8B04B", accent, "#FFF3C4")
+    _glass(d, cx + r * 0.22, base + r * 0.04, r * 0.26, r * 0.78, "#D9822B", accent, "#FFE9C8")
+    _berry(d, cx + r * 0.50, base + r * 0.02, r * 0.055, "#B84F72")
+    _herb(d, cx + r * 0.50, base - r * 0.02, r * 0.18, math.radians(-80), pal["accent"])
+
+
+NEWYEAR_VARIANTS = (("салат", "салат"), ("горяч", "горячее"), ("рыб", "рыба"),
+                    ("гарнир", "гарнир"), ("десерт", "десерт"), ("сладк", "десерт"),
+                    ("напит", "напиток"), ("закус", "закуска"))
+
+
+def _newyear_variant(variant: str) -> str:
+    """Ярлык блюда -> код сцены; неизвестный ярлык — общая праздничная сцена."""
+    v = (variant or "").strip().lower()
+    for needle, code in NEWYEAR_VARIANTS:
+        if needle in v:
+            return code
+    return ""
+
+
+def _newyear_dish(d, cx, base, r, code, pal, accent, back):
+    """Центральное блюдо новогоднего стола: у каждой карточки набора своё."""
+    if code == "салат":
+        _bowl(d, cx, base - r * 0.34, r * 0.60, pal)
+        _tomato(d, cx - r * 0.46, base - r * 0.30, r * 0.12, pal["accent"])
+        _cucumber(d, cx + r * 0.46, base - r * 0.28, r * 0.26, r * 0.07, math.radians(-18),
+                  "#6E9A4E", "#4F7A3A")
+    elif code == "горячее":
+        _pot(d, cx - r * 0.06, base, r, pal)
+    elif code == "рыба":
+        _plate(d, cx - r * 0.14, base, r, pal, 0.90)
+        _fish(d, cx - r * 0.10, base, r, pal)
+    elif code == "гарнир":
+        _garnish(d, cx - r * 0.04, base, r, pal)
+    elif code == "десерт":
+        _cake(d, cx - r * 0.04, base, r, pal)
+    elif code == "напиток":
+        _drink(d, cx - r * 0.04, base, r, pal, accent)
+    elif code == "закуска":
+        _appetizer(d, cx - r * 0.10, base, r, pal, accent)
+    else:
+        d.ellipse((cx - r * 0.34, base - r * 0.04, cx + r * 0.34, base + r * 0.10),
+                  fill=_mix(pal["accent"], BG, 0.12), outline=accent, width=2)
+        d.ellipse((cx - r * 0.25, base - r * 0.05, cx + r * 0.25, base + r * 0.05),
+                  fill=_mix(pal["accent"], BG, 0.34))
+        _candle(d, cx + r * 0.02, base + r * 0.02, r * 1.02, r * 0.19, "#FFF6E5", "#F2C14E",
+                "#F7D9A0", back)
+
+
 def _accents(d, cx, cy, r, style, pal, accent_ink):
     """Мелкий сезонный декор вокруг сцены: снежинки, лепестки, искры."""
     faint = _mix(pal["accent"], BG, 0.18)
@@ -547,8 +687,12 @@ def _wash(d, w, h, pal, fill):
     d.line(pts, fill=_mix(pal["accent"], BG, 0.55), width=2, joint="curve")
 
 
-def _scene(d, w, h, cx, cy, r, style, pal):
-    """Открытая сезонная сцена: предметы стоят на столе и выходят за цветную заливку."""
+def _scene(d, w, h, cx, cy, r, style, pal, variant: str = ""):
+    """Открытая сезонная сцена: предметы стоят на столе и выходят за цветную заливку.
+
+    variant — ярлык блюда (салат, горячее, рыба…): у праздничного набора под него
+    подбирается своё центральное блюдо, остальные стили его игнорируют.
+    """
     back = _mix(pal["circle"], BG, 0.78)
     _wash(d, w, h, pal, back)
 
@@ -577,14 +721,13 @@ def _scene(d, w, h, cx, cy, r, style, pal):
         _pine(d, cx - r * 1.04, cy - r * 0.86, r * 0.94, math.radians(36), accent)
         _pine(d, cx + r * 1.02, cy - r * 0.80, r * 0.86, math.radians(144), accent)
         _gift(d, cx + r * 0.76, base, r * 0.42, r * 0.40, "#B84F5C", "#F2C14E")
-        _mandarin(d, cx - r * 0.82, base - r * 0.10, r * 0.17, "#E08A3C", pal["accent"])
-        _mandarin(d, cx - r * 0.55, base + r * 0.02, r * 0.13, "#E8963F", pal["accent"])
-        d.ellipse((cx - r * 0.34, base - r * 0.04, cx + r * 0.34, base + r * 0.10),
-                  fill=_mix(pal["accent"], BG, 0.12), outline=accent, width=2)
-        d.ellipse((cx - r * 0.25, base - r * 0.05, cx + r * 0.25, base + r * 0.05),
-                  fill=_mix(pal["accent"], BG, 0.34))
-        _candle(d, cx + r * 0.02, base + r * 0.02, r * 1.02, r * 0.19, "#FFF6E5", "#F2C14E",
-                "#F7D9A0", back)
+        code = _newyear_variant(variant)
+        if code:
+            _mandarin(d, cx - r * 0.98, base - r * 0.02, r * 0.15, "#E08A3C", pal["accent"])
+        else:
+            _mandarin(d, cx - r * 0.82, base - r * 0.10, r * 0.17, "#E08A3C", pal["accent"])
+            _mandarin(d, cx - r * 0.55, base + r * 0.02, r * 0.13, "#E8963F", pal["accent"])
+        _newyear_dish(d, cx, base, r, code, pal, accent, back)
     elif style in ("spring", "mar8"):
         _vase(d, cx, base + r * 0.02, r * 0.56, r * 0.60, "#F5EFE4", accent)
         flowers = (("#E08AA6", -0.20, 0.92), ("#D9822B", 0.16, 1.04), ("#B84F72", -0.02, 0.74))
@@ -708,14 +851,17 @@ def _footer(draw, w, h, pal):
 
 
 def post_card(title: str, subtitle: str = "", *, style: str = "default", size: tuple[int, int] = (1200, 630),
-              badge: str = "Кухонный помощник") -> bytes:
-    """Универсальная рисованная карточка: заголовок, подзаголовок, сезонная сцена, подпись."""
+              badge: str = "Кухонный помощник", variant: str = "") -> bytes:
+    """Универсальная рисованная карточка: заголовок, подзаголовок, сезонная сцена, подпись.
+
+    variant — блюдо для праздничного набора (салат, горячее, рыба…); пустой — общая сцена стиля.
+    """
     w, h = size
     pal = _palette(style)
     img = _background(w, h, pal)
     draw = ImageDraw.Draw(img)
     r = 255 if h >= 840 else 205 if h >= 700 else 185
-    _scene(draw, w, h, w - 325, h // 2 + (24 if h >= 700 else 0), r, style, pal)
+    _scene(draw, w, h, w - 325, h // 2 + (24 if h >= 700 else 0), r, style, pal, variant)
     _frame(draw, w, h, pal)
     _header(draw, title, subtitle, badge, w, h, pal, valign="center")
     _footer(draw, w, h, pal)
