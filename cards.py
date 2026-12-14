@@ -634,6 +634,8 @@ def _scene(d, w, h, cx, cy, r, style, pal):
 def _header(draw, title, subtitle, badge, w, h, pal, valign="center"):
     """Значок, заголовок и подзаголовок слева. -> нижняя граница текста."""
     left, max_w = 84, 496
+    if badge and badge.strip().casefold() == (title or "").strip().casefold():
+        badge = ""  # ярлык не должен повторять заголовок
     badge_size = 23 if h >= 680 else 21
     badge_h = 0
     if badge:

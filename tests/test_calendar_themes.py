@@ -151,6 +151,15 @@ async def test_queue():
           and slot["target"] == 7 and slot["index"] == 0, str(slot))
     check("промпт слота запрещает одно блюдо крупным планом",
           slot and "без одного конкретного готового блюда" in slot["prompt"], str(slot and slot["prompt"]))
+    check("ярлык на карточке без технического счётчика",
+          slot and slot.get("badge") == "Новогодний стол: закуска" and "1/" not in slot.get("badge", ""),
+          str(slot and slot.get("badge")))
+    check("счётчик остался только в подписи к сообщению",
+          slot and slot["label"] == "Новогодний стол: закуска 1/7", str(slot and slot["label"]))
+    check("старый слот без badge — счётчик срезается",
+          calendar_themes.cover_badge({"label": "Новогодний стол: закуска 1/7"}) == "Новогодний стол: закуска")
+    check("пустой слот — подпись по умолчанию",
+          calendar_themes.cover_badge({}) == "Кухонный помощник")
     check("сцена слота — широкий натюрморт без готового блюда",
           slot and "wide atmospheric" in slot["scene"] and "no single finished dish" in slot["scene"]
           and "no close-up plate" in slot["scene"], str(slot and slot["scene"]))

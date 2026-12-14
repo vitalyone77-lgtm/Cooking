@@ -70,6 +70,9 @@ check("размер карточки не влияет на выбор стил�
       all(len(v) == 2 for v in rendered.values()))
 
 # ---------- карточка рецепта ----------
+check("ярлык, повторяющий заголовок, не рисуется",
+      cards.post_card("Новогодний стол", "", style="newyear", size=(1200, 900), badge="Новогодний стол")
+      == cards.post_card("Новогодний стол", "", style="newyear", size=(1200, 900), badge=""))
 card = cards.make_card("Куриная грудка с овощами", RECIPE, style="autumn")
 im = Image.open(io.BytesIO(card))
 check("карточка рецепта: PNG 1200×630", card[:8] == b"\x89PNG\r\n\x1a\n" and im.size == (1200, 630), str(im.size))
