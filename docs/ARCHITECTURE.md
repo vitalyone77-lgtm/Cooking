@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 79 скриптов в `tests/` (73 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
+| Тесты | 79 скриптов в `tests/` (73 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web). Windows: `check.ps1` — до 4 потоков, `tests/run_tests.py` |
 
 ---
 
@@ -71,6 +71,7 @@ Cooking/
 │
 ├── tests/                      # 79 тестовых скриптов
 │   ├── run_all.sh              # 73 теста в общем прогоне
+│   ├── run_tests.py            # параллельный прогон на Windows (вызывает check.ps1)
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
 │
