@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 77 скриптов в `tests/` (71 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
+| Тесты | 79 скриптов в `tests/` (73 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web) |
 
 ---
 
@@ -69,8 +69,8 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 77 тестовых скриптов
-│   ├── run_all.sh              # 71 тест в общем прогоне
+├── tests/                      # 79 тестовых скриптов
+│   ├── run_all.sh              # 73 теста в общем прогоне
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
 │
@@ -320,7 +320,7 @@ Cooking/
 | `backup.py` | ночные копии баз и файлов, хранение 14 дней |
 | `feedback.py` | обратная связь с уведомлением владельцу |
 | `helpdata.py` | тексты справки для бота и сайта |
-| `tests/` | регрессионные тесты (77 файлов) |
+| `tests/` | регрессионные тесты (79 файлов) |
 
 ### 4.8. Списки, ссылки и админка (ноябрь–декабрь 2026)
 

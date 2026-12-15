@@ -187,7 +187,7 @@ async def cb_image(callback: CallbackQuery):
 
 async def weekly_job(bot) -> None:
     """Понедельник утром: присылаем задания текущей недели каждому владельцу, не чаще раза в календарную неделю."""
-    iso = datetime.date.today().isocalendar()
+    iso = config.today_local().isocalendar()
     marker = f"{iso[0]}-{iso[1]}"
     st = _state()
     week = current_week(st)

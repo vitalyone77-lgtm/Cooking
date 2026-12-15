@@ -1,8 +1,11 @@
 """
 Конфигурация бота. Все секреты читаются из .env (см. .env.example).
 """
+import datetime
 import os
 import re
+from zoneinfo import ZoneInfo
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -77,6 +80,20 @@ REMINDER_HOUR = _env_num("REMINDER_HOUR", 14, int)
 REMINDER_MINUTE = _env_num("REMINDER_MINUTE", 0, int)
 REMINDER_TIMEZONE = os.getenv("REMINDER_TIMEZONE", "Europe/Moscow")
 
+
+def now_local() -> datetime.datetime:
+    """Текущее время в часовом поясе проекта (MSK), а не сервера.
+
+    Раньше границы дня брались из локального времени процесса: на сервере это совпадало,
+    но при смене TZ поехали бы дневник, лимиты ИИ и недельные задания (аудит 14.12.2026).
+    """
+    return datetime.datetime.now(ZoneInfo(REMINDER_TIMEZONE))
+
+
+def today_local() -> datetime.date:
+    """Сегодняшняя дата в часовом поясе проекта."""
+    return now_local().date()
+
 # ---------------------------------------------------------------------------
 # Магазины (пакет stores/)
 # ---------------------------------------------------------------------------
@@ -108,6 +125,9 @@ WEB_SECRET = os.getenv("WEB_SECRET", "")               # подпись cookie �
 YANDEX_VERIFICATION = os.getenv("YANDEX_VERIFICATION", "")              # код из Яндекс Вебмастера
 GOOGLE_SITE_VERIFICATION = os.getenv("GOOGLE_SITE_VERIFICATION", "")    # код из Google Search Console
 WEB_APP_URL = os.getenv("WEB_APP_URL", "")             # например https://menu.ymayaka.ru
+# Локальный адрес сайта для сторожа в боте (alerts._check_web): если сайт завис или у него
+# не открывается база, бот предупредит владельца. Порт тот же, что у cooking-web.
+WEB_HEALTH_URL = os.getenv("WEB_HEALTH_URL", "http://127.0.0.1:8101/api/health")
 # УСТАРЕЛО (схема «страница на Тильде + API») — нигде не используется, можно удалить из .env
 WEB_ALLOWED_ORIGINS = [
     o.strip() for o in os.getenv("WEB_ALLOWED_ORIGINS", WEB_APP_URL).split(",") if o.strip()
