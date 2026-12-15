@@ -15,7 +15,7 @@
     Запустить только тесты, чьё имя содержит указанную строку (можно несколько).
 
 .PARAMETER KeepGoing
-    Не останавливаться на первом провале: прогнать все тесты и вернуть код 1.
+    Оставлен для совместимости: прогон теперь всегда доходит до конца и перечисляет все провалы.
 
 .PARAMETER SkipUi
     Не запускать UI-тесты (test_ui*).
@@ -25,6 +25,11 @@
 
 .PARAMETER TimeoutSec
     Таймаут одного теста в секундах (по умолчанию 240).
+
+.PARAMETER Jobs
+    Сколько тестов гнать одновременно (по умолчанию — авто: до 4 на многоядерной машине,
+    1 — если тестов мало). Каждый поток работает в своей копии проекта (<диск>:\tmp\ct_jN),
+    поэтому базы и временные файлы тестов не мешают друг другу.
 
 .EXAMPLE
     .\check.ps1
@@ -41,6 +46,7 @@ param(
     [switch]$KeepGoing,
     [switch]$SkipUi,
     [switch]$SkipLoad,
+    [int]$Jobs = 0,
     [int]$TimeoutSec = 240
 )
 
@@ -108,7 +114,7 @@ Write-Host "Python: $python"
 
 # ---------------------------------------------------------------- 1. синтаксис
 
-Write-Step '1/3. Синтаксис production-модулей'
+Write-Step '1/4. Синтаксис production-модулей'
 
 $pyFiles = @(Get-ChildItem -LiteralPath $ProjectRoot -Filter '*.py' -File |
     ForEach-Object { $_.FullName })
@@ -138,7 +144,7 @@ Write-Ok ("OK: {0} модулей компилируются без ошибок
 
 # ---------------------------------------------------------------- 2. линтер
 
-Write-Step '2/3. Линтер'
+Write-Step '2/4. Линтер'
 
 $configNames = @('pyproject.toml', 'setup.cfg', '.flake8', 'ruff.toml', '.pylintrc', 'tox.ini')
 $configs = @($configNames | ForEach-Object { Join-Path $ProjectRoot $_ } |
@@ -185,7 +191,7 @@ if ($lintTool) {
 
 # ---------------------------------------------------------------- 3. копия
 
-Write-Step '3/3. Копия проекта для тестов'
+Write-Step '3/4. Копия проекта для тестов'
 
 $drive = (Get-Item -LiteralPath $ProjectRoot).PSDrive.Name
 if (-not $drive -or $drive.Length -ne 1) {
@@ -304,55 +310,6 @@ function Get-SkipReason([string]$Name) {
     return $null
 }
 
-function Invoke-PythonTest {
-    param(
-        [string]$ScriptPath,
-        [string[]]$ScriptArgs,
-        [int]$Timeout
-    )
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $python
-    $argList = @()
-    if ($null -ne $ScriptArgs) { $argList = @($ScriptArgs) }
-    $quoted = @($ScriptPath) + $argList | ForEach-Object { '"' + $_ + '"' }
-    $psi.Arguments = ($quoted -join ' ')
-    $psi.WorkingDirectory = $staging
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
-    $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
-    $psi.CreateNoWindow = $true
-    $psi.EnvironmentVariables['PYTHONIOENCODING'] = 'utf-8'
-    $psi.EnvironmentVariables['PYTHONUTF8'] = '1'
-    $psi.EnvironmentVariables['PYTHONUNBUFFERED'] = '1'
-
-    $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $proc = [System.Diagnostics.Process]::Start($psi)
-    $outTask = $proc.StandardOutput.ReadToEndAsync()
-    $errTask = $proc.StandardError.ReadToEndAsync()
-    $finished = $proc.WaitForExit($Timeout * 1000)
-    if (-not $finished) {
-        try { $proc.Kill() } catch { }
-        $proc.WaitForExit(5000) | Out-Null
-    } else {
-        $proc.WaitForExit()
-    }
-    $watch.Stop()
-
-    $stdout = ''
-    $stderr = ''
-    try { $stdout = $outTask.Result } catch { }
-    try { $stderr = $errTask.Result } catch { }
-
-    return [pscustomobject]@{
-        TimedOut  = (-not $finished)
-        ExitCode  = $(if ($finished) { $proc.ExitCode } else { -1 })
-        Output    = ($stdout + "`n" + $stderr)
-        Seconds   = $watch.Elapsed.TotalSeconds
-    }
-}
-
 function Get-FailureLines([string]$Output) {
     $found = New-Object System.Collections.Generic.List[string]
     foreach ($line in ($Output -split "`r?`n")) {
@@ -400,90 +357,136 @@ $total = $ordered.Count
 $passed = 0
 $skipped = 0
 $failed = 0
-$index = 0
 $failedNames = New-Object System.Collections.Generic.List[string]
+$indexOf = @{}
+$work = New-Object System.Collections.Generic.List[string]
 $started = Get-Date
 
+$index = 0
 foreach ($name in $ordered) {
     $index++
-    $label = $name
+    $indexOf[$name] = $index
     $reason = Get-SkipReason $name
     if ($reason) {
-        Write-Skip ("[{0}/{1}] {2} — SKIP: {3}" -f $index, $total, $label, $reason)
+        Write-Skip ("[{0}/{1}] {2} — SKIP: {3}" -f $index, $total, $name, $reason)
         $skipped++
-        continue
-    }
-
-    $testPath = Join-Path $testsDir ($name + '.py')
-    # Список, а не массив: @(@()) в PowerShell разворачивается в пустой массив.
-    $argSets = New-Object System.Collections.Generic.List[object]
-    if ($name -eq 'test_load') {
-        # test_load.py требует режим: bot или web.
-        $argSets.Add(@('bot'))
-        $argSets.Add(@('web'))
     } else {
-        $argSets.Add(@())
+        $work.Add($name)
     }
+}
 
-    $combined = ''
-    $seconds = 0.0
-    $exitCode = 0
-    $timedOut = $false
-    $runOk = $true
-    $loadRuns = 0
-    $loadOkRuns = 0
+$jobsWanted = $Jobs
+if ($jobsWanted -le 0) {
+    # Авто: параллель окупается только на большой пачке, иначе лишние копии и процессы.
+    $jobsWanted = if ($work.Count -ge 12) { [Math]::Min(4, [Environment]::ProcessorCount) } else { 1 }
+}
+$jobsWanted = [Math]::Min($jobsWanted, [Math]::Max(1, $work.Count))
 
-    foreach ($argSet in $argSets) {
-        $res = Invoke-PythonTest -ScriptPath $testPath -ScriptArgs $argSet -Timeout $TimeoutSec
-        $combined += $res.Output + "`n"
-        $seconds += $res.Seconds
-        if ($res.TimedOut) { $timedOut = $true; $runOk = $false }
-        if ($res.ExitCode -ne 0) { $exitCode = $res.ExitCode; $runOk = $false }
-        if ($name -eq 'test_load') {
-            $loadRuns++
-            if ($res.Output -match '(?m)^ИТОГ:\s*ВСЁ ОК') { $loadOkRuns++ }
+# Один поток работает в обычной копии, несколько — каждый в своей.
+$shards = @()
+if ($jobsWanted -le 1) {
+    $shards += [pscustomobject]@{ Root = $staging; Names = $work }
+} else {
+    for ($n = 1; $n -le $jobsWanted; $n++) {
+        $shards += [pscustomobject]@{
+            Root   = "${staging}_j$n"
+            Names  = (New-Object System.Collections.Generic.List[string])
+            Weight = 0
         }
     }
 
-    $failLines = @(Get-FailureLines $combined)
-    if ($failLines.Count -gt 0) { $runOk = $false }
-
-    $passCount = ([regex]::Matches($combined, '(?m)^PASS ')).Count
-    $loadOk = ($name -eq 'test_load') -and ($loadRuns -gt 0) -and ($loadOkRuns -eq $loadRuns)
-
-    if ($name -eq 'test_load') {
-        if (-not $loadOk) { $runOk = $false }
-    } elseif ($passCount -eq 0) {
-        $runOk = $false
-    }
-
-    $logPath = Join-Path $logDir (($label -replace '[^\w\.-]', '_') + '.log')
-    [System.IO.File]::WriteAllText($logPath, $combined, (New-Object System.Text.UTF8Encoding($false)))
-
-    $result = [pscustomobject]@{
-        TimedOut = $timedOut
-        ExitCode = $exitCode
-        Output   = $combined
-        Seconds  = $seconds
-    }
-
-    if ($runOk) {
-        if ($name -eq 'test_load') {
-            Write-Ok ("[{0}/{1}] {2} — OK (нагрузка: bot + web, {3:N1} c)" -f $index, $total, $label, $seconds)
-        } else {
-            Write-Ok ("[{0}/{1}] {2} — OK ({3} проверок, {4:N1} c)" -f $index, $total, $label, $passCount, $seconds)
+    # Крупные тесты — первыми, каждому потоку — самый лёгкий на текущий момент (LPT).
+    $sized = $work | ForEach-Object {
+        [pscustomobject]@{
+            Name  = $_
+            Bytes = (Get-Item -LiteralPath (Join-Path $testsDir ($_ + '.py'))).Length
         }
-        $passed++
-    } else {
+    } | Sort-Object Bytes -Descending
+    foreach ($item in $sized) {
+        $target = $shards | Sort-Object Weight | Select-Object -First 1
+        $target.Names.Add($item.Name)
+        # 20 КБ на старт питона: запуск процесса дороже самого файла теста.
+        $target.Weight += $item.Bytes + 20000
+    }
+
+    # Тесты пишут базы и временные файлы рядом с собой (путь /tmp/ct зашит в них),
+    # поэтому у каждого потока своя копия, а в её тестах /tmp/ct заменён на /tmp/ct_jN.
+    foreach ($shard in $shards) {
+        if (Test-Path -LiteralPath $shard.Root) {
+            Remove-Item -LiteralPath $shard.Root -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $shard.Root -Force | Out-Null
+        $roboArgs = @($ProjectRoot, $shard.Root, '/E', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XF', '*.pyc')
+        foreach ($dir in $excludeDirs) {
+            $roboArgs += @('/XD', (Join-Path $ProjectRoot $dir))
+        }
+        & robocopy @roboArgs | Out-Null
+        if ($LASTEXITCODE -ge 8) {
+            Write-Bad ("Не удалось скопировать проект в {0} (robocopy, код {1})." -f $shard.Root, $LASTEXITCODE)
+            exit 2
+        }
+        $unixRoot = '/tmp/' + (Split-Path -Leaf $shard.Root)
+        Get-ChildItem -LiteralPath (Join-Path $shard.Root 'tests') -Filter 'test_*.py' -File | ForEach-Object {
+            $text = [System.IO.File]::ReadAllText($_.FullName)
+            if ($text.Contains('/tmp/ct')) {
+                [System.IO.File]::WriteAllText($_.FullName, $text.Replace('/tmp/ct', $unixRoot),
+                    (New-Object System.Text.UTF8Encoding($false)))
+            }
+        }
+    }
+    $plan = ($shards | ForEach-Object { "{0}: {1} тестов" -f (Split-Path -Leaf $_.Root), $_.Names.Count }) -join ', '
+    Write-Host ("Потоков: {0} ({1})" -f $jobsWanted, $plan)
+}
+
+if ($work.Count -gt 0) {
+    $manifestPath = Join-Path $logDir 'manifest.json'
+    $reportPath = Join-Path $logDir 'report.json'
+    $manifest = [pscustomobject]@{
+        python  = $python
+        total   = $total
+        timeout = $TimeoutSec
+        logdir  = $logDir
+        report  = $reportPath
+        jobs    = @($shards | ForEach-Object { [pscustomobject]@{ root = $_.Root; names = @($_.Names) } })
+    }
+    [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 6),
+        (New-Object System.Text.UTF8Encoding($false)))
+
+    # Потоки ведёт Python: .NET-процессы с редиректом потоков внутри Start-Job на Windows виснут.
+    & $python (Join-Path $testsDir 'run_tests.py') --manifest $manifestPath | ForEach-Object {
+        if ($_ -match ' — OK ') { Write-Ok $_ } else { Write-Bad $_ }
+    }
+
+    $report = $null
+    if (Test-Path -LiteralPath $reportPath) {
+        $raw = [System.IO.File]::ReadAllText($reportPath, (New-Object System.Text.UTF8Encoding($false)))
+        if ($raw.Trim()) { $report = $raw | ConvertFrom-Json }
+    }
+    $results = @()
+    if ($report) { $results = @($report.results) }
+
+    foreach ($name in $work) {
+        $r = $results | Where-Object { $_.name -eq $name } | Select-Object -First 1
+        if (-not $r) {
+            $failed++
+            $failedNames.Add($name)
+            Write-Bad ("[FAIL] [{0}/{1}] {2}  (тест не вернул результат)" -f $indexOf[$name], $total, $name)
+            continue
+        }
+        if ($r.ok) {
+            $passed++
+            continue
+        }
         $failed++
-        $failedNames.Add($label)
-        Show-Failure -Label $label -Result $result -LogPath $logPath -Timeout $TimeoutSec -Index $index -Total $total
-        if (-not $KeepGoing) {
-            Write-Host ''
-            Write-Bad ("Остановлено на первом провале: {0}" -f $label)
-            Write-Host ("Полные логи: {0}" -f $logDir)
-            exit 1
+        $failedNames.Add($name)
+        $result = [pscustomobject]@{
+            TimedOut = $r.timed_out
+            ExitCode = $r.exit_code
+            Output   = $r.output
+            Seconds  = $r.seconds
         }
+        Show-Failure -Label $name -Result $result -LogPath $r.log -Timeout $TimeoutSec `
+            -Index $indexOf[$name] -Total $total
     }
 }
 
@@ -494,7 +497,11 @@ Write-Step 'Итог'
 Write-Host ("Тестов: {0}   OK: {1}   SKIP: {2}   FAIL: {3}" -f $total, $passed, $skipped, $failed)
 Write-Host ("Время: {0:mm\:ss}" -f $elapsed)
 Write-Host ("Логи:  {0}" -f $logDir)
-Write-Host ("Копия: {0}" -f $staging)
+if ($jobsWanted -gt 1) {
+    Write-Host ("Копии: {0}_j1..{0}_j{1}" -f $staging, $jobsWanted)
+} else {
+    Write-Host ("Копия: {0}" -f $staging)
+}
 if ($failedNames.Count -gt 0) {
     Write-Bad ("Провалились: {0}" -f ($failedNames -join ', '))
 }
