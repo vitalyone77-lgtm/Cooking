@@ -1,5 +1,6 @@
 """
-Тревоги админу в Telegram (config.ADMIN_TG_IDS) — раз в час проверка, каждая тревога не чаще раза в сутки:
+Тревоги админу в Telegram (config.ADMIN_TG_IDS) — раз в час проверка:
+- сайт отвечает на /api/health (сайт и бот — разные процессы: бот предупредит, если сайт завис);
 - подборов ИИ за сегодня уже 80% от общего дневного потолка (наплыв людей или кто-то накручивает);
 - на балансе DeepSeek осталось меньше DEEPSEEK_BALANCE_ALERT_USD — пора пополнить, иначе подборы встанут.
 """
@@ -40,6 +41,49 @@ def _once_today(name: str) -> bool:
     return True
 
 
+def _once_hour(name: str) -> bool:
+    """Не чаще раза в час: сторож сайта проверяется каждый час, спам владельцу не нужен."""
+    key = f"alert:{name}:{time.strftime('%Y-%m-%d-%H')}"
+    if accounts.sess_get(key):
+        return False
+    accounts.sess_set(key, {"ts": time.time()})
+    return True
+
+
+async def web_health() -> str | None:
+    """Проверить локальный сайт: None — жив, иначе короткое описание проблемы."""
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get(config.WEB_HEALTH_URL)
+        try:
+            data = r.json()
+        except Exception:  # noqa: BLE001 — не JSON (прокси, заглушка) — не повод падать сторожу
+            data = {}
+        problems = data.get("problems") or []
+        if r.status_code != 200:
+            return f"сайт ответил {r.status_code}" + (": " + ", ".join(problems) if problems else "")
+        if not data.get("ok"):
+            return "сайт нездоров: " + ", ".join(problems or ["без подробностей"])
+        return None
+    except Exception as e:  # noqa: BLE001
+        return f"сайт не отвечает: {type(e).__name__}"
+
+
+async def _check_web(bot) -> None:
+    """Упал — сообщение владельцу (не чаще раза в час), ожил — одно сообщение о восстановлении."""
+    problem = await web_health()
+    state = accounts.sess_get("alert:web") or {}
+    if problem:
+        if _once_hour("web"):
+            await _send(bot, f"⚠️ {problem[0].upper() + problem[1:]}. "
+                             "Проверь сайт: systemctl status cooking-web и /api/health.")
+        if not state.get("down"):
+            accounts.sess_set("alert:web", {"down": True, "ts": time.time()})
+    elif state.get("down"):
+        accounts.sess_set("alert:web", {"down": False, "ts": time.time()})
+        await _send(bot, "✅ Сайт снова отвечает.")
+
+
 async def _send(bot, text: str):
     for admin in config.ADMIN_TG_IDS:
         try:
@@ -61,3 +105,4 @@ async def check(bot) -> None:
     if bal is not None and bal < config.DEEPSEEK_BALANCE_ALERT_USD and _once_today("balance"):
         await _send(bot, f"💸 На балансе DeepSeek осталось ${bal:.2f}. Пополни на platform.deepseek.com, "
                          "иначе подборы перестанут работать.")
+    await _check_web(bot)

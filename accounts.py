@@ -16,6 +16,8 @@ import sqlite3
 import threading
 import time
 
+import config
+
 DB_PATH = os.getenv("ACCOUNTS_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "accounts.db"))
 _lock = threading.Lock()
 _ready = False
@@ -1016,7 +1018,7 @@ def weight_set(uid, kg, day: str | None = None) -> dict:
     kg = _num(kg, 20, 400, as_float=True)
     if kg is None:
         raise ValueError("Нужно число")
-    day = day or time.strftime("%Y-%m-%d")
+    day = day or config.today_local().isoformat()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         raise ValueError("Дата в формате ГГГГ-ММ-ДД")
     _q("INSERT INTO weights(uid, day, kg) VALUES(?,?,?) ON CONFLICT(uid, day) DO UPDATE SET kg=excluded.kg", (str(uid), day, kg))
@@ -1091,7 +1093,7 @@ def diary_add(uid, title: str, kcal, protein=0, fat=0, carb=0, src: str = "manua
     kcal = _num(kcal, 1, 5000)
     if kcal is None:
         raise ValueError("Нужно число калорий")
-    day = day or time.strftime("%Y-%m-%d")
+    day = day or config.today_local().isoformat()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
         raise ValueError("Дата в формате ГГГГ-ММ-ДД")
     with _lock:
@@ -1113,7 +1115,7 @@ def diary_add(uid, title: str, kcal, protein=0, fat=0, carb=0, src: str = "manua
 
 
 def diary_day(uid, day: str | None = None) -> dict:
-    day = day or time.strftime("%Y-%m-%d")
+    day = day or config.today_local().isoformat()
     rows = _q("SELECT id, title, kcal, protein, fat, carb, src FROM diary WHERE uid=? AND day=? ORDER BY id", (str(uid), day), all_=True)
     items = [{"id": r[0], "title": r[1], "kcal": r[2], "protein": r[3], "fat": r[4], "carb": r[5], "src": r[6]} for r in rows]
     return {"day": day, "items": items, "kcal": sum(i["kcal"] for i in items), "protein": round(sum(i["protein"] for i in items), 1),
@@ -1127,7 +1129,7 @@ def diary_delete(uid, entry_id: int) -> bool:
 def diary_series(uid, days: int = 14, end: str | None = None) -> list[dict]:
     """По одному элементу на каждый календарный день окна (дни без записей: n=0)."""
     import datetime
-    last = datetime.date.fromisoformat(end) if end else datetime.date.today()
+    last = datetime.date.fromisoformat(end) if end else config.today_local()
     first = last - datetime.timedelta(days=days - 1)
     rows = _q("SELECT day, SUM(kcal), SUM(protein), SUM(fat), SUM(carb), COUNT(*) FROM diary WHERE uid=? AND day>=? AND day<=? GROUP BY day",
               (str(uid), first.isoformat(), last.isoformat()), all_=True)
@@ -1174,7 +1176,7 @@ def macro_ref_set(uid, protein, fat, carb) -> dict | None:
 def diary_yesterday(uid) -> list[dict]:
     """Что записано вчера: чтобы повторить привычный завтрак одним нажатием."""
     import datetime
-    return diary_day(uid, (datetime.date.today() - datetime.timedelta(days=1)).isoformat())["items"]
+    return diary_day(uid, (config.today_local() - datetime.timedelta(days=1)).isoformat())["items"]
 
 
 def diary_copy(uid, entry_id: int) -> dict | None:
