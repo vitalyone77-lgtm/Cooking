@@ -115,6 +115,14 @@ def _build_meal_data(meal_key: str, base_data: dict, selected_meals: list[str]) 
     return data
 
 
+def add_meal_to_book(meal_key: str, base_data: dict, selected_meals: list[str], result: dict) -> None:
+    """Блюдо из меню/плана пополняет общую книгу рецептов (book.add сам отсеет невалидное и дубли)."""
+    if not result.get("ok"):
+        return
+    data = _build_meal_data(meal_key, base_data, selected_meals)
+    book.add(data, result.get("title") or "", result.get("text") or "", result.get("shopping_terms"))
+
+
 async def _generate_one_meal(meal_key: str, base_data: dict, selected_meals: list[str]) -> dict:
     data = _build_meal_data(meal_key, base_data, selected_meals)
     try:
@@ -125,7 +133,6 @@ async def _generate_one_meal(meal_key: str, base_data: dict, selected_meals: lis
         if not recipe_text.strip():
             raise RuntimeError("пустой ответ ИИ")
         dish_title = extract_dish_title(recipe_text) or _meal_label_text(meal_key)
-        book.add(data, dish_title, recipe_text, shopping_terms)          # блюдо из меню пополняет книгу рецептов
         return {
             "meal_key": meal_key,
             "ok": True,
@@ -293,6 +300,9 @@ async def generate_day_menu(chat_id: int, selected_meals: list[str], base_data: 
         results = await asyncio.gather(
             *[_generate_one_meal(meal_key, base_data, selected_meals) for meal_key in selected_meals]
         )
+
+    for r in results:
+        add_meal_to_book(r["meal_key"], base_data, selected_meals, r)
 
     terms = _merge_shopping_terms([r["shopping_terms"] for r in results if r["ok"]])
     _save_menu(chat_id, {

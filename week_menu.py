@@ -268,6 +268,8 @@ async def _generate_day(chat_id: int, state: dict) -> dict:
     fresh["history_titles"] = (fresh.get("history_titles") or []) + [r["title"] for r in meal_results]
     fresh["current_day"] = day_number + 1
     _save(chat_id, fresh)
+    for r in meal_results:
+        day_menu.add_meal_to_book(r["meal_key"], base_data, meal_keys, r)
     return fresh
 
 

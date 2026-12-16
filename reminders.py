@@ -19,6 +19,7 @@ from apscheduler.triggers.cron import CronTrigger
 import config
 import usage
 import profile_ctx
+import book
 from ai import generate_recipe
 from search import search_recipes, format_results_for_prompt
 from shopping import extract_shopping_terms, extract_dish_title
@@ -79,6 +80,7 @@ async def _remind_one(bot: Bot, chat_id: int, data: dict, n: int = 1) -> None:
         return
 
     title = extract_dish_title(recipe_text)
+    book.add(search_data, title, recipe_text, terms)      # рецепт из напоминания тоже пополняет книгу
     save_last_request(chat_id, search_data, title)
     push_reminder_history(chat_id, title, hint)
     # Полный рецепт храним в файле (переживёт перезапуск бота) и показываем по кнопке «Готовить»
