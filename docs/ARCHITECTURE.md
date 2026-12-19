@@ -1,6 +1,6 @@
 ﻿# Архитектура проекта «Кухонный помощник» (Cooking)
 
-> Документ описывает текущее состояние репозитория (ветка `main`, последний коммит `9136118` от 16.12.2026).
+> Документ описывает текущее состояние репозитория (ветки `feature/monthly-limits` → `feature/ideas-dec`, последний коммит `9d85f8b` от 19.12.2026).
 > Только описание: код проекта не изменялся.
 
 ---
@@ -37,7 +37,7 @@
 | Хранение | SQLite (`accounts.db`, `usage.db`, `web_data/web.db`) + JSON-файлы |
 | PDF / картинки | reportlab, Pillow |
 | Внешние сервисы | DeepSeek / Groq / OpenRouter (LLM), Tavily / DuckDuckGo (поиск), ВкусВилл MCP, PayAnyWay, Telegram Stars, ВК |
-| Тесты | 80 скриптов в `tests/` (74 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web). Windows: `check.ps1` — до 4 потоков, `tests/run_tests.py` |
+| Тесты | 83 скрипта в `tests/` (77 в `tests/run_all.sh`, 5 UI — SKIP без `cdp`/`pymupdf`, `test_load` — отдельно bot/web). Windows: `check.ps1` — до 4 потоков, `tests/run_tests.py` |
 
 ---
 
@@ -69,8 +69,8 @@ Cooking/
 │   ├── optimizer.py            # подбор минимально достаточных упаковок
 │   └── units.py                # единицы измерения
 │
-├── tests/                      # 80 тестовых скриптов
-│   ├── run_all.sh              # 74 теста в общем прогоне
+├── tests/                      # 83 тестовых скрипта
+│   ├── run_all.sh              # 77 тестов в общем прогоне
 │   ├── run_tests.py            # параллельный прогон на Windows (вызывает check.ps1)
 │   ├── sync.sh
 │   └── test_*.py               # bot, web, меню, дневник, лимиты, оплата, SEO и др.
