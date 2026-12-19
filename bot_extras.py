@@ -391,10 +391,50 @@ SCORE_LEGEND = (
 )
 
 
-def label_help_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="ℹ️ Что значат оценки A–E", callback_data="lb:help"),
-    ]])
+def label_help_kb(products: list[dict] | None = None) -> InlineKeyboardMarkup:
+    """Под ответом проверки состава: «В дневник» для продуктов с оценкой калорийности + справка об оценках."""
+    rows = []
+    for i, p in enumerate(products or []):
+        try:
+            kc = float(p.get("kcal100") or 0)
+        except (TypeError, ValueError):
+            kc = 0.0
+        if kc > 0:
+            name = (p.get("name") or "Продукт").strip()[:28]
+            rows.append([InlineKeyboardButton(text=f"📒 В дневник: {name} (100 г)", callback_data=f"lb:add:{i}")])
+    rows.append([InlineKeyboardButton(text="ℹ️ Что значат оценки A–E", callback_data="lb:help")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def add_label_to_diary(uid: int, idx: int) -> tuple[bool, str]:
+    """Записать продукт из последней проверки состава в дневник питания (100 г). -> (ok, сообщение человеку)."""
+    import plans
+    if not plans.diary_on(uid):
+        return False, "Включите «Дневник питания» в профиле: ⚙️ Функции"
+    saved = accounts.sess_get(f"lb:{uid}") or {}
+    products = saved.get("products") or []
+    if not (0 <= idx < len(products)):
+        return False, "Результат устарел — проверьте состав ещё раз"
+    p = products[idx]
+    try:
+        kcal = int(round(float(p.get("kcal100") or 0)))
+    except (TypeError, ValueError):
+        kcal = 0
+    if kcal <= 0:
+        return False, "Не удалось оценить калорийность — запишите блюдо вручную в дневнике"
+    title = (((p.get("name") or "Продукт").strip()[:60]) + " (100 г)")[:80]
+
+    def _mac(v) -> float:
+        try:
+            return max(0.0, float(v or 0))
+        except (TypeError, ValueError):
+            return 0.0
+    try:
+        accounts.diary_add(uid, title, kcal, _mac(p.get("protein100")), _mac(p.get("fat100")), _mac(p.get("carb100")), "label")
+    except ValueError as e:
+        return False, str(e)
+    usage.event("diary_add", uid)
+    return True, f"✅ В дневник: {title}, {kcal} ккал. Оценка примерная."
 
 
 def label_text(res: dict) -> str:
@@ -412,8 +452,19 @@ def label_text(res: dict) -> str:
             lines.append(f"Оценка состава: {emoji} {p['score']}".strip() + (f" — {meaning}" if meaning else ""))
         if p.get("frequency"):
             lines.append(f"Как часто: {p['frequency']}")
+        try:
+            kc = float(p.get("kcal100") or 0)
+        except (TypeError, ValueError):
+            kc = 0.0
+        if kc > 0:
+            macros = []
+            for key, short in (("protein100", "Б"), ("fat100", "Ж"), ("carb100", "У")):
+                v = p.get(key) or 0
+                if v:
+                    macros.append(f"{short} {float(v):g} г")
+            lines.append(f"Примерно {kc:g} ккал на 100 г" + (" · " + " · ".join(macros) if macros else ""))
         for title, key in (("Состав", "ingredients"), ("Добавки", "additives"), ("На что обратить внимание", "attention")):
-            if p[key]:
+            if p.get(key):
                 lines.append(f"{title}: " + "; ".join(p[key]))
         lines.append("")
     return "\n".join(lines + [LABEL_NOTE])[:4000]
@@ -447,6 +498,22 @@ async def label_cancel(callback: CallbackQuery, state: FSMContext):
 async def label_help(callback: CallbackQuery):
     await callback.answer()
     await callback.message.answer(SCORE_LEGEND, parse_mode=None)
+
+
+@router.callback_query(F.data.startswith("lb:add:"))
+async def label_add_diary(callback: CallbackQuery):
+    """«В дневник» под проверкой состава: продукт (100 г) в дневник питания, если он включён в профиле."""
+    try:
+        idx = int(callback.data.split(":")[2])
+    except (ValueError, IndexError):
+        idx = -1
+    ok, msg = add_label_to_diary(callback.message.chat.id, idx)
+    await callback.answer(msg[:190], show_alert=True)
+    if ok:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=label_help_kb([]))
+        except TelegramBadRequest:
+            pass
 
 
 @router.message(LabelForm.wait, IS_IMAGE)
@@ -487,7 +554,8 @@ async def label_photo(message: Message, state: FSMContext):
         await status.edit_text("🤔 Не вижу состав на фото: снимите ближе, чтобы текст был резким.", parse_mode=None)
         return
     usage.event("label_check", uid)
-    await status.edit_text(label_text(res), parse_mode=None, reply_markup=label_help_kb())
+    accounts.sess_set(f"lb:{uid}", {"products": res["products"]})
+    await status.edit_text(label_text(res), parse_mode=None, reply_markup=label_help_kb(res["products"]))
 
 
 @router.message(LabelForm.wait, F.text, ~F.text.startswith("/"))

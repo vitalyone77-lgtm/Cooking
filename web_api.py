@@ -872,6 +872,7 @@ def me(x_device: str | None = Header(default=None)):
     feat = {f: plans.has_feature(uid, f) for f in ("memory", "pdf", "cart", "noads", "tailor", "mylist")}
     feat["kbju"] = plans.kbju_on(uid)
     out = {"linked": bool(tg), "plan": plans.plan_of(uid), "status": plans.status_text(uid), "left": left,
+           "voice_on": bool(plans.feature_on(uid, "voice") and not plans.is_anon(uid)),
            "paywall": plans.paywall_for(uid), "memory": memory, "shelf_on": shelf_on, "bot": config.BOT_USERNAME, "feat": feat, "via": ("vk" if tg and tg >= accounts.VK_OFFSET else "tg" if tg else ""),
            "hint": plans.next_step(uid), "preview": plans.is_preview(uid), "stores": _stores_json(uid), "both_linked": bool(tg) and accounts.has_vk_merged(tg), "diary_on": plans.diary_on(uid), "shelf_photo": plans.feature_on(uid, "photo_shelf") and plans.shelf_on(uid), "seller": payinfo.seller(), "photo_on": plans.feature_on(uid, "photo_recipe"),
            "vk_app": (config.VK_CLIENT_ID if config.VK_LOGIN else ""),
@@ -1275,6 +1276,9 @@ class DiaryIn(BaseModel):
     qty: str | None = Field(None, max_length=40)              # «2 шт», «3 ложки», «180 г»: сервер переводит в граммы
     title: str | None = Field(None, max_length=80)
     kcal: int | float | str | None = None
+    protein: float | None = None
+    fat: float | None = None
+    carb: float | None = None
 
 
 class DiaryRecipeIn(BaseModel):
@@ -1400,7 +1404,12 @@ def diary_add(body: DiaryIn, x_device: str | None = Header(default=None)):
             accounts.diary_add(uid, title, n["kcal"], n["protein"], n["fat"], n["carb"], "ai" if food.get("ai") else "list")
             kcal = n["kcal"]
         else:
-            accounts.diary_add(uid, body.title or "", body.kcal, src="manual")
+            def _mac(v) -> float:
+                try:
+                    return max(0.0, float(v or 0))
+                except (TypeError, ValueError):
+                    return 0.0
+            accounts.diary_add(uid, body.title or "", body.kcal, _mac(body.protein), _mac(body.fat), _mac(body.carb), "manual")
             kcal, title = int(float(str(body.kcal).replace(",", "."))), body.title or ""
     except ValueError as e:
         raise HTTPException(400, str(e))
@@ -1533,6 +1542,36 @@ def friends(x_device: str | None = Header(default=None)):
     uid = _need_account(_dev(x_device))
     usage.event("friend_view", uid)
     return {"links": referrals.links(uid), "stats": referrals.stats(uid), "rules": referrals.rules(), "share_text": referrals.SHARE_TEXT, "name": plans.PREMIUM_NAME}
+
+
+AUDIO_MAX_BYTES = 10_000_000
+
+
+@app.post("/api/voice")
+async def voice_transcribe(audio: UploadFile = File(...), x_device: str | None = Header(default=None)):
+    """Голосовой ввод на сайте: запись/файл → текст (распознавание), месячный лимит voice и rollout как в боте."""
+    dev_id = _dev(x_device)
+    uid = _uid(dev_id)
+    if not plans.feature_on(uid, "voice"):
+        raise HTTPException(403, "Голосовой ввод пока недоступен")
+    ctype = (audio.content_type or "").lower()
+    if ctype and not ctype.startswith("audio/") and ctype not in ("application/octet-stream", "video/webm"):
+        raise HTTPException(400, "Нужна аудиозапись голоса")
+    blob = await audio.read(AUDIO_MAX_BYTES + 1)
+    if not blob or len(blob) > AUDIO_MAX_BYTES:
+        raise HTTPException(400, "Запись больше 10 МБ — скажите короче")
+    name = (audio.filename or "voice.webm").strip()[:60] or "voice.webm"
+    if "." not in name:
+        name = "voice.webm"
+    _spend(dev_id, "voice")
+    try:
+        text = await vision.transcribe(blob, name)
+    except vision.VisionError:
+        raise HTTPException(502, "Не получилось распознать голос — попробуйте ещё раз или напишите текстом")
+    if not text:
+        raise HTTPException(422, "Ничего не расслышал — попробуйте ещё раз или напишите текстом")
+    usage.event("voice", uid)
+    return {"text": text}
 
 
 @app.post("/api/label")

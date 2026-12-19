@@ -307,7 +307,7 @@ def build_day_menu_user_prompt(meals_info: list[dict], base_data: dict) -> str:
 - Тип питания/кухня: {cuisine_name}
 - Правила для этого типа питания/кухни (строго следуй им): {cuisine_rule}
 - Пожелание пользователя по продуктам на весь день: {preferred}
-{avail}- Исключить продукты (строго!): {excluded}
+{avail}{profile_ctx.shelf_block()}- Исключить продукты (строго!): {excluded}
 {season_line()}- Время на КАЖДОЕ блюдо: {base_data.get('time', 'не важно')}
 - Количество порций (на человека): {base_data.get('servings', 2)}
 {portion_instruction(base_data)}- Доступная техника приготовления: {appliance_labels}
@@ -392,7 +392,7 @@ def build_week_basket_user_prompt(meal_labels: list[str], days_total: int, base_
 - Тип питания/кухня: {cuisine_name}
 - Правила для этого типа питания/кухни: {cuisine_rule}
 - Пожелание пользователя по продуктам: {preferred}
-{avail}- Исключить продукты (строго!): {excluded}
+{avail}{profile_ctx.shelf_block()}- Исключить продукты (строго!): {excluded}
 {season_line()}- Количество порций на приём пищи (на человека): {base_data.get('servings', 2)}
 {portion_instruction(base_data)}{snack_note}
 
@@ -503,7 +503,7 @@ def build_user_prompt(data: dict, search_query: str, search_results_text: str) -
 - Правила для этого типа питания/кухни (строго следуй им): {cuisine_rule}
 {macro_goal_line}- Пожелание пользователя (это может быть как список продуктов, так и название конкретного \
 блюда, которое он хочет приготовить — если это название блюда, подбирай именно его): {preferred}
-{availability_block(data)}- Исключить продукты (строго!): {excluded}
+{availability_block(data)}{profile_ctx.shelf_block()}- Исключить продукты (строго!): {excluded}
 {season_line()}{variety_lines}- Время на готовку: {data.get('time', 'не важно')}
 - Количество порций: {data.get('servings', 2)}
 {portion_instruction(data)}- Доступная техника приготовления: {appliance_labels}

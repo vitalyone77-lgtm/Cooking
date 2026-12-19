@@ -31,6 +31,7 @@ from keyboards import MEAL_LABELS, MEAL_KCAL_SHARE, SNACK_MEALS
 from cuisines import SNACK_RULE
 from search import search_recipes, format_results_for_prompt
 import book
+import menu_score
 from ai import generate_recipe, call_llm_with_fallback
 from prompts import DAY_MENU_SYSTEM_PROMPT, DAY_MENU_BLOCK_DELIMITER, DAY_MENU_BLOCK_SPLIT_RE, build_day_menu_user_prompt
 from shopping import (
@@ -320,6 +321,8 @@ async def generate_day_menu(chat_id: int, selected_meals: list[str], base_data: 
 def from_book(chat_id: int, selected_meals: list[str], base_data: dict) -> dict:
     """Собрать меню на день из готовых рецептов книги: без ИИ, без лимита и без пополнения книги.
     Поднимает ValueError с понятным текстом, если в книге нет рецептов для какого-то приёма пищи."""
+    import profile_ctx
+    profile_ctx.set_user(chat_id)        # мягкий приоритет «Полки», если она включена
     results = []
     used: set[int] = set()
     missing = []
@@ -380,9 +383,11 @@ def build_summary_view(chat_id: int) -> tuple[str, InlineKeyboardMarkup] | None:
     order = entry["order"]
     meals = entry["meals"]
     ok_count = sum(1 for k in order if meals[k]["ok"])
+    sc = menu_score.score_texts([meals[k].get("text", "") for k in order if meals[k].get("ok")])
     text = (
         f"📅 Меню на день готово ({ok_count}/{len(order)})! "
         "Выберите блюдо, чтобы увидеть полный рецепт:"
+        + (f"\n\n{sc['line']}" if sc else "")
     )
 
     b = InlineKeyboardBuilder()

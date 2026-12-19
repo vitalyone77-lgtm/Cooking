@@ -247,8 +247,9 @@ Cooking/
 
 | Модуль | Ответственность |
 |---|---|
-| `day_menu.py` | «Меню на день»: совместная генерация нескольких блюд, разбор блоков, хранение в `day_menu.json` |
-| `week_menu.py` | «План на 3 дня»: корзина на период, остатки, генерация дня по факту, прогресс «готово» |
+| `day_menu.py` | «Меню на день»: совместная генерация нескольких блюд, разбор блоков, хранение в `day_menu.json`, сборка из книги (`from_book`) |
+| `week_menu.py` | «План на 3 дня»: корзина на период, остатки, генерация дня по факту, прогресс «готово», сборка из книги (`from_book`) |
+| `menu_score.py` | добрая оценка полезности рациона A–E по текстам блюд (эвристика без ИИ) |
 | `stores/` | ссылки магазинов, настройки, MCP ВкусВилла, корзина с ценами, подбор упаковок |
 
 ### 4.3. Telegram-бот
@@ -321,7 +322,7 @@ Cooking/
 | `backup.py` | ночные копии баз и файлов, хранение 14 дней |
 | `feedback.py` | обратная связь с уведомлением владельцу |
 | `helpdata.py` | тексты справки для бота и сайта |
-| `tests/` | регрессионные тесты (80 файлов) |
+| `tests/` | регрессионные тесты (83 файла) |
 
 ### 4.8. Списки, ссылки и админка (ноябрь–декабрь 2026)
 
@@ -399,7 +400,7 @@ Cooking/
 | Визуал обложки | `cards.post_card`, `cards.PALETTES`, `calendar_themes.COVER_PROFILES`, `COVER_RULE_RU/EN`, `images._landscape` | карточка рисуется локально (Pillow): тёплый кремовый фон с бумажной фактурой, двойная рамка, заголовок антиквой и подзаголовок слева, волнистая цветная заливка справа с живой сезонной сценой, подпись «● Кухонный помощник»; стили `winter/newyear/spring/mar8/summer/autumn/maslenitsa/easter/may/default`; промпты календаря остались для нейросетевых обложек Telegram и старых слотов |
 | Разнообразие рецепта | `social.build_post_full(day=...)`, `social._variety_for` | будни: Плита/Мультиварка/Аэрогриль/без варки и 15/20/30 мин; выходные: Духовка/аэрогриль и 45/60/90 мин; праздник: Духовка и 60/90/45 мин; `variety_hint` содержит тему календаря |
 | Очередь | `calendar_themes.next_needed_cover` | праздник ≤21 дня → 12 слотов текущего сезона → следующего → месяцы текущего сезона → следующего → дальние сезоны → остальные месяцы; `None`, когда всё заполнено; слот несёт `style` для рисованной карточки |
-| Ручной генератор | `bot_social.daily_cover_job`, `reminders.setup_scheduler` | ежедневной задачи `vk_covers` больше нет: посты рисуют карточку сами, но нативная загрузка в ВК возможна только с `VK_PHOTO_TOKEN`; без него — страница `/r/<slug>` или ручная загрузка в альбом; `daily_cover_job` остался для `/covers` → «Сгенерировать следующую обложку сейчас» (рисует 1200×900 локально, без сети) |
+| Ручной генератор | `bot_social.daily_cover_job`, `reminders.setup_scheduler` | 19.12.2026 ежедневная отправка `vk_covers` в 10:00 владельцу возвращена в планировщик; `daily_cover_job` рисует 1200×900 локально, без сети, для `/covers` → «Сгенерировать следующую обложку сейчас»; посты сами рисуют карточку, нативная загрузка в ВК возможна с `VK_PHOTO_TOKEN` |
 | Ручная загрузка | `bot_social.cmd_covers`, `cv:next/redo/skip/show`, `calendar_themes.save_cover_link` | `/covers` — прогресс и кнопка генерации; бот присылает рисованную карточку с подписью и кнопками; ссылка `vk.com/vk.ru/photo-...` или `pid` ответом сохраняется в ожидающий слот, owner проверяется по `VK_GROUP_ID`, дубли не добавляются |
 
 ### 4.13. Качество рецептов и каскад LLM (декабрь 2026)
@@ -410,7 +411,7 @@ Cooking/
 | Продукты в наличии | `prompts.availability_block`, `build_user_prompt`, `build_day_menu_user_prompt`, `build_week_basket_user_prompt` | по умолчанию 3–5 сочетающихся продуктов из списка + 1–2 добавки; `only_available` — только список (плюс вода, соль, перец, растительное масло); `use_all` — каждый продукт из списка; вместе — использовать всё и ничего не добавлять |
 | Флаги в боте | `keyboards.confirm_kb`, `confirm:opt:only/all`, `bot_vision._pick_kb`, `vp:o:only/all` | галочки на экране подтверждения рецепта/меню/плана и на выборе продуктов после фото; состояние в FSM (`only_available`, `use_all`) |
 | Флаги на сайте | `web_api.Params.only_available/use_all`, `web/index.html` (`F.only`, `F.useAll`, `#only-av`, `#use-all`) | галочки в «Дополнительных настройках», уходят в `/api/recipe`, `/api/daymenu`, `/api/week` |
-| Рейтинг состава | `vision.LABEL_PROMPT`, `vision._label_result`, `bot_extras.label_text`, `bot_extras.SCORE_EMOJI`/`SCORE_LEGEND`/`label_help_kb`, `lb:help`, `web/index.html` (`scoreBadge`, `scoreLegend`) | в начале ответа оценка A–E с расшифровкой и конкретная частота; при двух фото — явный вердикт, какой продукт лучше, с учётом цели профиля (`goal_text`); в боте оценка цветным кружком и кнопка справки, на сайте — цветной бейдж и раскрывающаяся справка «Что значат буквы A–E?» |
+| Рейтинг состава | `vision.LABEL_PROMPT`, `vision._label_result`, `bot_extras.label_text`, `bot_extras.SCORE_EMOJI`/`SCORE_LEGEND`/`label_help_kb`, `lb:help`, `lb:add:<i>`, `bot_extras.add_label_to_diary`, `web/index.html` (`scoreBadge`, `scoreLegend`, `lbCard`, `data-lb-diary`) | в начале ответа оценка A–E с расшифровкой и конкретная частота; при двух фото — явный вердикт, какой продукт лучше, с учётом цели профиля (`goal_text`); модель отдаёт примерные `kcal100/protein100/fat100/carb100`, в тексте «Примерно N ккал на 100 г» и кнопка «📒 В дневник» (100 г, только при включённом дневнике; `POST /api/diary` принимает `protein/fat/carb`); в боте оценка цветным кружком и кнопка справки, на сайте — цветной бейдж, справка «Что значат буквы A–E?» и кнопка «В дневник (100 г)» |
 | Отделы покупок | `shopping.department_of`, `shopping.group_terms`, `format_shopping_message`, `format_store_links`, `web_api.links_for` | 6 отделов + «📦 Прочее»; «🧊 Заморозка» только для замороженного; паста и её виды — в крупах, составные пасты (том ям, мисо, карри, зубная) — в «Прочем», томатная/арахисовая/шоколадная — в бакалее; хлеб и его виды (чиабата, багет, лаваш, пита) — в крупах/хлебе; отдел приходит в API и группирует списки в боте и на сайте |
 | Каскад LLM | `ai.provider_chain`, `ai.build_payload`, `ai._call_provider(model=...)`, `config.LLM_PROVIDER=deepseek`, `OPENROUTER_FREE_MODELS` | DeepSeek (`deepseek-flash`) → Groq (`openai/gpt-oss-120b`) → OpenRouter free; reasoning у OpenRouter выключен, у gpt-oss — `reasoning_effort: low`; список моделей меняется через `.env`; явный `LLM_PROVIDER` ставит провайдера первым |
 | Минуты и таймеры | `prompts.COOKING_RULES`, `timers.has_cooking`, `timers.step_timers`, `bot_cook.render`, `recipe_share.py`, `web/index.html` (`hasCook`, `stepTimers`) | минуты только для тепловой готовки/ожидания (варка, жарка, тушение, запекание, подсушивание, настаивание, маринование); шаг из одной нарезки/мойки/смешивания кнопку таймера не получает |
@@ -422,8 +423,8 @@ Cooking/
 | Лестница цен | `plans.PRICE_STAGES`, `plans.price_stage`, `plans.stage_label`, `plans.offers`, `config.PRICE_LADDER` | по Москве: 12.12.2026–11.03.2027 — 99 ₽/65 ⭐ и 790 ₽/525 ⭐ («Стартовая цена для первых участников»); 12.03–11.09.2027 — 149/100 и 1199/800 («Специальная цена раннего доступа»); с 12.09.2027 — 199/135 и 1499/1000 («Поддержка развития проекта»); публичного таймера нет — только подпись текущего этапа |
 | Ручной режим | `config.PREMIUM_PLANS`, `web_api.admin_settings`, `web/admin.html` | формат `month=30:99:65,year=365:790:525`; сохранение тарифов без галочки «Цены по расписанию» ставит `PRICE_LADDER=false` и включает ручные значения |
 | Фиксированные звёзды | `config.STARS_AUTO=false`, `bot_profile.pre_checkout` | автопересчёт по курсу ЦБ выключен по умолчанию; в `pre_checkout_query` допуск 95–105 % от цены счёта, старые инвойсы 220/270 ⭐ отклоняются |
-| Fair-use платящего | `usage.effective_limit`, `usage.month_count`, `usage._set_cheap`, `ai.CHEAP` | 100 текстовых подборов в календарный месяц идут на DeepSeek; дальше дневной потолок `PREMIUM_TEXT_DAILY=3`, каскад Groq → OpenRouter `:free` → DeepSeek при сбое; после 20 фото в месяц — 1 фото в день |
-| Месячный запас бесплатного | `usage._monthly_refusal`, `usage.MONTH_TEXT`, `usage.POOL_TEXT` | 25 текстовых и 5 фото в календарный месяц сверх дневных лимитов; общий пул `FREE_MONTHLY_POOL=1500` бесплатных генераций в месяц; отказ предлагает поддержать развитие проекта |
+| Fair-use платящего | `usage.month_count`, `usage._set_cheap`, `ai.CHEAP` | после `PREMIUM_TEXT_MONTH=100` текстовых подборов в календарный месяц платящего — дешёвый каскад моделей (Groq → OpenRouter `:free` → DeepSeek при сбое); скрытых дневных потолков `PREMIUM_TEXT_DAILY`/`PREMIUM_PHOTO_MONTH` больше нет (ADR-019); дневные общие предохранители `DAILY_GEN_CAP`/`DAILY_GEN_CAP_ANON`/`WEB_IP_DAILY_GENS` остаются |
+| Месячный запас бесплатного | `usage._monthly_refusal`, `usage.MONTH_TEXT`, `usage.POOL_TEXT` | общий пул `FREE_MONTHLY_POOL=1500` бесплатных генераций в календарный месяц; личные скрытые `FREE_TEXT_MONTH`/`FREE_PHOTO_MONTH` убраны — их роль выполняют явные месячные лимиты по 8 видам (`LIMITS_FREE`), отказ предлагает поддержать проект и заглянуть в «Книгу рецептов» |
 | Апселл | `bot.support_line`, `web/index.html` (`supportNudge`), `plans.can_upsell` | внизу удачного рецепта и списка покупок, только бесплатным, не чаще 1 раза в 4 подбора |
 | Тексты и витрина | `plans.status_text`, `locked_text`, `next_step`, `payinfo.py`, `payanyway.py` | «Поддержать проект», «в благодарность открываются функции „Повар“»; «Купить/Оформить подписку» и «Сайт без рекламы» убраны; `/oplata` и PayAnyWay описывают услугу доступа к цифровым функциям |
 
@@ -437,6 +438,20 @@ Cooking/
 | Промо-набор | `cards.promo_cards`, `cards.PROMO` | 9 PNG 1200×900: обложка альбома; рецепт под вкус/время/технику; фото холодильника; меню и план; список покупок по отделам; корзина ВкусВилла; проверка состава A–E; меры и таймеры; дневник/КБЖУ и поддержка от 99 ₽ |
 | Выгрузка | `scripts/make_promo_cards.py`, `bot_social.cmd_promocards` | `python scripts/make_promo_cards.py --out DIR [--season …]` сохраняет `01_cover.png … 09_support.png`; `/promocards` (только админ) рисует набор, кладёт в `config.PROMO_CARDS_DIR` (`promo_cards/`, в git не попадает) и присылает файлами без сжатия |
 | Тесты | `tests/test_cards_style.py`, `tests/test_promo_cards.py` | все стили и оба размера, праздничные даты (Пасха/Масленица), приоритет своей обложки, отсутствие нейросети для ВК, 9 карточек, CLI и `--season` |
+
+### 4.16. Месячные лимиты, книга в отказах и идеи 19.12.2026 (ADR-019, ADR-020)
+
+| Возможность | Код | Контракт |
+|---|---|---|
+| Месячные лимиты | `config.MONTHLY_LIMITS`, `plans.KINDS`/`_parse_limits`/`limits_of`/`limit`, `usage.month_start`/`try_spend`/`left`/`left_text` | 8 видов (`recipe`, `daymenu`, `week`, `missing`, `photo`, `label`, `voice`, `foodai`) в календарный месяц по Москве; формат `вид=N/m`, старые `вид=N/дней` игнорируются и берутся из `MONTHLY_LIMITS`; `limits_of` → `(n,"month")`, `left_text` → «Осталось в этом месяце: X из Y»; счётчик бота и сайта общий (`gens`); дневные `DAILY_GEN_CAP`/`DAILY_GEN_CAP_ANON`/`WEB_IP_DAILY_GENS` остаются |
+| Утверждённые числа | `config.MONTHLY_LIMITS` | `open`: 90/30/10/150/150/90/120/300; `free`: 20/8/4/8/8/8/8/8; `premium`: 100/12/10/30/30/20/50/200; `anon`: 1/0/0/1/1/0/0/0 (в порядке `KINDS`) |
+| Админка и витрина | `web_api._limits_spec`, `web/admin.html`, `web/index.html`, `payinfo.TARIFF_ROWS`, `plans.status_text` | одна колонка «в месяц» и 8 строк в админке; `/api/me` `left` = `[осталось, n, "month"]`; `/oplata` и профиль пишут «в месяц»; `TRIAL_TEXT` про месяц |
+| Голос и FoodAI в лимитах | `bot_vision.voice_middleware`, `food_ai.estimate`, `usage.GEN_COST_RUB["voice"]=0.1` | голос и вопросы о калорийности пишутся в `gens` через `usage.try_spend(uid, "voice"/"foodai", src)`, сбой возвращает `unlog`; кэш `food_ai` лимит не тратит; `voice` — месячный лимит вместо `VOICE_DAILY` |
+| Добрые отказы | `usage.BOOK_HINT`, `usage._refusal`, `bot_profile.upsell_kb(uid, kind)`, `spend_gate`, `bot_vision`, `bot_extras`, `bot_book` | отказ по лимиту говорит про «в этом месяце»/1-е число, напоминает про «Книгу рецептов» и поддержку; клавиатура: «📖 Книга рецептов» (`book:open`) всем, для `daymenu`/`week` — «Собрать из книги» (`daymenu:frombook`/`weekmenu:frombook`), пробная/поддержка — при `can_upsell` |
+| Меню и план из книги | `book.pick`, `day_menu.from_book`, `week_menu.from_book`, `daymenu:frombook`, `weekmenu:frombook` | готовые рецепты по разделам книги с учётом техники/времени/порций и исключений; без ИИ, без лимита и без пополнения книги; план — сразу все дни, докупка по дням — только новые продукты; если рецептов нет — понятный `ValueError` |
+| Оценка рациона A–E | `menu_score.score_texts`, `day_menu.build_summary_view`, `week_menu.build_status_view` | эвристика по группам полезных продуктов и маркерам переработки; строка «🥗 Оценка полезности рациона: … (примерно, по составу блюд)» на экранах меню и плана, без ИИ |
+| Голос на сайте | `POST /api/voice` (`web_api.voice_transcribe`), `vision.transcribe` (MIME по расширению), `web/index.html` (`VO`, `data-voice`, `#voice-in`, `MediaRecorder`), `/api/me` `voice_on` | запись в браузере или файл ≤10 МБ; `feature_on(uid,"voice")` (403) и месячный лимит `voice` (429 с текстом); ответ `{"text"}`; пустой текст — 422, сбой Whisper — 502; текст дописывается в поле продуктов |
+| Приоритет полки | `profile_ctx.shelf_items`/`shelf_block`, `prompts.build_user_prompt`/`build_day_menu_user_prompt`/`build_week_basket_user_prompt`, `book._shelf_hits`/`find`/`pick` | при `plans.shelf_on(uid)` до 25 продуктов с полки попадают в мягкую подсказку промпта (1–3 продукта, повторяющиеся базовые — регулярно, не запрет); `find`/`pick` при прочих равных выбирают рецепт с большим совпадением; `only_available`/`use_all` не меняются |
 
 ---
 

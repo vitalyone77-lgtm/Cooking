@@ -10,6 +10,7 @@ import re
 
 current = contextvars.ContextVar("cooking_avoid", default=None)
 base = contextvars.ContextVar("cooking_avoid_base", default="")      # список «никогда не использовать» из профиля
+shelf_items = contextvars.ContextVar("cooking_shelf", default=())    # продукты с включённой «Полки» (мягкий приоритет)
 
 
 def _split(text: str) -> list[str]:
@@ -48,6 +49,24 @@ def set_user(uid) -> None:
     base.set(txt)
     items = _split(txt)
     current.set({"never": _join_capped(items)} if items else None)
+    shelf = ()
+    try:
+        if plans.shelf_on(uid):
+            shelf = tuple(x["item"] for x in accounts.shelf_list(uid) if x.get("item"))[:25]
+    except Exception:  # noqa: BLE001 — сбой базы не должен ломать подбор
+        shelf = ()
+    shelf_items.set(shelf)
+
+
+def shelf_block() -> str:
+    """Мягкая подсказка про «Полку» (что обычно есть дома). Пусто — полка выключена или пуста."""
+    items = shelf_items.get() or ()
+    if not items:
+        return ""
+    return ("\nПОЛКА (что обычно есть дома): " + ", ".join(items) + ".\n"
+            "По возможности используй 1–3 продукта с полки — это мягкое пожелание, а не запрет: если без другого "
+            "продукта блюдо не получится, можно добавить недостающее. Повторяющиеся базовые продукты с полки "
+            "(масло, сывороточный протеин, орехи, крупы, специи) используй регулярно, когда они подходят к блюду.\n")
 
 
 def set_avoid(text) -> None:

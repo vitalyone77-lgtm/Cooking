@@ -207,6 +207,23 @@ def seen_days() -> int:
     return int(getattr(config, "BOOK_REPEAT_DAYS", 14))
 
 
+def _shelf_hits(text: str) -> int:
+    """Сколько продуктов с полки (мягкий приоритет) встречается в тексте рецепта."""
+    items = profile_ctx.shelf_items.get() or ()
+    if not items:
+        return 0
+    low = (text or "").lower().replace("ё", "е")
+    n = 0
+    for it in items:
+        s = str(it).lower().replace("ё", "е").strip()
+        if not s:
+            continue
+        root = s[:max(4, len(s) - 2)]
+        if root in low:
+            n += 1
+    return n
+
+
 def find(uid, data: dict) -> dict | None:
     """Подходящий рецепт из книги, который этот человек ещё не видел за последние BOOK_REPEAT_DAYS дней. Нашли — отмечаем показ."""
     import usage
@@ -248,7 +265,12 @@ def find(uid, data: dict) -> dict | None:
                 break
         if not ok:
             return None
-        pick = random.choice(ok)
+        if profile_ctx.shelf_items.get():
+            # при прочих равных — рецепт, где больше продуктов с полки (не жёстко: без них тоже можно)
+            best = max(_shelf_hits(d["text"]) for d in ok)
+            pick = random.choice([d for d in ok if _shelf_hits(d["text"]) == best])
+        else:
+            pick = random.choice(ok)
         mark_seen(uid, pick["id"])
         accounts._q("UPDATE book SET uses=uses+1 WHERE id=?", (pick["id"],))
         return pick
@@ -387,10 +409,11 @@ def pick(meal_key: str, base: dict | None = None, exclude: set[int] | None = Non
     tries = [{"max_min": t, "appliance": a, "servings": srv} for a in (apps[:1] or [None])]
     tries += [{"max_min": t, "servings": srv}, {}]
     excl = set(exclude or ())
-    fallback = None
+    fallback: list[dict] = []
     seen: set[int] = set()
     for flt in tries:
         rows, _n = search(meal=meal, limit=300, **{k: v for k, v in flt.items() if v})
+        candidates: list[dict] = []
         for d in rows:
             if d["id"] in seen:
                 continue
@@ -398,11 +421,18 @@ def pick(meal_key: str, base: dict | None = None, exclude: set[int] | None = Non
             if skip and any(w in (d["text"] or "").lower().replace("ё", "е") for w in skip):
                 continue
             if d["id"] in excl:
-                if fallback is None:
-                    fallback = d
+                fallback.append(d)
                 continue
-            return d
-    return fallback
+            candidates.append(d)
+        if candidates:
+            if profile_ctx.shelf_items.get():
+                candidates.sort(key=lambda d: -_shelf_hits(d["text"]))     # стабильно: равные — в порядке книги
+            return candidates[0]
+    if fallback:
+        if profile_ctx.shelf_items.get():
+            fallback.sort(key=lambda d: -_shelf_hits(d["text"]))
+        return fallback[0]
+    return None
 
 
 # ---------- «Что приготовить из полки»: рецепты книги по продуктам, которые уже есть дома (без ИИ) ----------

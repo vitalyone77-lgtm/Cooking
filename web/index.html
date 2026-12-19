@@ -810,6 +810,53 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     return '<div class="hint"><span>'+esc(g.text)+'</span>'+b+'</div>';
   }
   function chips(list,sel,name,multi){return '<div class="chips" data-name="'+name+'" data-multi="'+(multi?1:0)+'">'+list.map(function(x){var on=multi?sel.indexOf(x.key)>=0:sel===x.key;return '<button class="chip" data-key="'+esc(x.key)+'" aria-pressed="'+on+'">'+esc(x.label)+'</button>';}).join("")+'</div>';}
+  // ---- голосовой ввод на сайте: запись (MediaRecorder) или файл → /api/voice → текст в поле ----
+  var VO={rec:null,chunks:[],stream:null,
+    upload:function(blob,name){
+      var btn=document.querySelector("[data-voice]");
+      if(btn){btn.disabled=true;btn.textContent="⏳ Распознаю…";}
+      var fd=new FormData();fd.append("audio",blob,name||"voice.webm");
+      return fetch("/api/voice",{method:"POST",headers:{"X-Device":dev},body:fd}).then(function(r){
+        return r.json().catch(function(){return {};}).then(function(j){
+          if(!r.ok)throw new Error(typeof j.detail==="string"?j.detail:"Не получилось распознать голос");
+          return j;
+        });
+      }).then(function(j){
+        var t=(j.text||"").trim(),inp=document.getElementById("pref");
+        if(t&&inp){inp.value=(inp.value.trim()?inp.value.trim()+", ":"")+t;F.pref=inp.value;try{saveForm();}catch(e){}toast("🎙 Распознал: «"+t.slice(0,120)+"»");}
+        else toast("Ничего не расслышал — попробуйте ещё раз");
+        if(btn){btn.disabled=false;btn.textContent="🎙 Сказать голосом";}
+      },function(e){
+        if(btn){btn.disabled=false;btn.textContent="🎙 Сказать голосом";}
+        alert(e.message||"Не получилось распознать голос");
+      });
+    },
+    toggle:function(){
+      var btn=document.querySelector("[data-voice]");
+      if(VO.rec&&VO.rec.state==="recording"){VO.rec.stop();return;}
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
+        var fi=document.getElementById("voice-in");if(fi)fi.click();return;
+      }
+      navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
+        VO.stream=st;VO.chunks=[];
+        var mr=new MediaRecorder(st);VO.rec=mr;
+        mr.ondataavailable=function(e){if(e.data&&e.data.size)VO.chunks.push(e.data);};
+        mr.onstop=function(){
+          try{VO.stream.getTracks().forEach(function(x){x.stop();});}catch(e){}
+          var mime=String(mr.mimeType||"audio/webm");
+          var blob=new Blob(VO.chunks,{type:mime});
+          VO.rec=null;
+          VO.upload(blob,mime.indexOf("mp4")>=0?"voice.mp4":"voice.webm");
+        };
+        mr.start();if(btn)btn.textContent="⏹ Остановить";toast("🎙 Говорите…");
+      }).catch(function(){
+        var fi=document.getElementById("voice-in");if(fi)fi.click();
+      });
+    }};
+  document.addEventListener("change",function(ev){
+    var t=ev.target;if(!t||t.id!=="voice-in"||!t.files||!t.files[0])return;
+    var f=t.files[0];t.value="";VO.upload(f,f.name||"voice.webm");
+  });
   function viewNew(){
     var m=META, times=["15 мин","30 мин","45 мин","60 мин","Не важно"].map(function(x){return {key:x,label:x};}), sv=[1,2,3,4,5,6].map(function(x){return {key:String(x),label:String(x)};});
     var h=favStrip()+'<h1>Что приготовим?</h1><p class="sub">Выберите тип питания и нажмите «Подобрать» — подберу рецепт, посчитаю калории и покажу, где купить продукты.</p><div id="install-top"></div>'+adSlot("top");
@@ -819,7 +866,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     h+='<label class="f">Тип питания</label>'+chips(m.cuisines,F.cuisine,"cuisine",false).replace(/<\/div>$/,(ME&&ME.photo_on?'<button class="chip alt" data-photo-pick="1">📷 По фото</button>':'')+'</div>');
     if(F.cuisine==="macro_goal") h+='<label class="f" for="macro">Цель по КБЖУ</label><input type="text" id="macro" maxlength="200" placeholder="500 ккал, белки 40 г" value="'+esc(F.macro||ME.goal_text||"")+'">';
     if(F.mode!=="recipe") h+='<label class="f">Приёмы пищи</label>'+chips(m.meals,F.meals,"meals",true);
-    h+='<label class="f" for="pref">Что использовать или какое блюдо хочется</label><input type="text" id="pref" maxlength="300" placeholder="курица, рис или «хочу плов»" value="'+esc(F.pref||"")+'">'+(ME&&ME.photo_on?'<input type="file" id="photo-in" accept="image/*" hidden>':'');
+    h+='<label class="f" for="pref">Что использовать или какое блюдо хочется</label><input type="text" id="pref" maxlength="300" placeholder="курица, рис или «хочу плов»" value="'+esc(F.pref||"")+'">'+(ME&&ME.voice_on?'<div class="row" style="margin-top:8px"><button type="button" class="chip alt" data-voice="1">🎙 Сказать голосом</button><input type="file" id="voice-in" accept="audio/*" hidden></div>':'')+(ME&&ME.photo_on?'<input type="file" id="photo-in" accept="image/*" hidden>':'');
     // второстепенное — в раскрывающемся блоке: новичок сразу видит «Подобрать», в заголовке блока — что уже выбрано
     var lab=function(list,k){var x=(list||[]).filter(function(y){return y.key===k;})[0];return x?x.label:k;};
     var sumParts=[F.time==="Не важно"?"время любое":F.time,F.servings+" порц."];
@@ -1425,13 +1472,19 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
   function scoreBadge(s){var k=String(s||"").toUpperCase().replace(/[^A-E]/g,"");return k?'<span class="score-badge score-'+k+'" title="Оценка состава '+k+'">'+k+'</span>':"";}
   function scoreLine(s){var b=scoreBadge(s);return b?'<p class="score-line">'+b+'<span>Оценка состава</span></p>':"";}
   function scoreLegend(){return '<details class="score-legend"><summary>Что значат буквы A–E?</summary><div class="score-rows">'+SCORE_HELP.map(function(x){return '<div class="score-row">'+scoreBadge(x[0])+'<span><strong>'+x[0]+'</strong> — '+esc(x[1])+'</span></div>';}).join("")+'</div></details>';}
+  function lbCard(p){
+    var kc=+p.kcal100||0,h='<div class="card pcard"><h2>'+esc(p.name||"Продукт")+'</h2>'+scoreLine(p.score)+(p.frequency?'<p class="sub" style="margin:0 0 6px">Как часто: '+esc(p.frequency)+'</p>':'');
+    if(kc>0)h+='<p class="sub" style="margin:0 0 6px">Примерно '+kc+' ккал на 100 г</p>';
+    if(kc>0&&ME&&ME.diary_on)h+='<button class="btn ghost" data-lb-diary="1" data-lb-name="'+esc(p.name||"Продукт")+'" data-lb-kcal="'+kc+'" data-lb-p="'+(+p.protein100||0)+'" data-lb-f="'+(+p.fat100||0)+'" data-lb-c="'+(+p.carb100||0)+'">📒 В дневник (100 г)</button>';
+    return h+lbList("Состав",p.ingredients)+lbList("Добавки",p.additives)+lbList("На что обратить внимание",p.attention)+'</div>';
+  }
   function lbGo(btn){
     var fs=LBL.files.filter(Boolean),box=document.getElementById("lb-res");
     if(!fs.length){alert("Добавьте хотя бы одно фото");return;}
     btn.disabled=true;box.innerHTML='<p class="sub">Читаю состав…</p>';
     Promise.all(fs.map(lbShrink)).then(function(bl){var fd=new FormData();bl.forEach(function(b,i){fd.append("images",b,"label"+i+".jpg");});return fetch("/api/label",{method:"POST",headers:{"X-Device":dev},body:fd});})
       .then(function(r){return r.json().catch(function(){return {};}).then(function(j){if(!r.ok)throw new Error(typeof j.detail==="string"?j.detail:"Не получилось прочитать состав");return j;});})
-      .then(function(j){btn.disabled=false;box.innerHTML=(j.verdict?'<div class="card pcard"><h2>⚖️ Итог</h2><p style="margin:0">'+esc(j.verdict)+'</p>'+(j.compare?'<p class="sub" style="margin:8px 0 0">'+esc(j.compare)+'</p>':'')+'</div>':(j.compare?'<div class="card pcard"><h2>Сравнение</h2><p style="margin:0">'+esc(j.compare)+'</p></div>':''))+(j.products.some(function(p){return p.score;})?scoreLegend():"")+j.products.map(function(p){return '<div class="card pcard"><h2>'+esc(p.name||"Продукт")+'</h2>'+scoreLine(p.score)+(p.frequency?'<p class="sub" style="margin:0 0 6px">Как часто: '+esc(p.frequency)+'</p>':'')+lbList("Состав",p.ingredients)+lbList("Добавки",p.additives)+lbList("На что обратить внимание",p.attention)+'</div>';}).join("");return loadMe();})
+      .then(function(j){btn.disabled=false;box.innerHTML=(j.verdict?'<div class="card pcard"><h2>⚖️ Итог</h2><p style="margin:0">'+esc(j.verdict)+'</p>'+(j.compare?'<p class="sub" style="margin:8px 0 0">'+esc(j.compare)+'</p>':'')+'</div>':(j.compare?'<div class="card pcard"><h2>Сравнение</h2><p style="margin:0">'+esc(j.compare)+'</p></div>':''))+(j.products.some(function(p){return p.score;})?scoreLegend():"")+j.products.map(lbCard).join("");return loadMe();})
       .catch(function(e){btn.disabled=false;box.innerHTML='<div class="card pcard">'+esc(e.message)+'</div>';});
   }
   document.addEventListener("change",function(ev){var t=ev.target;if(!t||!t.getAttribute||t.getAttribute("data-lb")===null||!t.files)return;
@@ -1932,6 +1985,13 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     if(b=t.closest("[data-dy-calc]")){call("POST","/api/energy",{sex:val("en-sex"),age:val("en-age"),height:val("en-h"),weight:val("en-w"),activity:val("en-act")}).then(function(j){toast("Примерный расход: "+dyN(j.tdee)+" ккал в день");return profileReload();}).catch(function(e){alert(e.message);});return;}
     if(b=t.closest("[data-ref-save]")){call("POST","/api/macro-ref",{protein:val("ref-p"),fat:val("ref-f"),carb:val("ref-c")}).then(function(){toast("Сохранил");return profileReload();}).catch(function(e){alert(e.message);});return;}
     if(b=t.closest("[data-lb-go]")){lbGo(b);return;}
+    if(b=t.closest("[data-lb-diary]")){
+      if(b.disabled)return;b.disabled=true;var nm=b.getAttribute("data-lb-name")||"Продукт",kc=+b.getAttribute("data-lb-kcal")||0;
+      call("POST","/api/diary",{title:nm+" (100 г)",kcal:kc,protein:+b.getAttribute("data-lb-p")||0,fat:+b.getAttribute("data-lb-f")||0,carb:+b.getAttribute("data-lb-c")||0}).then(function(j){
+        toast("✅ В дневник: "+nm+" (100 г), "+dyN(j.kcal)+" ккал. Оценка примерная.");b.textContent="✅ В дневнике";
+      }).catch(function(e){b.disabled=false;alert(e.message);});return;
+    }
+    if(b=t.closest("[data-voice]")){VO.toggle();return;}
     if(b=t.closest("[data-vote]")){var rb=b.closest("[data-rate]");call("POST","/api/book/"+rb.getAttribute("data-rate")+"/vote",{v:+b.getAttribute("data-vote")}).then(function(v){rb.innerHTML=rateBtns(v);}).catch(function(e){if(e.status===403)gateOpen("rate");else alert(e.message);});return;}
     if(b=t.closest("[data-list-share]")){listShare(b);return;}
     if(b=t.closest("[data-photo-pick]")){var pi=document.getElementById("photo-in");if(pi)pi.click();return;}

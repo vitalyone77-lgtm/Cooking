@@ -34,6 +34,7 @@ from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 import day_menu
+import menu_score
 from ai import call_llm_with_fallback
 from keyboards import MEAL_LABELS
 from prompts import (
@@ -278,7 +279,9 @@ def from_book(chat_id: int, meal_keys: list[str], days_total: int, base_data: di
     Продукты дней считаются по текстам блюд; в каждом следующем дне — только новые продукты к докупке.
     Поднимает ValueError, если в книге нет рецептов для какого-то приёма пищи."""
     import book
+    import profile_ctx
     from shopping import format_shopping_message, terms_from_recipe_text
+    profile_ctx.set_user(chat_id)        # мягкий приоритет «Полки», если она включена
     used: set[int] = set()
     days: dict = {}
     history: list[str] = []
@@ -488,6 +491,10 @@ def build_status_view(chat_id: int, open_day: int | None = None) -> tuple[str, I
     cooked = min(state["progress_index"], days_total * n)
     remaining = [f"{name} — {amount}" for name, amount in state["inventory"].items() if amount > 0]
     lines = [f"📆 План питания на {days_total} дня — приготовлено блюд: {cooked}/{days_total * n}"]
+    sc = menu_score.score_texts([m.get("text", "") for d in (state.get("days") or {}).values()
+                                 for m in (d.get("meals") or {}).values() if m.get("ok", True)])
+    if sc:
+        lines.append(sc["line"])
     if remaining:
         lines.append("Остатки продуктов: " + ", ".join(remaining))
     text = "\n".join(lines)
