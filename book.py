@@ -207,6 +207,23 @@ def seen_days() -> int:
     return int(getattr(config, "BOOK_REPEAT_DAYS", 14))
 
 
+def _shelf_hits(text: str) -> int:
+    """Сколько продуктов с полки (мягкий приоритет) встречается в тексте рецепта."""
+    items = profile_ctx.shelf_items.get() or ()
+    if not items:
+        return 0
+    low = (text or "").lower().replace("ё", "е")
+    n = 0
+    for it in items:
+        s = str(it).lower().replace("ё", "е").strip()
+        if not s:
+            continue
+        root = s[:max(4, len(s) - 2)]
+        if root in low:
+            n += 1
+    return n
+
+
 def find(uid, data: dict) -> dict | None:
     """Подходящий рецепт из книги, который этот человек ещё не видел за последние BOOK_REPEAT_DAYS дней. Нашли — отмечаем показ."""
     import usage
@@ -248,7 +265,12 @@ def find(uid, data: dict) -> dict | None:
                 break
         if not ok:
             return None
-        pick = random.choice(ok)
+        if profile_ctx.shelf_items.get():
+            # при прочих равных — рецепт, где больше продуктов с полки (не жёстко: без них тоже можно)
+            best = max(_shelf_hits(d["text"]) for d in ok)
+            pick = random.choice([d for d in ok if _shelf_hits(d["text"]) == best])
+        else:
+            pick = random.choice(ok)
         mark_seen(uid, pick["id"])
         accounts._q("UPDATE book SET uses=uses+1 WHERE id=?", (pick["id"],))
         return pick
@@ -348,6 +370,62 @@ def search(meal: str | None = None, tag: str | None = None, q: str | None = None
     n = accounts._q(f"SELECT COUNT(*) FROM book WHERE {cond}", args, one=True)[0]
     rows = accounts._q(f"SELECT {COLS} FROM book WHERE {cond} ORDER BY {SCORE} DESC, id DESC LIMIT ? OFFSET ?", args + [int(limit), int(offset)], all_=True)
     return [_row(r) for r in rows], n
+
+
+# ---------- меню и план из книги (без ИИ и без лимита) ----------
+# Приёмы пищи анкеты -> разделы книги.
+MEAL_MAP = {"breakfast": "завтрак", "brunch": "завтрак", "lunch": "обед", "dinner": "ужин",
+            "snack": "перекус", "snack2": "перекус"}
+
+
+def _time_limit(base: dict) -> int | None:
+    m = re.search(r"\d+", str((base or {}).get("time") or ""))
+    return int(m.group(0)) if m else None
+
+
+def pick(meal_key: str, base: dict | None = None, exclude: set[int] | None = None) -> dict | None:
+    """Готовый рецепт из книги под приём пищи и анкету (техника, время, порции) — без ИИ и без лимита.
+    Сначала с условиями, потом шире: если точных нет, берётся любой рецепт раздела. Исключения анкеты и профиля
+    (через profile_ctx.hits: склонения, категории, «ё») и уже выбранные рецепты обходят; если совсем не из чего
+    выбрать — None (или повтор, когда все подходящие уже взяты)."""
+    base = base or {}
+    meal = MEAL_MAP.get(meal_key, meal_key)
+    if meal not in MEALS:
+        return None
+    profile_ctx.set_avoid(base.get("excluded"))     # объединяем «исключить» анкеты и постоянные исключения профиля
+    t = _time_limit(base)
+    apps = [a for a in (base.get("appliance") or []) if a in APPLIANCES]
+    try:
+        srv = int(base.get("servings") or 0) or None
+    except (TypeError, ValueError):
+        srv = None
+    tries = [{"max_min": t, "appliance": a, "servings": srv} for a in (apps[:1] or [None])]
+    tries += [{"max_min": t, "servings": srv}, {}]
+    excl = set(exclude or ())
+    fallback: list[dict] = []
+    seen: set[int] = set()
+    for flt in tries:
+        rows, _n = search(meal=meal, limit=300, **{k: v for k, v in flt.items() if v})
+        candidates: list[dict] = []
+        for d in rows:
+            if d["id"] in seen:
+                continue
+            seen.add(d["id"])
+            if profile_ctx.hits(d["text"]):              # «орехи» ловят «ореховый», «тёрн» — «терн», категории — свои продукты
+                continue
+            if d["id"] in excl:
+                fallback.append(d)
+                continue
+            candidates.append(d)
+        if candidates:
+            if profile_ctx.shelf_items.get():
+                candidates.sort(key=lambda d: -_shelf_hits(d["text"]))     # стабильно: равные — в порядке книги
+            return candidates[0]
+    if fallback:
+        if profile_ctx.shelf_items.get():
+            fallback.sort(key=lambda d: -_shelf_hits(d["text"]))
+        return fallback[0]
+    return None
 
 
 # ---------- «Что приготовить из полки»: рецепты книги по продуктам, которые уже есть дома (без ИИ) ----------

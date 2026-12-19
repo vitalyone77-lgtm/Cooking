@@ -152,14 +152,23 @@ WEB_IP_DAILY_GENS = _env_num("WEB_IP_DAILY_GENS", 40, int)   # у мобильн
 
 # ---------------------------------------------------------------------------
 # Подписка (plans.py). Пока PAYWALL_ENABLED=false — у всех лимиты LIMITS_OPEN, как раньше.
-# Лимит «вид=сколько/за сколько дней», например recipe=2/1 — 2 блюда в сутки, week=1/3 — 1 план за 3 дня.
+# Месячные лимиты: «вид=сколько/m» (m — календарный месяц по Москве, сброс 1-го числа 00:00 МСК).
+# Старые строки «вид=сколько/дней» планы больше не понимают: для недостающих видов берутся
+# значения из MONTHLY_LIMITS.
 # ---------------------------------------------------------------------------
 PAYWALL_ENABLED = os.getenv("PAYWALL_ENABLED", "false").lower() == "true"
-LIMITS_OPEN = os.getenv("LIMITS_OPEN", f"recipe={WEB_LIMIT_RECIPE}/1,daymenu={WEB_LIMIT_DAYMENU}/1,"
-                                       f"week={WEB_LIMIT_WEEK}/3,missing={WEB_LIMIT_MISSING}/1,photo=5/1")
-LIMITS_FREE = os.getenv("LIMITS_FREE", "recipe=3/1,daymenu=1/7,week=0/3,missing=2/1,photo=1/1")
-LIMITS_PREMIUM = os.getenv("LIMITS_PREMIUM", "recipe=6/1,daymenu=2/1,week=1/2,missing=10/1,photo=5/1")
-LIMITS_ANON = os.getenv("LIMITS_ANON", "recipe=1/1,daymenu=0/1,week=0/3,missing=1/1,photo=0/1")   # сайт без входа
+# Утверждено владельцем 19.12.2026: «Повар» укладывается в ≤100 ₽/мес себестоимости (худший случай
+# по GEN_COST_RUB: ~93 ₽ с напоминаниями), у бесплатного функции 1–2 раза в неделю, рецепты — 20/мес.
+MONTHLY_LIMITS = {
+    "open": "recipe=90/m,daymenu=30/m,week=10/m,missing=150/m,photo=150/m,label=90/m,voice=120/m,foodai=300/m",
+    "free": "recipe=20/m,daymenu=8/m,week=4/m,missing=8/m,photo=8/m,label=8/m,voice=8/m,foodai=8/m",
+    "premium": "recipe=100/m,daymenu=12/m,week=10/m,missing=30/m,photo=30/m,label=20/m,voice=50/m,foodai=200/m",
+    "anon": "recipe=1/m,daymenu=0/m,week=0/m,missing=1/m,photo=1/m,label=0/m,voice=0/m,foodai=0/m",
+}
+LIMITS_OPEN = os.getenv("LIMITS_OPEN", MONTHLY_LIMITS["open"])
+LIMITS_FREE = os.getenv("LIMITS_FREE", MONTHLY_LIMITS["free"])
+LIMITS_PREMIUM = os.getenv("LIMITS_PREMIUM", MONTHLY_LIMITS["premium"])
+LIMITS_ANON = os.getenv("LIMITS_ANON", MONTHLY_LIMITS["anon"])   # сайт без входа
 # Функции только для подписки (при PAYWALL_ENABLED): memory (полка - продукты, которые уже есть дома), pdf, cart (корзина ВкусВилла с ценами), tailor («Под меня»), mylist (свой список покупок), kbju (КБЖУ-справка)
 PREMIUM_FEATURES = [x.strip() for x in os.getenv("PREMIUM_FEATURES", "memory,pdf,cart,tailor,mylist,kbju").split(",") if x.strip()]
 # Новые функции — кому включены: off (никому), testers (только тестировщикам), premium (подписке), all (всем).
@@ -170,18 +179,20 @@ FEATURE_ROLLOUT = os.getenv("FEATURE_ROLLOUT", "voice=testers,photo_recipe=all,p
 TESTER_IDS = [x.strip() for x in os.getenv("TESTER_IDS", "").split(",") if x.strip().lstrip("-").isdigit()]
 VISION_MODEL = os.getenv("VISION_MODEL", "deepseek-v4-flash-vision-exp")   # DeepSeek с картинками
 STT_MODEL = os.getenv("STT_MODEL", "whisper-large-v3-turbo")              # распознавание голоса (Groq)
-VOICE_DAILY = _env_num("VOICE_DAILY", 30, int)                          # голосовых в сутки на человека
+VOICE_DAILY = _env_num("VOICE_DAILY", 30, int)                          # устарело: голос теперь в месячном лимите voice
 TRIAL_DAYS = _env_num("TRIAL_DAYS", 7, int)     # пробный полный доступ — включается сам при первом упоре в лимит
 # Тарифы: имя=дни:цена_в_рублях:цена_в_звёздах. При PRICE_LADDER=true цены берутся из расписания
 # plans.PRICE_STAGES, а эти значения — ручной запасной вариант (админка может выключить расписание).
 PREMIUM_PLANS = os.getenv("PREMIUM_PLANS", "month=30:99:65,year=365:790:525")
 PRICE_LADDER = os.getenv("PRICE_LADDER", "true").lower() == "true"
-# Скрытая защита себестоимости (fair-use). В витрине — «увеличенные лимиты», без обещания точных цифр.
+# Скрытая защита себестоимости (fair-use). С переходом на месячные лимиты личные потолки
+# FREE_TEXT_MONTH/FREE_PHOTO_MONTH/PREMIUM_TEXT_DAILY/PREMIUM_PHOTO_MONTH не используются;
+# остаются PREMIUM_TEXT_MONTH (дешёвый каскад после 100 текстовых) и FREE_MONTHLY_POOL.
 PREMIUM_TEXT_MONTH = _env_num("PREMIUM_TEXT_MONTH", 100, int)      # текстовых подборов в месяц на основном приоритете
-PREMIUM_PHOTO_MONTH = _env_num("PREMIUM_PHOTO_MONTH", 20, int)     # фото в месяц без снижения дневного лимита
-PREMIUM_TEXT_DAILY = _env_num("PREMIUM_TEXT_DAILY", 3, int)        # потолок рецептов в день после месячного запаса
-FREE_TEXT_MONTH = _env_num("FREE_TEXT_MONTH", 25, int)             # личный месячный потолок бесплатного аккаунта
-FREE_PHOTO_MONTH = _env_num("FREE_PHOTO_MONTH", 5, int)
+PREMIUM_PHOTO_MONTH = _env_num("PREMIUM_PHOTO_MONTH", 20, int)     # устарело (не используется)
+PREMIUM_TEXT_DAILY = _env_num("PREMIUM_TEXT_DAILY", 3, int)        # устарело (не используется)
+FREE_TEXT_MONTH = _env_num("FREE_TEXT_MONTH", 25, int)             # устарело (не используется)
+FREE_PHOTO_MONTH = _env_num("FREE_PHOTO_MONTH", 5, int)            # устарело (не используется)
 FREE_MONTHLY_POOL = _env_num("FREE_MONTHLY_POOL", 1500, int)       # общий месячный запас бесплатных генераций проекта
 # Оплата: Telegram Stars работают без договора; рубли — через платёжный сервис (данные пришлют позже):
 # PAYMENT_PROVIDER_TOKEN — токен из @BotFather → Payments (ЮKassa и др.) для счёта прямо в боте;

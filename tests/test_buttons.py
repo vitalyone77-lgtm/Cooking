@@ -194,7 +194,8 @@ for m in re.finditer(r"<button([^>]*)>", html):
         buttons.add((a, "chip" in attrs))
 handled = {o[1:-1] for o in order if o.startswith("[")}
 inner = {"data-key", "data-sub", "data-name", "data-multi"}                       # разбираются внутри обработчика «чипов»
-passive = {"data-g", "data-q", "data-k", "data-min", "data-max", "data-label", "data-i", "data-n", "data-v", "data-o", "data-p", "data-rm"}
+passive = {"data-g", "data-q", "data-k", "data-min", "data-max", "data-label", "data-i", "data-n", "data-v", "data-o", "data-p", "data-rm",
+           "data-lb-name", "data-lb-kcal", "data-lb-p", "data-lb-f", "data-lb-c"}   # параметры кнопки «В дневник» из состава
 dead, stolen = [], []
 for a, is_chip in sorted(buttons):
     if a in inner or a in passive:

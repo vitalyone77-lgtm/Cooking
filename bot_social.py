@@ -138,7 +138,7 @@ async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
 
 async def daily_cover_job(bot, force: bool = False):
     """Одна обложка из очереди календаря каждому админу. force — ручной запуск из /covers.
-    Автоматического утреннего запуска больше нет: посты рисуют карточку сами."""
+    Утром в 10:00 её запускает планировщик (vk_covers в reminders.setup_scheduler)."""
     if not config.ADMIN_TG_IDS or not social.configured_vk():
         return None
     if not force and calendar_themes.quota_used() >= calendar_themes.COVER_DAILY_LIMIT:

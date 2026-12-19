@@ -1,4 +1,4 @@
-"""Лимиты бота, общий дневной потолок, возврат попытки при сбое, напоминания только активным."""
+"""Лимиты бота (месячные), общий дневной потолок, возврат попытки при сбое."""
 import asyncio, os, sys, time
 sys.path.insert(0, "/tmp/ct"); os.chdir("/tmp/ct")
 os.environ["USAGE_DB"] = "/tmp/ct/usage_test.db"
@@ -13,16 +13,22 @@ def check(n, c, x=""):
 
 import config, usage
 
-# --- лимиты бота на пользователя ---
+# --- лимиты бота на пользователя: месячные ---
+config.PAYWALL_ENABLED = True
+config.TRIAL_DAYS = 0
+config.FREE_MONTHLY_POOL = 0
+config.LIMITS_FREE = "recipe=3/m,daymenu=1/m,week=1/m,missing=2/m,photo=1/m,label=2/m,voice=0/m,foodai=3/m"
+plans_mod = __import__("plans")
+plans_mod.reload()
 ids = [usage.bot_try_spend(1, "recipe")[0] for _ in range(3)]
-check("бот: 3 рецепта в день проходят", all(ids))
+check("бот: 3 рецепта в месяц проходят", all(ids))
 sid, why = usage.bot_try_spend(1, "recipe")
-check("бот: 4-й рецепт отклонён", sid is None and "лимит" in why.lower(), why)
+check("бот: 4-й рецепт в месяце отклонён", sid is None and "в этом месяце" in why and "1-го числа" in why, why)
 check("бот: у другого пользователя свой лимит", usage.bot_try_spend(2, "recipe")[0])
 usage.unlog(ids[-1])
 check("бот: сбой возвращает попытку", usage.bot_try_spend(1, "recipe")[0])
-check("бот: меню на день 1 в сутки", usage.bot_try_spend(1, "daymenu")[0] and not usage.bot_try_spend(1, "daymenu")[0])
-check("бот: план раз в 3 дня", usage.bot_try_spend(1, "week")[0] and "раз в 3 дн" in usage.bot_try_spend(1, "week")[1])
+check("бот: меню на день 1 в месяц", usage.bot_try_spend(1, "daymenu")[0] and not usage.bot_try_spend(1, "daymenu")[0])
+check("бот: план 1 в месяц", usage.bot_try_spend(1, "week")[0] and "в этом месяце" in usage.bot_try_spend(1, "week")[1])
 
 # --- общий потолок ---
 config.DAILY_GEN_CAP = usage.total_today() + 2

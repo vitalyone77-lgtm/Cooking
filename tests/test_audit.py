@@ -62,7 +62,7 @@ check("в админке платящие без тестовых", accounts.mon
 
 # админка: лимит состава
 spec = web_api._limits_spec({"recipe": [2, 1], "label": [1, 7]})
-check("лимиты: проверка состава сохраняется", "label=1/7" in spec and "recipe=2/1" in spec, spec)
+check("лимиты: проверка состава сохраняется", "label=1/m" in spec and "recipe=2/m" in spec, spec)
 check("лимиты: вид, которого нет в форме, не затирается нулём", "daymenu" not in spec, spec)
 
 # странный ответ ИИ
@@ -166,7 +166,7 @@ def _spy(*a, **k):
 accounts._q = _spy
 plans.reload()
 config.PAYWALL_ENABLED = True
-accounts.settings_set({"LIMITS_FREE": "recipe=1/1,daymenu=1/7,week=1/30,missing=2/1,photo=1/1,label=1/1", "TRIAL_DAYS": 7}, "test")
+accounts.settings_set({"LIMITS_FREE": "recipe=1/m,daymenu=1/m,week=1/m,missing=2/m,photo=1/m,label=1/m", "TRIAL_DAYS": 7}, "test")
 plans.reload()
 r1 = usage.try_spend("8400", "recipe", "bot")
 r2 = usage.try_spend("8400", "recipe", "bot")

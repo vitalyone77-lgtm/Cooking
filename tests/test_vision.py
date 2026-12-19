@@ -239,18 +239,20 @@ async def main():
     check("сбой фото: понятное сообщение и попытка не списана", "Не получилось разобрать фото" in texts(s)[-1] and usage.used(CHAT, "photo") == before)
     vision.photo_items = fake_items
 
-    # --- счётчик «осталось сегодня» ---
+    # --- счётчик «осталось в этом месяце» ---
     t = usage.left_text(CHAT, "recipe")
-    check("счётчик: «Осталось сегодня: N из M»", t.startswith("Осталось сегодня: ") and " из " in t, t)
+    check("счётчик: «Осталось в этом месяце: N из M»", t.startswith("Осталось в этом месяце: ") and " из " in t, t)
     await st.clear()
     await botmod.show_main_menu(Message(message_id=1, date=datetime.now(), chat=chat, text="x").as_(b), st)
-    check("счётчик в меню «Создать»", "🔢 Осталось сегодня" in texts(s)[-1], texts(s)[-1][-80:])
+    check("счётчик в меню «Создать»", "🔢 Осталось в этом месяце" in texts(s)[-1], texts(s)[-1][-80:])
 
-    # --- лимит фото при подписке: бесплатно 1 в день, тестировщик — как подписка ---
+    # --- лимит фото при подписке: бесплатно 1 в месяц, тестировщик — как подписка ---
     config.PAYWALL_ENABLED, config.TRIAL_DAYS = True, 0
+    config.LIMITS_FREE = "recipe=20/m,daymenu=8/m,week=4/m,missing=8/m,photo=1/m,label=8/m,voice=8/m,foodai=8/m"
+    plans.reload()
     other = 777000303
     usage.log("bot", other, "photo")
-    check("бесплатный: второе фото за день нельзя", usage.try_spend(other, "photo", "bot")[0] is None)
+    check("бесплатный: второе фото в месяце нельзя", usage.try_spend(other, "photo", "bot")[0] is None)
     check("тестировщик при подписке = полный доступ", plans.plan_of(CHAT) == "premium")
     accounts.settings_set({"FEATURE_ROLLOUT": {"voice": "premium", "photo_recipe": "all", "photo_shelf": "off"}}, "test")
     plans.reload()
@@ -277,10 +279,10 @@ with TestClient(web_api.app) as cl:
     plans.reload()
     check("владелец включает функции и меняет тестировщиков", r.status_code == 200 and plans.rollout() == {"voice": "all", "photo_recipe": "premium", "photo_shelf": "off", "kbju": "premium"}
           and plans.testers() - {"555000111"} == {"123456789", "987654321"}, r.text[:300])
-    r = cl.post("/admin/api/settings", json={"limits": {"free": {"recipe": [3, 1], "daymenu": [1, 7], "week": [0, 3], "missing": [2, 1], "photo": [2, 1]}}})
+    r = cl.post("/admin/api/settings", json={"limits": {"free": {"recipe": 3, "daymenu": 7, "week": 0, "missing": 2, "photo": 2}}})
     plans.reload()
     config.PAYWALL_ENABLED = True
-    check("лимит фото меняется из админки", plans.limits_of("free")["photo"] == (2, 1))
+    check("лимит фото меняется из админки", plans.limits_of("free")["photo"] == (2, "month"))
     config.PAYWALL_ENABLED = False
     check("страница админки: блок новых функций", "Новые функции" in cl.get("/admin").text)
     dev = cl.post("/api/device").json()["device"]

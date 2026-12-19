@@ -87,10 +87,10 @@ check("фото-функция доступна бесплатному", plans.f
 check("фото-функция доступна анониму", plans.feature_on("w424242", "photo_shelf"))
 
 # --- тексты ---
-config.LIMITS_ANON = "recipe=1/1,daymenu=0/1,week=0/3,missing=1/1,photo=0/1"
-config.LIMITS_FREE = "recipe=7/1,daymenu=2/1,week=1/3,missing=3/1,photo=2/1"
+config.LIMITS_ANON = "recipe=1/m,daymenu=0/m,week=0/m,missing=1/m,photo=0/m,label=0/m,voice=0/m,foodai=0/m"
+config.LIMITS_FREE = "recipe=7/m,daymenu=2/m,week=1/m,missing=3/m,photo=2/m,label=2/m,voice=8/m,foodai=8/m"
 txt = plans.status_text("w999")
-check("статус анонима показывает лимиты без входа, а не бесплатные", "блюд в день: 1" in txt and "7" not in txt, txt)
+check("статус анонима показывает лимиты без входа, а не бесплатные", "Блюда: 1 в месяц" in txt and "7" not in txt, txt)
 check("в статусе нет слова «тариф»", "тариф" not in txt.lower(), txt)
 check("закрытая функция предлагает поддержку", "поддержк" in plans.locked_text("PDF", "424242").lower(),
       plans.locked_text("PDF", "424242"))

@@ -141,8 +141,10 @@ def setup_scheduler(bot: Bot, dp: Dispatcher) -> AsyncIOScheduler:
                       args=[bot], id="social_weekly_feature", replace_existing=True)
     scheduler.add_job(social.daily_job, trigger=CronTrigger(hour=config.SOCIAL_POST_HOUR, minute=config.SOCIAL_POST_MINUTE),
                       args=[bot], id="social_daily", replace_existing=True)
-    # обложки календаря теперь рисуются на месте: посты сами берут сезонную карточку,
-    # а ручной просмотр/своя обложка остались в /covers
+    # утренняя обложка ВК владельцу (одна в день, как договаривались); вручную — из /covers
+    import bot_social
+    scheduler.add_job(bot_social.daily_cover_job, trigger=CronTrigger(hour=10, minute=0),
+                      args=[bot], id="vk_covers", replace_existing=True)
     scheduler.add_job(trial_nudge_job, trigger=CronTrigger(hour=12, minute=30), args=[bot], id="trial_nudge", replace_existing=True)
     import referrals
     import partners
@@ -182,8 +184,8 @@ async def trial_nudge_job(bot) -> None:
         accounts.sess_set(key, {"ts": now})
         accounts.sess_mark_forever(key)
         name = plans.PREMIUM_NAME
-        text = (f"Пробный период удобных функций закончился. Рецепты и книга остаются доступны с дневными лимитами. "
-                f"Если проект был полезен, его можно поддержать — вернутся план на 3 дня, PDF и больше рецептов в день." if ended else
+        text = (f"Пробный период удобных функций закончился. Рецепты и книга остаются доступны с месячными лимитами. "
+                f"Если проект был полезен, его можно поддержать — вернутся план на 3 дня, PDF и больше рецептов в месяц." if ended else
                 f"Пробный период удобных функций закончится {time.strftime('%d.%m', time.localtime(until))}. "
                 "Если функции пригодились, проект можно поддержать заранее, срок сложится.")
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💛 Поддержать", callback_data="pf:sub")]])

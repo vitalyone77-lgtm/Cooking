@@ -712,7 +712,7 @@ async def show_summary(message: Message, state: FSMContext):
 @dp.callback_query(RecipeForm.confirm, F.data == "confirm:go")
 async def step_confirm_go(callback: CallbackQuery, state: FSMContext):
     spent, why = usage.bot_try_spend(callback.message.chat.id, "recipe")
-    if not await bot_profile.spend_gate(callback, spent, why):
+    if not await bot_profile.spend_gate(callback, spent, why, "recipe"):
         return
     await callback.answer()  # отвечаем Telegram сразу, не дожидаясь долгого поиска+ИИ
     await callback.message.edit_reply_markup()
@@ -1110,7 +1110,7 @@ async def run_missing(callback: CallbackQuery, anchor: Message, ctx: str, names:
     msg = picker or anchor
     chat_id = msg.chat.id
     spent, why = usage.bot_try_spend(chat_id, "missing")
-    if not await bot_profile.spend_gate(callback, spent, why):
+    if not await bot_profile.spend_gate(callback, spent, why, "missing"):
         return
     await callback.answer()
     if picker:
@@ -1358,7 +1358,7 @@ async def dm_show_summary(message: Message, state: FSMContext):
 @dp.callback_query(DayMenuForm.confirm, F.data == "confirm:go")
 async def dm_step_confirm_go(callback: CallbackQuery, state: FSMContext):
     spent, why = usage.bot_try_spend(callback.message.chat.id, "daymenu")
-    if not await bot_profile.spend_gate(callback, spent, why):
+    if not await bot_profile.spend_gate(callback, spent, why, "daymenu"):
         return
     await callback.answer()
     await callback.message.edit_reply_markup()
@@ -1386,6 +1386,32 @@ async def dm_step_confirm_go(callback: CallbackQuery, state: FSMContext):
     # Список продуктов — по кнопке «🛒 Продукты и магазины» в самом меню (day_menu.build_summary_view)
     text, markup = day_menu.build_summary_view(callback.message.chat.id)
     await callback.message.answer(text, reply_markup=markup)
+
+
+@dp.callback_query(F.data == "daymenu:frombook")
+async def daymenu_frombook(callback: CallbackQuery, state: FSMContext):
+    """«Собрать меню из книги»: готовые рецепты без ИИ и без списания лимита (кнопка в отказе по лимиту)."""
+    chat_id = callback.message.chat.id
+    await callback.answer()
+    data = await state.get_data() or {}
+    if not data.get("meals"):
+        prev = get_last_request(chat_id) or {}
+        data = {**prev, **get_last_inputs(chat_id), **data, "meals": data.get("meals") or ["breakfast", "lunch", "dinner"]}
+    data = {**data, "portion": data.get("portion") or get_portion(chat_id)}
+    meals = kb.sort_meals(data.get("meals") or [])
+    try:
+        day_menu.from_book(chat_id, meals, data)
+    except ValueError as e:
+        await callback.message.answer(str(e), parse_mode=None, reply_markup=kb.restart_kb())
+        return
+    await state.clear()
+    view = day_menu.build_summary_view(chat_id)
+    if not view:
+        await callback.message.answer("Не получилось собрать меню из книги — попробуйте ещё раз.", parse_mode=None)
+        return
+    text, markup = view
+    await callback.message.answer("📖 Меню собрано из «Книги рецептов» — без ИИ и без списания лимита.\n\n" + text,
+                                  reply_markup=markup, parse_mode=None)
 
 
 @dp.callback_query(F.data.startswith("daymenu:show:"))
@@ -1645,7 +1671,7 @@ async def confirm_option_toggle(callback: CallbackQuery, state: FSMContext):
 @dp.callback_query(WeekMenuForm.confirm, F.data == "confirm:go")
 async def wm_step_confirm_go(callback: CallbackQuery, state: FSMContext):
     spent, why = usage.bot_try_spend(callback.message.chat.id, "week")
-    if not await bot_profile.spend_gate(callback, spent, why):
+    if not await bot_profile.spend_gate(callback, spent, why, "week"):
         return
     await callback.answer()
     await callback.message.edit_reply_markup()
@@ -1691,6 +1717,32 @@ async def wm_step_confirm_go(callback: CallbackQuery, state: FSMContext):
 
     text, markup = week_menu.build_status_view(chat_id)
     await callback.message.answer(text, reply_markup=markup)
+
+
+@dp.callback_query(F.data == "weekmenu:frombook")
+async def weekmenu_frombook(callback: CallbackQuery, state: FSMContext):
+    """«Собрать план из книги»: все дни из готовых рецептов без ИИ и без списания лимита."""
+    chat_id = callback.message.chat.id
+    await callback.answer()
+    data = await state.get_data() or {}
+    if not data.get("meals"):
+        prev = get_last_request(chat_id) or {}
+        data = {**prev, **get_last_inputs(chat_id), **data, "meals": data.get("meals") or ["breakfast", "lunch", "dinner"]}
+    data = {**data, "portion": data.get("portion") or get_portion(chat_id)}
+    meals = kb.sort_meals(data.get("meals") or [])
+    try:
+        week_menu.from_book(chat_id, meals, config.WEEK_MENU_DAYS, data)
+    except ValueError as e:
+        await callback.message.answer(str(e), parse_mode=None, reply_markup=kb.restart_kb())
+        return
+    await state.clear()
+    view = week_menu.build_status_view(chat_id)
+    if not view:
+        await callback.message.answer("Не получилось собрать план из книги — попробуйте ещё раз.", parse_mode=None)
+        return
+    text, markup = view
+    await callback.message.answer("📖 План собран из «Книги рецептов» — без ИИ и без списания лимита.\n\n" + text,
+                                  reply_markup=markup, parse_mode=None)
 
 
 async def _maybe_send_day_shopping(callback: CallbackQuery, slot: dict):
