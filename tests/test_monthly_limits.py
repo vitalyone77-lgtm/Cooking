@@ -168,6 +168,26 @@ fb, fwhy2 = asyncio.run(food_ai.estimate(UF2, "сбойное блюдо"))
 fgens3 = usage._q("SELECT COUNT(*) FROM gens WHERE uid=? AND kind='foodai'", (str(UF2),), one=True)[0]
 check("foodai: сбой ИИ возвращает попытку", fb is None and "не отвечает" in fwhy2 and fgens3 == 0, fwhy2)
 
+# ---------- 6b. напоминание после пробного периода — тоже «в месяц» ----------
+import reminders
+
+
+class _FakeBot:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text, reply_markup=None, parse_mode=None):
+        self.sent.append((chat_id, text))
+
+
+_nudge_uid = 810030
+accounts._q("INSERT OR REPLACE INTO subs(uid, until, source) VALUES(?,?,?)", (str(_nudge_uid), time.time() - 60, "trial"))
+_nb = _FakeBot()
+asyncio.run(reminders.trial_nudge_job(_nb))
+_ntext = next((t for uid, t in _nb.sent if uid == _nudge_uid), "")
+check("напоминание после пробного: «в месяц», без «в день» и дневных лимитов",
+      "в месяц" in _ntext and "месячными лимитами" in _ntext and "в день" not in _ntext and "дневными" not in _ntext, _ntext)
+
 # ---------- 7. админка и сайт ----------
 import web_api
 from fastapi.testclient import TestClient

@@ -406,12 +406,15 @@ def label_help_kb(products: list[dict] | None = None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def add_label_to_diary(uid: int, idx: int) -> tuple[bool, str]:
-    """Записать продукт из последней проверки состава в дневник питания (100 г). -> (ok, сообщение человеку)."""
+def add_label_to_diary(uid: int, idx: int, msg_id: int | None = None) -> tuple[bool, str]:
+    """Записать продукт из проверки состава (100 г) в дневник питания. msg_id — сообщение с результатом:
+    результат хранится под ним, чтобы кнопка под старым сообщением не записала продукт из новой проверки.
+    -> (ok, сообщение человеку)."""
     import plans
     if not plans.diary_on(uid):
         return False, "Включите «Дневник питания» в профиле: ⚙️ Функции"
-    saved = accounts.sess_get(f"lb:{uid}") or {}
+    key = f"lb:{uid}:{int(msg_id)}" if msg_id is not None else f"lb:{uid}"
+    saved = accounts.sess_get(key) or {}
     products = saved.get("products") or []
     if not (0 <= idx < len(products)):
         return False, "Результат устарел — проверьте состав ещё раз"
@@ -507,7 +510,8 @@ async def label_add_diary(callback: CallbackQuery):
         idx = int(callback.data.split(":")[2])
     except (ValueError, IndexError):
         idx = -1
-    ok, msg = add_label_to_diary(callback.message.chat.id, idx)
+    mid = getattr(callback.message, "message_id", None)
+    ok, msg = add_label_to_diary(callback.message.chat.id, idx, mid)
     await callback.answer(msg[:190], show_alert=True)
     if ok:
         try:
@@ -554,7 +558,7 @@ async def label_photo(message: Message, state: FSMContext):
         await status.edit_text("🤔 Не вижу состав на фото: снимите ближе, чтобы текст был резким.", parse_mode=None)
         return
     usage.event("label_check", uid)
-    accounts.sess_set(f"lb:{uid}", {"products": res["products"]})
+    accounts.sess_set(f"lb:{uid}:{status.message_id}", {"products": res["products"]})
     await status.edit_text(label_text(res), parse_mode=None, reply_markup=label_help_kb(res["products"]))
 
 

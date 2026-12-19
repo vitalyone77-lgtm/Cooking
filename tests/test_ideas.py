@@ -90,6 +90,25 @@ profile_ctx.set_user(U)
 fd = book.find(U, {**BDAT, "time": "Не важно", "appliance": ["stove"], "preferred": "", "excluded": ""})
 check("книга: find предпочитает рецепт с продуктом с полки", bool(fd) and "гречк" in fd["title"].lower(), str(fd and fd["title"]))
 
+# исключения профиля и склонения/ё в pick: «орехи» ловят «ореховый», «тёрн» — «терном»
+accounts._q("DELETE FROM book_seen")
+accounts._q("DELETE FROM book")
+book.add(BDAT, "Филе с ореховым соусом", recipe("Филе с ореховым соусом", "Курица — 200 г\n- Ореховый соус — 50 г"), ["курица", "орех"])
+book.add(BDAT, "Курица с терном", recipe("Курица с терном", "Курица — 200 г\n- Тёрн — 50 г"), ["курица", "тёрн"])
+U3 = 920003
+accounts.consent_set(U3)
+accounts.goals_set(U3, feats=["never"], never="орехи, тёрн")
+profile_ctx.set_user(U3)
+pk3 = book.pick("dinner", BDAT, set())
+check("книга: pick не выдаёт блюдо с исключением профиля (ореховый соус, тёрн/терн)", pk3 is None, str(pk3 and pk3["title"]))
+book.add(BDAT, "Гречка с овощами", recipe("Гречка с овощами", "Гречка — 100 г\n- Морковь — 100 г"), ["гречка", "морковь"])
+profile_ctx.set_user(U3)
+pk4 = book.pick("dinner", BDAT, set())
+check("книга: pick берёт чистое блюдо, когда исключённые есть в других", bool(pk4) and "гречк" in pk4["title"].lower(), str(pk4 and pk4["title"]))
+profile_ctx.set_user(U3)
+pk5 = book.pick("dinner", {**BDAT, "excluded": "гречка"}, set())
+check("книга: pick учитывает и «исключить» анкеты вместе с профилем", pk5 is None, str(pk5 and pk5["title"]))
+
 # ---------- проверка состава: ккал/100 г и «В дневник» ----------
 res = vision._label_result({"products": [
     {"name": "Кефир", "score": "A", "kcal100": 55, "protein100": 3, "fat100": 2.5, "carb100": 4, "ingredients": ["молоко"]},
@@ -108,15 +127,20 @@ check("состав: без калорийности кнопки «В днев�
 
 UD = 920010
 accounts.consent_set(UD)
-accounts.sess_set(f"lb:{UD}", {"products": res["products"]})
-ok, msg = bot_extras.add_label_to_diary(UD, 0)
+accounts.sess_set(f"lb:{UD}:501", {"products": res["products"]})
+accounts.sess_set(f"lb:{UD}:502", {"products": [{"name": "Другой продукт", "kcal100": 120, "protein100": 1}]})
+ok, msg = bot_extras.add_label_to_diary(UD, 0, 501)
 check("состав: без дневника запись отклоняется с подсказкой", not ok and "Дневник питания" in msg and accounts.diary_day(UD)["items"] == [], msg)
 accounts.goals_set(UD, feats=["diary"])
-ok, msg = bot_extras.add_label_to_diary(UD, 0)
+ok, msg = bot_extras.add_label_to_diary(UD, 0, 501)
 items = accounts.diary_day(UD)["items"]
 check("состав: продукт (100 г) записан в дневник с ккал и БЖУ", ok and len(items) == 1 and items[0]["title"] == "Кефир (100 г)"
       and items[0]["kcal"] == 55 and items[0]["src"] == "label" and accounts.diary_day(UD)["protein"] == 3, str(items))
 check("состав: ответ подтверждает запись", "В дневник" in msg and "55" in msg, msg)
+ok2, msg2 = bot_extras.add_label_to_diary(UD, 0, 502)
+items2 = accounts.diary_day(UD)["items"]
+check("состав: кнопка под старым сообщением берёт свой результат, а не новый",
+      ok2 and len(items2) == 2 and any(it["title"] == "Другой продукт (100 г)" for it in items2) and items2[0]["title"] == "Кефир (100 г)", str(items2))
 
 # ---------- сайт: дневник из состава и голос ----------
 config.PAYWALL_ENABLED = True
@@ -169,6 +193,7 @@ with TestClient(web_api.app) as cl:
     check("сайт: у анонима voice_on=false", me3.get("voice_on") is False, str(me3.get("voice_on")))
     idx = open("web/index.html", encoding="utf-8").read()
     check("сайт: в странице кнопка голоса, MediaRecorder и /api/voice", "data-voice" in idx and "/api/voice" in idx and "MediaRecorder" in idx)
+    check("сайт: распознанный текст в поле не длиннее maxlength", 'getAttribute("maxlength")' in idx and "slice(0,room)" in idx)
     check("сайт: в проверке состава кнопка «В дневник»", "data-lb-diary" in idx and "В дневник" in idx)
 
 print("\nИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))

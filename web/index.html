@@ -823,8 +823,11 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
         });
       }).then(function(j){
         var t=(j.text||"").trim(),inp=document.getElementById("pref");
-        if(t&&inp){inp.value=(inp.value.trim()?inp.value.trim()+", ":"")+t;F.pref=inp.value;try{saveForm();}catch(e){}toast("🎙 Распознал: «"+t.slice(0,120)+"»");}
-        else toast("Ничего не расслышал — попробуйте ещё раз");
+        if(t&&inp){
+          var cur=(inp.value||"").trim(),sep=cur?", ":"",lim=parseInt(inp.getAttribute("maxlength"),10)||300,room=lim-cur.length-sep.length;
+          if(room>0){var add=t.slice(0,room);inp.value=cur+sep+add;F.pref=inp.value;try{saveForm();}catch(e){}toast("🎙 Распознал: «"+add.slice(0,120)+"»");}
+          else toast("В поле уже максимум текста — сотрите лишнее");
+        } else toast("Ничего не расслышал — попробуйте ещё раз");
         if(btn){btn.disabled=false;btn.textContent="🎙 Сказать голосом";}
       },function(e){
         if(btn){btn.disabled=false;btn.textContent="🎙 Сказать голосом";}

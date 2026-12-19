@@ -383,23 +383,16 @@ def _time_limit(base: dict) -> int | None:
     return int(m.group(0)) if m else None
 
 
-def _avoid_words(base: dict) -> list[str]:
-    out = []
-    for w in re.findall(r"[а-яёa-z]{3,}", ((base or {}).get("excluded") or "").lower()):
-        if w not in _STOP and w not in out:
-            out.append(w)
-    return out
-
-
 def pick(meal_key: str, base: dict | None = None, exclude: set[int] | None = None) -> dict | None:
     """Готовый рецепт из книги под приём пищи и анкету (техника, время, порции) — без ИИ и без лимита.
-    Сначала с условиями, потом шире: если точных нет, берётся любой рецепт раздела. Исключённые продукты и уже
-    выбранные рецепты обходят; если совсем не из чего выбрать — None (или повтор, когда все подходящие уже взяты)."""
+    Сначала с условиями, потом шире: если точных нет, берётся любой рецепт раздела. Исключения анкеты и профиля
+    (через profile_ctx.hits: склонения, категории, «ё») и уже выбранные рецепты обходят; если совсем не из чего
+    выбрать — None (или повтор, когда все подходящие уже взяты)."""
     base = base or {}
     meal = MEAL_MAP.get(meal_key, meal_key)
     if meal not in MEALS:
         return None
-    skip = _avoid_words(base)
+    profile_ctx.set_avoid(base.get("excluded"))     # объединяем «исключить» анкеты и постоянные исключения профиля
     t = _time_limit(base)
     apps = [a for a in (base.get("appliance") or []) if a in APPLIANCES]
     try:
@@ -418,7 +411,7 @@ def pick(meal_key: str, base: dict | None = None, exclude: set[int] | None = Non
             if d["id"] in seen:
                 continue
             seen.add(d["id"])
-            if skip and any(w in (d["text"] or "").lower().replace("ё", "е") for w in skip):
+            if profile_ctx.hits(d["text"]):              # «орехи» ловят «ореховый», «тёрн» — «терн», категории — свои продукты
                 continue
             if d["id"] in excl:
                 fallback.append(d)

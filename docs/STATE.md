@@ -36,11 +36,11 @@
   через `day_menu.add_meal_to_book`; тест `test_menu_book` (27 проверок: пополнение книги, сборка
   меню/плана из книги без ИИ и лимита, клавиатуры отказов). Разово на проде досыпано 88 блюд из
   сохранённых меню (в книге 188 записей, включая пикшу с овсянкой).
-- Месячные лимиты по 8 видам (ADR-019): `test_monthly_limits` (36 проверок), обновлены
+- Месячные лимиты по 8 видам (ADR-019): `test_monthly_limits` (37 проверок), обновлены
   `test_limits`, `test_fairuse`, `test_vision`, `test_launch`, `test_v2_bot`, `test_v2_admin`,
   `test_v2_web`, `test_web_missing`, `test_audit`, `test_audit2`, `test_price_ladder`, `test_extras`,
   `test_lists`.
-- Идеи 19.12.2026 (ADR-020): `test_menu_score` (6 проверок) и `test_ideas` (27 проверок:
+- Идеи 19.12.2026 (ADR-020): `test_menu_score` (7 проверок) и `test_ideas` (32 проверки:
   подсказка полки в промптах и приоритет в `book.find`/`pick`, ккал/100 г и кнопка «В дневник»
   в проверке состава, голос на сайте `/api/voice` с лимитом `voice`).
 

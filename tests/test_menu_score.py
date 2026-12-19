@@ -39,6 +39,8 @@ fast = menu_score.score_texts([
 check("фастфуд и сладости: оценка D или E", fast["letter"] in ("D", "E"), str(fast))
 check("оценка детерминирована и пустой список не ломает", menu_score.score_texts([]) is None
       and menu_score.score_texts(["Курица с гречкой"]) == menu_score.score_texts(["Курица с гречкой"]))
+cookie = menu_score.score_texts(["Печенье с чаем: мука, сахар, печенье"])
+check("печенье не засчитывается как белок (печень) и получает D/E", cookie["letter"] in ("D", "E") and cookie["avg"] < 0, str(cookie))
 
 # экран меню на день
 UID = 910001

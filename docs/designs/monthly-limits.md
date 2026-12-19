@@ -263,7 +263,7 @@ daymenu 1/1, week 1/3…; `free`: recipe 2/1…; `premium`: recipe 6/1…; `anon
 
 ## 5. План — выполнение (19.12.2026)
 
-1. **Тесты:** новый `tests/test_monthly_limits.py` (36 проверок, подключён в `tests/run_all.sh`);
+1. **Тесты:** новый `tests/test_monthly_limits.py` (37 проверок, подключён в `tests/run_all.sh`);
    обновлены `test_limits.py`, `test_fairuse.py`, `test_vision.py`, `test_launch.py`, `test_audit2.py`,
    `test_v2_bot.py`, `test_v2_admin.py`, `test_v2_web.py`, `test_web_missing.py`, `test_audit.py`,
    `test_price_ladder.py`, `test_extras.py`, `test_lists.py`; `test_menu_book.py` расширен
