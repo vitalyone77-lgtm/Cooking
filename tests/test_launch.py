@@ -21,7 +21,7 @@ from aiogram.types import Update, CallbackQuery, Message, Chat, User
 
 import config
 config.ADMIN_PASSWORD, config.PARTNER_PASSWORD, config.WEB_SECRET = "owner-pass-1", "partner-pass-1", "secret-x"
-config.LIMITS_FREE = "recipe=3/1,daymenu=1/7,week=0/3,missing=2/1,photo=1/1"
+config.LIMITS_FREE = "recipe=3/m,daymenu=1/m,week=0/m,missing=2/m,photo=1/m,label=1/m,voice=8/m,foodai=8/m"
 DEFAULT_PLANS = "month=30:99:65,year=365:790:525"
 check_default = ("PRICE_LADDER" in open("config.py", encoding="utf-8").read()
                  and "PRICE_LADDER" in open(".env.example", encoding="utf-8").read())
@@ -112,7 +112,7 @@ check("гостю пробный не предлагается", plans.trial_ava
 for _ in range(3):
     usage.try_spend(U2, "recipe", "bot")
 sid, note = usage.try_spend(U2, "recipe", "bot")
-check("на лимите сам включился тариф «Повар» с понятным сообщением", sid and "Лимиты на сегодня закончились" in note and "«Повар»" in note and "7 дней" in note, note)
+check("на лимите сам включился тариф «Повар» с понятным сообщением", sid and "Лимиты в этом месяце закончились" in note and "«Повар»" in note and "7 дней" in note, note)
 check("после пробного он больше не предлагается", plans.trial_available(U2) is False)
 check("в статусе указано имя тарифа", "«Повар»" in plans.status_text(U2))
 

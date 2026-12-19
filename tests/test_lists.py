@@ -120,11 +120,17 @@ fake_llm.answer = "мусор"
 f3, why3 = asyncio.run(food_ai.estimate("u3", "нечто странное"))
 check("ИИ: плохой ответ — понятная причина и совет", f3 is None and "калориями" in why3, why3)
 fake_llm.answer = GOOD
-for i in range(food_ai.DAILY_LIMIT):
+_old_lim = (config.PAYWALL_ENABLED, config.TRIAL_DAYS, config.FREE_MONTHLY_POOL, config.LIMITS_FREE)
+config.PAYWALL_ENABLED, config.TRIAL_DAYS, config.FREE_MONTHLY_POOL = True, 0, 0
+config.LIMITS_FREE = "foodai=3/m,recipe=20/m,daymenu=8/m,week=4/m,missing=8/m,photo=8/m,label=8/m,voice=8/m"
+plans.reload()
+for i in range(3):
     asyncio.run(food_ai.estimate("u5", f"блюдо{i}x"))
 n = len(calls)
 f4, why4 = asyncio.run(food_ai.estimate("u5", "ещё одно блюдо"))
-check("ИИ: дневной лимит на человека", f4 is None and "закончились" in why4 and len(calls) == n, why4)
+check("ИИ: месячный лимит на человека", f4 is None and "в этом месяце" in why4 and len(calls) == n, why4)
+config.PAYWALL_ENABLED, config.TRIAL_DAYS, config.FREE_MONTHLY_POOL, config.LIMITS_FREE = _old_lim
+plans.reload()
 
 
 async def boom(messages, max_tokens=3000):
@@ -741,13 +747,15 @@ check("аналитика: слова без привязки к людям", "u
 check("аналитика: текст для бота", "Воронка" in _an.report_text())
 check("аналитика: только админу", cl.get("/admin/api/insights").status_code in (401, 403))
 _ol = plans.plan_of
+config.LIMITS_FREE = "foodai=3/m,recipe=20/m,daymenu=8/m,week=4/m,missing=8/m,photo=8/m,label=8/m,voice=8/m"
+plans.reload()
 plans.plan_of = lambda u: "free"
 ai.call_llm_with_fallback = fake_llm
 fake_llm.answer = GOOD
-for _i in range(food_ai.FREE_LIMIT):
+for _i in range(3):
     asyncio.run(food_ai.estimate("u77", f"едабез{_i}x"))
 _f, _w = asyncio.run(food_ai.estimate("u77", "ещёблюдо"))
-check("ИИ в дневнике: бесплатный лимит 3", _f is None and "3 в день" in _w, _w)
+check("ИИ в дневнике: бесплатный лимит 3 в месяц", _f is None and "в этом месяце" in _w, _w)
 plans.plan_of = _ol
 _pg = cl.get("/oplata").text
 check("на странице оплаты таблица тарифов", "Что входит" in _pg and "План на 3 дня" in _pg)

@@ -84,7 +84,7 @@ code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:13px}
       <label class="row"><input type="checkbox" id="s-paywall"> <strong>Подписка включена</strong> <span class="note">— выключено: у всех прежние лимиты, ничего не продаётся</span></label>
     </div>
     <h2>Лимиты по тарифам</h2>
-    <p class="note">«Сколько / за сколько дней». Например 1 / 7 — одно меню на день в неделю; 0 — недоступно в этом тарифе.</p>
+    <p class="note">Сколько раз в месяц (календарный месяц по Москве, сброс 1-го числа). 0 — недоступно в этом тарифе.</p>
     <div class="tbl"><table><thead><tr><th></th><th>Без входа (сайт)</th><th>Бесплатный</th><th>Подписка</th></tr></thead><tbody id="s-limits"></tbody></table></div>
     <h2>Что только в подписке</h2><div class="box" id="s-features"></div>
     <h2>Новые функции — кому включены</h2>
@@ -155,7 +155,7 @@ var FEAT={voice:"🎙 Голосовые",photo_recipe:"📷 Рецепт по �
   store_links:"🏪 Ссылки на магазин",list_replace:"🔄 Замена из списка",list_share:"📤 Список текстом",pdf:"📄 PDF",fav_save:"⭐ В избранное",
   site_link:"🌐 Вход на сайт через Telegram",profile_edit:"👤 Профиль (убран)",promo:"🎟 Промокод",sub_view:"💎 Открыли «Подписку»",kbju:"📊 КБЖУ-справка",
   trial_start:"🎁 Начали пробный период",payment:"💰 Оплата"};
-var KINDS={recipe:"Рецепт",daymenu:"Меню на день",week:"План на 3 дня",weekday:"День плана",missing:"Замена продуктов",photo:"Фото",reminder:"Напоминание"};
+var KINDS={recipe:"Рецепт",daymenu:"Меню на день",week:"План на 3 дня",weekday:"День плана",missing:"Замена продуктов",photo:"Фото",label:"Проверка состава",voice:"Голосовое",foodai:"Вопрос о калорийности",reminder:"Напоминание"};
 var S=null, ROLE="";
 
 function load(){
@@ -209,9 +209,9 @@ function renderSettings(st){
   $("s-price-ladder").checked=!!st.price_ladder;$("s-price-ladder").disabled=!owner;
   $("s-ladder-note").textContent="— "+st.stage_note+". Цены и звёзды меняются по календарю; чтобы задать свои, снимите галочку.";
   $("s-stars-auto").checked=st.stars_auto;$("s-stars-auto").disabled=!owner;$("s-stars-note").textContent="— раз в день по курсу ЦБ"+(st.stars_usd?" ("+st.stars_usd.toFixed(2)+" ₽ за доллар)":"")+", если цена разошлась больше чем на 5%. Чтобы ввести звёзды вручную, снимите галочку.";
-  var kinds=["recipe","daymenu","week","missing","photo"];
-  $("s-limits").innerHTML=kinds.map(function(k){return '<tr><td>'+esc(st.kind_titles[k]||k)+'</td>'+["anon","free","premium"].map(function(p){var v=(st.limits[p]||{})[k]||[0,1];
-    return '<td><input type="number" min="0" max="100" data-lim="'+p+':'+k+':n" value="'+v[0]+'"> / <input type="number" min="1" max="30" data-lim="'+p+':'+k+':d" value="'+v[1]+'"> дн.</td>';}).join("")+'</tr>';}).join("");
+  var kinds=["recipe","daymenu","week","missing","photo","label","voice","foodai"];
+  $("s-limits").innerHTML=kinds.map(function(k){return '<tr><td>'+esc(st.kind_titles[k]||k)+'</td>'+["anon","free","premium"].map(function(p){var v=(st.limits[p]||{})[k]||[0,"month"];
+    var n=Array.isArray(v)?v[0]:v;return '<td><input type="number" min="0" max="1000" data-lim="'+p+':'+k+'" value="'+n+'"> в месяц</td>';}).join("")+'</tr>';}).join("");
   $("s-features").innerHTML=Object.keys(st.feature_titles).map(function(f){return '<label class="row"><input type="checkbox" data-feat="'+f+'"'+(st.features.indexOf(f)>=0?" checked":"")+'> '+esc(st.feature_titles[f])+'</label>';}).join("")+
     '<p class="note">Неотмеченное доступно всем бесплатно. Режим готовки, список покупок и таймеры — всегда бесплатно.</p>';
   $("s-rollout").innerHTML=Object.keys(st.new_features).map(function(f){return '<tr><td>'+esc(st.new_features[f])+'</td><td><select data-roll="'+f+'">'+
@@ -306,7 +306,7 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
     .catch(function(){toast("Нет связи");});});
 function collect(){
   var limits={};Array.prototype.forEach.call(document.querySelectorAll("[data-lim]"),function(i){var p=i.getAttribute("data-lim").split(":");
-    limits[p[0]]=limits[p[0]]||{};limits[p[0]][p[1]]=limits[p[0]][p[1]]||[0,1];limits[p[0]][p[1]][p[2]==="n"?0:1]=parseInt(i.value||"0",10);});
+    limits[p[0]]=limits[p[0]]||{};limits[p[0]][p[1]]=parseInt(i.value||"0",10);});
   var offers=Array.prototype.map.call(document.querySelectorAll("[data-offer]"),function(r){var o={};Array.prototype.forEach.call(r.querySelectorAll("[data-o]"),function(i){o[i.getAttribute("data-o")]=i.getAttribute("data-o")==="key"?i.value:parseInt(i.value||"0",10);});return o;});
   var promo={};Array.prototype.forEach.call(document.querySelectorAll("[data-promo]"),function(r){var c=r.querySelector('[data-p="code"]').value.trim();if(c)promo[c]=[parseInt(r.querySelector('[data-p="days"]').value||"0",10),parseInt(r.querySelector('[data-p="max_uses"]').value||"0",10),parseInt(r.querySelector('[data-p="valid_days"]').value||"0",10)];});
   var rollout={};Array.prototype.forEach.call(document.querySelectorAll("[data-roll]"),function(s){rollout[s.getAttribute("data-roll")]=s.value;});

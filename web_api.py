@@ -868,7 +868,7 @@ def me(x_device: str | None = Header(default=None)):
     uid = _uid(dev_id)
     memory = bool(tg) and plans.has_feature(uid, "memory")
     shelf_on = bool(tg) and plans.shelf_on(uid)
-    left = {k: list(v) for k in ("recipe", "daymenu", "week") if (v := usage.left(uid, k))}
+    left = {k: list(v) for k in plans.KINDS if (v := usage.left(uid, k))}
     feat = {f: plans.has_feature(uid, f) for f in ("memory", "pdf", "cart", "noads", "tailor", "mylist")}
     feat["kbju"] = plans.kbju_on(uid)
     out = {"linked": bool(tg), "plan": plans.plan_of(uid), "status": plans.status_text(uid), "left": left,
@@ -1537,7 +1537,7 @@ def friends(x_device: str | None = Header(default=None)):
 
 @app.post("/api/label")
 async def label_check(images: list[UploadFile] = File(...), x_device: str | None = Header(default=None)):
-    """Проверка состава: одно фото или сравнение двух. Лимит в день, ответ только описывает состав, советов о здоровье не даёт."""
+    """Проверка состава: одно фото или сравнение двух. Лимит в месяц, ответ только описывает состав, советов о здоровье не даёт."""
     dev_id = _dev(x_device)
     files = []
     for im in images[:2]:
@@ -2404,11 +2404,16 @@ async def admin_partner_share(code: str, request: Request):
 
 def _limits_spec(d: dict) -> str:
     parts = []
-    for kind in ("recipe", "daymenu", "week", "missing", "photo", "label"):
+    for kind in plans.KINDS:
         if kind not in d:
             continue              # вида нет в форме: не затираем его значением по умолчанию
-        n, days = (d.get(kind) or [0, 1])[:2]
-        parts.append(f"{kind}={max(0, min(int(n), 100))}/{max(1, min(int(days), 30))}")
+        raw = d.get(kind)
+        n = raw[0] if isinstance(raw, (list, tuple)) else raw
+        try:
+            n = int(n)
+        except (TypeError, ValueError):
+            continue
+        parts.append(f"{kind}={max(0, min(n, 1000))}/m")
     return ",".join(parts)
 
 

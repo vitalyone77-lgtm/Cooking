@@ -108,16 +108,23 @@ async def llm(messages, max_tokens=0):
 llm.mode = "junk"
 food_ai.ai.call_llm_with_fallback = llm
 U7 = 7007
-before = (accounts.sess_get(food_ai._used_key(U7)) or {}).get("n", 0)
+config.PAYWALL_ENABLED = True
+config.TRIAL_DAYS = 0
+config.FREE_MONTHLY_POOL = 0
+config.LIMITS_FREE = "recipe=20/m,daymenu=8/m,week=4/m,missing=8/m,photo=8/m,label=8/m,voice=8/m,foodai=8/m"
+plans.reload()
+count_foodai = lambda: usage.month_count(U7, ["foodai"])
+before = count_foodai()
 asyncio.run(food_ai.estimate(U7, "абракадабра хрень"))
-check("7: бессмысленный ответ — попытка засчитана", (accounts.sess_get(food_ai._used_key(U7)) or {}).get("n", 0) == before + 1)
+check("7: бессмысленный ответ — попытка засчитана", count_foodai() == before + 1, str(count_foodai()))
 llm.mode = "fail"
 asyncio.run(food_ai.estimate(U7, "ещё что-то странное"))
-check("7: ИИ не ответил — попытка возвращена", (accounts.sess_get(food_ai._used_key(U7)) or {}).get("n", 0) == before + 1)
+check("7: ИИ не ответил — попытка возвращена", count_foodai() == before + 1, str(count_foodai()))
 llm.mode = "junk"
+usage._q("DELETE FROM gens WHERE uid=? AND kind='foodai'", (str(U7),))
+config.LIMITS_FREE = "foodai=1/m"
+plans.reload()
 calls.clear()
-lim = food_ai.FREE_LIMIT if plans.plan_of(U7) in ("free", "anon") else food_ai.DAILY_LIMIT
-accounts.sess_set(food_ai._used_key(U7), {"n": lim - 1})
 
 
 async def burst():
@@ -126,7 +133,9 @@ async def burst():
 
 asyncio.run(burst())
 check("7: пачка одновременных вопросов — к ИИ ушёл один (остался 1 из лимита)", len(calls) == 1, str(len(calls)))
-check("7: вызов виден в общем дневном счётчике", usage._count("SELECT COUNT(*) FROM gens WHERE kind='foodai'") >= 2)
+check("7: вызов виден в общем дневном счётчике", usage._count("SELECT COUNT(*) FROM gens WHERE kind='foodai'") >= 1)
+config.PAYWALL_ENABLED = False
+plans.reload()
 
 # ---- 9. день плана: лишний разделитель и расход без разделителя ----
 import week_menu
@@ -178,7 +187,7 @@ ps = [subprocess.Popen([sys.executable, f.name, "days"], env=env) for _ in range
 days = (accounts.premium_until(7010) - time.time()) / 86400
 check("10: два процесса начисляют дни одновременно — ни один день не потерян", 199.5 < days < 200.5, f"{days:.1f}")
 config.PAYWALL_ENABLED = True
-accounts.settings_set({"LIMITS_FREE": "recipe=5/1", "TRIAL_DAYS": 0}, "test")
+accounts.settings_set({"LIMITS_FREE": "recipe=5/m", "TRIAL_DAYS": 0}, "test")
 plans.reload()
 script2 = script.replace("import accounts, usage, plans", "import accounts, usage, plans, config\nconfig.PAYWALL_ENABLED = True\nplans.reload()")
 with open(f.name, "w") as g:
@@ -236,7 +245,7 @@ async def sched():
 
 
 ids = asyncio.run(sched())
-check("14: без напоминаний остальное расписание работает", "daily_reminder" not in ids and {"admin_alerts", "friend_rewards", "weekly_digest"} <= ids and "vk_covers" not in ids, str(ids))
+check("14: без напоминаний остальное расписание работает", "daily_reminder" not in ids and {"admin_alerts", "friend_rewards", "weekly_digest", "vk_covers"} <= ids, str(ids))
 
 # ---- 23–25. количества и упаковки ----
 from stores import units, optimizer

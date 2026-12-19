@@ -8,7 +8,7 @@ import config
 import plans
 
 
-TARIFF_ROWS = (("Рецепты", "recipe"), ("Меню на день", "daymenu"), ("План на 3 дня", "week"), ("Замена продуктов", "missing"), ("Рецепт по фото", "photo"), ("Проверка состава", "label"))
+TARIFF_ROWS = (("Рецепты", "recipe"), ("Меню на день", "daymenu"), ("План на 3 дня", "week"), ("Замена продуктов", "missing"), ("Рецепт по фото", "photo"), ("Проверка состава", "label"), ("Голосовой ввод", "voice"), ("Вопросы о калорийности", "foodai"))
 TARIFF_FEATURES = ("Исключение продуктов и полка", "PDF", "Корзина ВкусВилла с ценами")
 
 
@@ -28,7 +28,7 @@ def page() -> str:
     req = "".join(f"<tr><th>{t}</th><td>{escape(v)}</td></tr>" for t, v in rows if v)
     name = escape(plans.PREMIUM_NAME)
     free, prem = plans.limits_of("free"), plans.limits_of("premium")
-    lim = lambda v: "нет" if not v or not v[0] else (f"{v[0]} в день" if v[1] == 1 else f"{v[0]} за {v[1]} дн.")
+    lim = lambda v: "нет" if not v or not v[0] else f"{v[0]} в месяц"
     rows2 = "".join(f"<tr><th>{t}</th><td>{lim(free.get(k))}</td><td>{lim(prem.get(k))}</td></tr>" for t, k in TARIFF_ROWS)
     rows2 += "".join(f"<tr><th>{t}</th><td>нет</td><td>да</td></tr>" for t in TARIFF_FEATURES)
     return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

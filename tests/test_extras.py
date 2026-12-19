@@ -235,7 +235,7 @@ async def main():
 
     # ---- лимит состава в боте при включённой подписке ----
     config.PAYWALL_ENABLED = True
-    accounts.settings_set({"LIMITS_FREE": "recipe=2/1,daymenu=1/7,week=1/30,missing=2/1,photo=1/1,label=0/1", "TRIAL_DAYS": 0}, "test")
+    accounts.settings_set({"LIMITS_FREE": "recipe=2/m,daymenu=1/m,week=1/m,missing=2/m,photo=1/m,label=0/m", "TRIAL_DAYS": 0}, "test")
     plans.reload()
     vision.check_label = fake_label
     called["label"] = 0

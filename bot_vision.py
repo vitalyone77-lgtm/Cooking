@@ -60,21 +60,31 @@ async def voice_middleware(handler, event: Message, data: dict):
         return None
     # Учёт ДО распознавания и по одному голосовому за раз (аудит 15.11.2026: пачка голосовых проходила проверку лимита разом,
     # а неудачные расшифровки не считались — запросы к платной модели шли без счёта).
+    # Месячный лимит voice — в gens, как у остальных подборов.
     async with _voice_locks.setdefault(uid, asyncio.Lock()):
-        if usage.events_today("voice", uid) >= config.VOICE_DAILY:
-            await event.answer("🎙 Лимит голосовых на сегодня исчерпан. Можно написать текстом.")
+        spent, why = usage.try_spend(uid, "voice", "bot")
+        if not spent:
+            from bot_profile import upsell_kb
+            await event.answer(why, parse_mode=None, reply_markup=upsell_kb(uid, "voice"))
             return None
-        usage.event("voice", uid)
         try:
             audio = await event.bot.download(event.voice.file_id)
+        except Exception:  # noqa: BLE001 — скачивание из Telegram: до Whisper, попытку возвращаем
+            usage.unlog(spent)
+            logger.exception("голосовое")
+            await event.answer("🎙 Не получилось распознать голос — попробуйте ещё раз или напишите текстом.")
+            return None
+        try:
             text = await vision.transcribe(audio.read())
         except vision.VisionError:
             await event.answer("🎙 Не получилось распознать голос — попробуйте ещё раз или напишите текстом.")
             return None
-        except Exception:  # noqa: BLE001 — скачивание из Telegram
+        except Exception:  # noqa: BLE001 — сбой Whisper: попытка остаётся списанной
             logger.exception("голосовое")
             await event.answer("🎙 Не получилось распознать голос — попробуйте ещё раз или напишите текстом.")
             return None
+        if text:
+            usage.event("voice", uid)      # статистика успешных распознаваний
     if not text:
         await event.answer("🎙 Ничего не расслышал — попробуйте ещё раз.")
         return None
@@ -156,7 +166,8 @@ async def _recognize(message: Message, state: FSMContext, mode: str) -> None:
     uid = message.chat.id
     spent, why = usage.bot_try_spend(uid, "photo")
     if not spent:
-        await message.answer(why, parse_mode=None)
+        from bot_profile import upsell_kb
+        await message.answer(why, parse_mode=None, reply_markup=upsell_kb(uid, "photo"))
         return
     status = await message.answer("📷 Смотрю, что на фото…")
     try:

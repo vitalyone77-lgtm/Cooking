@@ -350,6 +350,61 @@ def search(meal: str | None = None, tag: str | None = None, q: str | None = None
     return [_row(r) for r in rows], n
 
 
+# ---------- меню и план из книги (без ИИ и без лимита) ----------
+# Приёмы пищи анкеты -> разделы книги.
+MEAL_MAP = {"breakfast": "завтрак", "brunch": "завтрак", "lunch": "обед", "dinner": "ужин",
+            "snack": "перекус", "snack2": "перекус"}
+
+
+def _time_limit(base: dict) -> int | None:
+    m = re.search(r"\d+", str((base or {}).get("time") or ""))
+    return int(m.group(0)) if m else None
+
+
+def _avoid_words(base: dict) -> list[str]:
+    out = []
+    for w in re.findall(r"[а-яёa-z]{3,}", ((base or {}).get("excluded") or "").lower()):
+        if w not in _STOP and w not in out:
+            out.append(w)
+    return out
+
+
+def pick(meal_key: str, base: dict | None = None, exclude: set[int] | None = None) -> dict | None:
+    """Готовый рецепт из книги под приём пищи и анкету (техника, время, порции) — без ИИ и без лимита.
+    Сначала с условиями, потом шире: если точных нет, берётся любой рецепт раздела. Исключённые продукты и уже
+    выбранные рецепты обходят; если совсем не из чего выбрать — None (или повтор, когда все подходящие уже взяты)."""
+    base = base or {}
+    meal = MEAL_MAP.get(meal_key, meal_key)
+    if meal not in MEALS:
+        return None
+    skip = _avoid_words(base)
+    t = _time_limit(base)
+    apps = [a for a in (base.get("appliance") or []) if a in APPLIANCES]
+    try:
+        srv = int(base.get("servings") or 0) or None
+    except (TypeError, ValueError):
+        srv = None
+    tries = [{"max_min": t, "appliance": a, "servings": srv} for a in (apps[:1] or [None])]
+    tries += [{"max_min": t, "servings": srv}, {}]
+    excl = set(exclude or ())
+    fallback = None
+    seen: set[int] = set()
+    for flt in tries:
+        rows, _n = search(meal=meal, limit=300, **{k: v for k, v in flt.items() if v})
+        for d in rows:
+            if d["id"] in seen:
+                continue
+            seen.add(d["id"])
+            if skip and any(w in (d["text"] or "").lower().replace("ё", "е") for w in skip):
+                continue
+            if d["id"] in excl:
+                if fallback is None:
+                    fallback = d
+                continue
+            return d
+    return fallback
+
+
 # ---------- «Что приготовить из полки»: рецепты книги по продуктам, которые уже есть дома (без ИИ) ----------
 _STAPLES = ("соль", "перец", "вода", "сахар", "специ", "приправ", "лавров", "зелень", "кипят", "лёд", "лед")
 

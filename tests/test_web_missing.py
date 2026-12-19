@@ -10,10 +10,15 @@ os.environ["WEB_DATA_DIR"] = "/tmp/ct/web_data_test2"
 
 from fastapi.testclient import TestClient
 import config
+import plans
 import web_api
 import missing
 import day_menu
 import week_menu
+
+config.LIMITS_OPEN = "recipe=90/m,daymenu=30/m,week=10/m,missing=5/m,photo=150/m,label=90/m,voice=120/m,foodai=300/m"
+config.LIMITS_FREE = "recipe=20/m,daymenu=8/m,week=4/m,missing=5/m,photo=8/m,label=8/m,voice=8/m,foodai=8/m"
+plans.reload()
 
 fails = []
 
@@ -89,8 +94,8 @@ with TestClient(web_api.app) as c:
             kinds = i
             break
         wait_job(c, dev, r.json()["job"])
-    check("лимит замен срабатывает (всего 5 в сутки)", kinds == 3, str(kinds))
-    check("сообщение при лимите без цифр про «12»", "Лимит подборов" in r.text and "12" not in r.text, r.text)
+    check("лимит замен срабатывает (всего 5 в месяц)", kinds == 3, str(kinds))
+    check("сообщение при лимите без цифр про «12»", "в этом месяце" in r.text and "12" not in r.text, r.text)
 
     # возврат попытки при сбое ИИ
     async def bad_llm(messages, **kw):

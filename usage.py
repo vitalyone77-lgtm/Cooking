@@ -30,11 +30,13 @@ _ready = False
 
 CAP_TEXT = ("😔 Дневной запас подборов закончился. Приходите завтра. Сохранённые меню и избранное открываются как обычно.")
 ANON_CAP_TEXT = ("😔 Запас подборов для сайта без входа на сегодня закончился. Войдите в профиль, и подборы снова будут доступны.")
-TRIAL_TEXT = ("🎁 Лимиты на сегодня закончились, поэтому я включил вам удобные функции программы «{name}» в благодарность "
+TRIAL_TEXT = ("🎁 Лимиты в этом месяце закончились, поэтому я включил вам удобные функции программы «{name}» в благодарность "
               "на {days} дней, чтобы вы познакомились с ними.")
 MONTH_TEXT = ("Общий запас бесплатных запросов на этот месяц уже исчерпан. Вы можете дождаться обновления 1-го числа "
               "или поддержать развитие проекта — в благодарность откроем увеличенные лимиты и удобные функции без ожидания 💛")
 POOL_TEXT = MONTH_TEXT
+BOOK_HINT = ("Загляните в «Книгу рецептов»: туда попадают все созданные рецепты, там можно найти готовое блюдо. "
+             "Проект живёт на поддержке людей 💛")
 TEXT_KINDS = ("recipe", "daymenu", "week", "weekday", "missing")
 PHOTO_KINDS = ("photo", "label")
 
@@ -138,31 +140,17 @@ def pool_used() -> int:
     return _count("SELECT COUNT(*) FROM gens WHERE ts >= ? AND COALESCE(pay, 0)=0", (month_start(),))
 
 
-def effective_limit(uid, kind: str) -> tuple[int, int] | None:
-    """Лимит с учётом скрытого fair-use: после месячного запаса дневной потолок мягко снижается."""
+def effective_limit(uid, kind: str) -> tuple[int, str] | None:
+    """Лимит тарифа; скрытых дневных потолков больше нет (fair-use — общий пул и дешёвый каскад)."""
     import plans
-    lim = plans.limit(uid, kind)
-    if not lim or plans.plan_of(uid) != "premium":
-        return lim
-    if kind in TEXT_KINDS and month_count(uid, TEXT_KINDS) >= int(plans.cfg("PREMIUM_TEXT_MONTH")):
-        if kind == "recipe":
-            return min(lim[0], int(plans.cfg("PREMIUM_TEXT_DAILY"))), lim[1]
-    if kind in PHOTO_KINDS and month_count(uid, PHOTO_KINDS) >= int(plans.cfg("PREMIUM_PHOTO_MONTH")):
-        return min(lim[0], 1), lim[1]
-    return lim
+    return plans.limit(uid, kind)
 
 
 def _monthly_refusal(uid, kind: str) -> str:
-    """Личный месячный запас бесплатного аккаунта и общий пул проекта. Пусто — можно продолжать."""
+    """Общий пул бесплатных генераций проекта. Пусто — можно продолжать."""
     import plans
-    plan = plans.plan_of(uid)
-    if plan not in ("free", "anon"):
+    if plans.plan_of(uid) not in ("free", "anon"):
         return ""
-    if plan == "free":
-        if kind in TEXT_KINDS and month_count(uid, TEXT_KINDS) >= int(plans.cfg("FREE_TEXT_MONTH")):
-            return MONTH_TEXT
-        if kind in PHOTO_KINDS and month_count(uid, PHOTO_KINDS) >= int(plans.cfg("FREE_PHOTO_MONTH")):
-            return MONTH_TEXT
     pool = int(plans.cfg("FREE_MONTHLY_POOL") or 0)
     if pool > 0 and pool_used() >= pool:
         return POOL_TEXT
@@ -200,42 +188,47 @@ def used(uid, kind: str, days: int = 1) -> int:
     return _count("SELECT COUNT(*) FROM gens WHERE uid=? AND kind=? AND ts >= ?", (str(uid), kind, msk_midnight(days - 1)))
 
 
-def left(uid, kind: str) -> tuple[int, int, int] | None:
-    """(осталось, всего, за сколько дней) — для счётчика «осталось сегодня»; None — без ограничения."""
+def left(uid, kind: str) -> tuple[int, int, str] | None:
+    """(осталось, всего, "month") — для счётчика «осталось в этом месяце»; None — без ограничения."""
     lim = effective_limit(uid, kind)
     if not lim:
         return None
-    n, days = lim
-    return max(0, n - used(uid, kind, days)), n, days
+    n, period = lim
+    used = _count("SELECT COUNT(*) FROM gens WHERE uid=? AND kind=? AND ts >= ?", (str(uid), kind, month_start()))
+    return max(0, n - used), n, period
 
 
 def left_text(uid, kind: str) -> str:
-    """«Осталось сегодня: 2 из 3» или "" — если лимита нет или функция недоступна (n=0)."""
+    """«Осталось в этом месяце: 2 из 3» или "" — если лимита нет или функция недоступна (n=0)."""
     got = left(uid, kind)
     if not got or not got[1]:
         return ""
-    rest, n, days = got
-    when = "сегодня" if days == 1 else f"на {days} дн."
-    return f"Осталось {when}: {rest} из {n}"
+    rest, n, _ = got
+    return f"Осталось в этом месяце: {rest} из {n}"
 
 
 def events_today(name: str, uid) -> int:
     return _count("SELECT COUNT(*) FROM events WHERE name=? AND uid=? AND ts >= ?", (name, str(uid), msk_midnight()))
 
 
-def _refusal(uid, kind: str, n: int, days: int) -> str:
+def _refusal(uid, kind: str, n: int, days: str = "month") -> str:
     import plans
     anon = plans.is_anon(uid)
     if n == 0:
-        what = {"daymenu": "Меню на день", "week": "План на 3 дня", "photo": "Распознавание фото", "label": "Проверка состава"}.get(kind, "Эта функция")
+        what = {"daymenu": "Меню на день", "week": "План на 3 дня", "photo": "Распознавание фото",
+                "label": "Проверка состава", "voice": "Голосовой ввод", "foodai": "Вопросы о калорийности"}.get(kind, "Эта функция")
         return (f"{what} доступно после входа в профиль" if anon
                 else f"{what} открывается за поддержку проекта 💛")
-    if days == 1:
-        text = "Лимит подборов на сегодня исчерпан. Приходите завтра. Готовые меню и избранное открываются как обычно."
-    elif kind == "week":
-        text = f"План на 3 дня можно составлять раз в {days} дн. Текущий план открывается в «Готовых меню»."
+    if kind == "week":
+        text = ("Планов на 3 дня в этом месяце больше нет. Лимит обновится 1-го числа. "
+                "Текущий план открывается в «Готовых меню».")
+    elif kind == "daymenu":
+        text = "Меню на день в этом месяце больше нет. Лимит обновится 1-го числа. Готовые меню и избранное открываются как обычно."
+    elif kind == "voice":
+        text = "Голосовых сообщений в этом месяце больше нет. Лимит обновится 1-го числа. Можно написать текстом."
     else:
-        text = f"Лимит на {days} дн. исчерпан. Скоро снова будет доступно."
+        text = "Лимит в этом месяце исчерпан. Он обновится 1-го числа. Готовые меню и избранное открываются как обычно."
+    text += " " + BOOK_HINT
     if anon and plans.paywall_for(uid):
         text += " Войдите в профиль, и подборов станет больше."
     elif plans.can_upsell(uid):
@@ -294,7 +287,7 @@ def try_spend(uid, kind: str, src: str, ip: str | None = None) -> tuple[int | No
             elif anon and ip and ip_cap > 0 and q("SELECT COUNT(*) FROM gens WHERE ip=? AND ts >= ?", (ip, msk_midnight())) >= ip_cap:
                 why = "С этого адреса сегодня уже было много подборов. Войдите в профиль или приходите завтра."
             elif limit and q("SELECT COUNT(*) FROM gens WHERE uid=? AND kind=? AND ts >= ?",
-                             (uid, kind, msk_midnight(limit[1] - 1))) >= limit[0]:
+                             (uid, kind, month_start())) >= limit[0]:
                 why = "limit"
             if why:
                 c.rollback()
@@ -473,7 +466,7 @@ def event(name: str, uid) -> None:
 
 
 # примерная стоимость одного подбора ИИ, ₽ (замеры токенов DeepSeek, с запасом)
-GEN_COST_RUB = {"recipe": 0.3, "daymenu": 0.7, "week": 0.6, "weekday": 0.7, "missing": 0.3, "reminder": 0.3, "photo": 0.1, "label": 0.3, "foodai": 0.02}
+GEN_COST_RUB = {"recipe": 0.3, "daymenu": 0.7, "week": 0.6, "weekday": 0.7, "missing": 0.3, "reminder": 0.3, "photo": 0.1, "label": 0.3, "voice": 0.1, "foodai": 0.02}
 
 
 def _rows(sql: str, args=()) -> list:

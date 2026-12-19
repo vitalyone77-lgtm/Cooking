@@ -103,7 +103,7 @@ with TestClient(web_api.app) as cl:
     check("в списке покупок масло с полки помечено «есть дома»", any(i["name"].lower().startswith("масло") and i.get("home") for i in shop)
           and any(i["name"].lower().startswith("картоф") and not i.get("home") for i in shop), str(shop))
     check("лимит общий с ботом: подбор на сайте записан на аккаунт", usage.used(TG, "recipe") == 1)
-    for _ in range(config.WEB_LIMIT_RECIPE - 1):
+    for _ in range(plans.limit(TG, "recipe")[0] - 1):
         usage.try_spend(TG, "recipe", "bot")
     r = cl.post("/api/recipe", json=P, headers=h1)
     check("лимит, потраченный в боте, действует и на сайте", r.status_code == 429, r.text)

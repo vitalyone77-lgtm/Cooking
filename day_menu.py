@@ -317,6 +317,40 @@ async def generate_day_menu(chat_id: int, selected_meals: list[str], base_data: 
     return {"meals": results, "shopping_message": shopping_message}
 
 
+def from_book(chat_id: int, selected_meals: list[str], base_data: dict) -> dict:
+    """Собрать меню на день из готовых рецептов книги: без ИИ, без лимита и без пополнения книги.
+    Поднимает ValueError с понятным текстом, если в книге нет рецептов для какого-то приёма пищи."""
+    results = []
+    used: set[int] = set()
+    missing = []
+    for meal_key in selected_meals:
+        r = book.pick(meal_key, base_data, used)
+        if not r:
+            missing.append(meal_label(meal_key))
+            continue
+        text = r["text"] or ""
+        terms = list(r["terms"] or []) or terms_from_recipe_text(text)
+        results.append({
+            "meal_key": meal_key,
+            "ok": True,
+            "title": r["title"],
+            "text": text,
+            "shopping_terms": terms,
+        })
+        used.add(r["id"])
+    if missing:
+        raise ValueError("В книге пока нет рецептов для: " + ", ".join(missing).lower()
+                         + ". Загляните в «Книгу рецептов» или попробуйте обычный подбор.")
+    terms = _merge_shopping_terms([r["shopping_terms"] for r in results])
+    _save_menu(chat_id, {
+        "order": selected_meals,
+        "meals": {r["meal_key"]: {"title": r["title"], "text": r["text"], "ok": r["ok"]} for r in results},
+        "shopping_terms": terms,
+        "base_data": base_data,
+    })
+    return {"meals": results, "shopping_message": format_shopping_message(terms, chat_id)}
+
+
 def get_shopping_terms(chat_id: int) -> list[str]:
     """Продукты на весь день для кнопки «Найти продукты в магазине» (у старых меню — разбор текстов блюд)."""
     entry = _load_menu(chat_id)

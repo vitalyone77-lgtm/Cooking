@@ -161,5 +161,86 @@ check("напоминание: рецепт в книге", "Творожная 
 check("напоминание: сообщение пользователю по-прежнему уходит",
       len(bot.sent) == 1 and "Творожная запеканка с яблоком" in bot.sent[0], str(bot.sent))
 
+# ---- меню и план из книги (без ИИ и без лимита) ----
+import config
+import plans
+import usage
+import bot_profile
+
+book.add(DATA, "Суп гороховый с курицей", recipe("Суп гороховый с курицей", 40, 320, 22, "Горох — 150 г\n- Курица — 200 г"), ["горох", "курица"])
+config.PAYWALL_ENABLED = False
+plans.reload()
+
+_no_ai = []
+
+
+def boom_llm(messages, **kw):
+    _no_ai.append(1)
+    raise AssertionError("ИИ не должен вызываться при сборе из книги")
+
+
+day_menu.call_llm_with_fallback = boom_llm
+week_menu.call_llm_with_fallback = boom_llm
+UID_B = 555020
+res = day_menu.from_book(UID_B, ["breakfast", "lunch", "dinner"], DATA)
+saved = day_menu._load_menu(UID_B) or {}
+meals = saved.get("meals") or {}
+check("меню из книги: все приёмы пищи собраны", set(meals) == {"breakfast", "lunch", "dinner"}
+      and all((meals[k] or {}).get("ok") and (meals[k] or {}).get("text") for k in meals), str(meals)[:300])
+check("меню из книги: блюда действительно из книги",
+      all(m.get("title") in book_titles() for m in meals.values()), str([m.get("title") for m in meals.values()]))
+check("меню из книги: рецепты разных приёмов не повторяются",
+      len({(meals[k] or {}).get("title") for k in meals}) == 3, str([m.get("title") for m in meals.values()]))
+check("меню из книги: без ИИ и без списания лимита", not _no_ai and usage.used(UID_B, "daymenu") == 0,
+      f"ai={len(_no_ai)} used={usage.used(UID_B, 'daymenu')}")
+view = day_menu.build_summary_view(UID_B)
+check("меню из книги: показывает обычный экран меню", bool(view) and "меню на день" in view[0].lower(), str(view)[:120])
+
+W2 = 555021
+wres = week_menu.from_book(W2, ["breakfast", "dinner"], 3, DATA)
+wstate = week_menu._load(W2) or {}
+wdays = wstate.get("days") or {}
+check("план из книги: собраны все дни и приёмы пищи", set(wdays) == {"1", "2", "3"}
+      and all(set((wdays[d].get("meals") or {})) == {"breakfast", "dinner"} for d in wdays), str(list(wdays))[:200])
+check("план из книги: сохранены названия и тексты блюд", all(
+    (m or {}).get("title") and (m or {}).get("text") for d in wdays.values() for m in (d.get("meals") or {}).values()))
+wview = week_menu.build_status_view(W2)
+check("план из книги: открывается обычный экран плана", bool(wview) and "План" in wview[0], str(wview)[:120])
+check("план из книги: без ИИ и без списания лимита", not _no_ai and usage.used(W2, "week") == 0 and bool(wres.get("days")))
+
+try:
+    day_menu.from_book(555022, ["breakfast", "lunch"], {**DATA, "excluded": "суп"})
+    _missing_err = ""
+except ValueError as e:
+    _missing_err = str(e)
+check("меню из книги: если в книге нет блюда — понятный текст", "В книге пока нет рецептов" in _missing_err, _missing_err)
+
+# ---- клавиатуры отказов: книга и сбор из книги ----
+config.PAYWALL_ENABLED = True
+config.TRIAL_DAYS = 0
+config.FREE_MONTHLY_POOL = 0
+config.LIMITS_FREE = "recipe=1/m,daymenu=1/m,week=1/m,missing=1/m,photo=1/m,label=1/m,voice=1/m,foodai=1/m"
+plans.reload()
+FREE_U = 555030
+PREMIUM_U = 555031
+accounts.grant_days(PREMIUM_U, 10, "promo:TEST")
+kf = bot_profile.upsell_kb(FREE_U, "daymenu")
+kfs = [x.callback_data for r in kf.inline_keyboard for x in r]
+check("отказ daymenu: кнопки «собрать из книги» и «книга рецептов»", "daymenu:frombook" in kfs and "book:open" in kfs, str(kfs))
+check("отказ daymenu: бесплатному — поддержать проект/пробный", "pf:sub" in kfs, str(kfs))
+kp = bot_profile.upsell_kb(PREMIUM_U, "week")
+kps = [x.callback_data for r in kp.inline_keyboard for x in r]
+check("отказ week: платному — тоже книга и сбор из книги, без апсейла",
+      "weekmenu:frombook" in kps and "book:open" in kps and "pf:sub" not in kps, str(kps))
+kr = bot_profile.upsell_kb(FREE_U, "recipe")
+krs = [x.callback_data for r in kr.inline_keyboard for x in r]
+check("отказ recipe: книга рецептов есть, кнопки сбора меню нет", "book:open" in krs and "daymenu:frombook" not in krs, str(krs))
+rid, why = usage.try_spend(FREE_U, "recipe", "bot")
+rid2, why2 = usage.try_spend(FREE_U, "recipe", "bot")
+check("отказ по лимиту: напоминает про книгу и поддержку",
+      rid2 is None and "Книгу рецептов" in why2 and "поддержать" in why2, why2)
+config.PAYWALL_ENABLED = False
+plans.reload()
+
 print("ИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))
 sys.exit(1 if fails else 0)

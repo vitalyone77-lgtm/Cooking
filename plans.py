@@ -71,38 +71,43 @@ def reload() -> None:
     _cache["ts"] = 0.0
 
 
-def _parse_limits(spec: str) -> dict[str, tuple[int, int]]:
+KINDS = ("recipe", "daymenu", "week", "missing", "photo", "label", "voice", "foodai")
+
+
+def _parse_limits(spec: str) -> dict[str, tuple[int, str]]:
+    """Разбирает только месячные лимиты «вид=N/m». Старые «вид=N/дней» пропускаются."""
     out = {}
     for part in (spec or "").split(","):
         if "=" not in part:
             continue
         kind, val = part.split("=", 1)
-        n, _, days = val.partition("/")
+        n, sep, period = val.strip().partition("/")
+        if not sep or period.strip().lower() not in ("m", "month", "мес"):
+            continue
         try:
-            out[kind.strip()] = (int(n), max(1, int(days or 1)))
+            out[kind.strip()] = (max(0, int(n)), "month")
         except ValueError:
             continue
     return out
 
 
-# виды, которых может не быть в старых строках лимитов (.env или админка) — без них фото было бы без ограничений
-KIND_DEFAULTS = {"photo": {"open": (5, 1), "free": (1, 1), "premium": (5, 1), "anon": (0, 1)},
-                 "label": {"open": (3, 1), "free": (1, 1), "premium": (10, 1), "anon": (0, 1)}}
+def _monthly_defaults(plan: str) -> dict[str, tuple[int, str]]:
+    return _parse_limits((getattr(config, "MONTHLY_LIMITS", {}) or {}).get(plan, ""))
 
 
-def limits_of(plan: str) -> dict[str, tuple[int, int]]:
+def limits_of(plan: str) -> dict[str, tuple[int, str]]:
     spec = {"open": config.LIMITS_OPEN, "free": cfg("LIMITS_FREE"), "premium": cfg("LIMITS_PREMIUM"),
             "anon": cfg("LIMITS_ANON")}.get(plan, "")
     out = _parse_limits(spec)
-    for kind, by_plan in KIND_DEFAULTS.items():
-        out.setdefault(kind, by_plan.get(plan, (0, 1)))
-    return out
+    defaults = _monthly_defaults(plan)
+    return {kind: out.get(kind, defaults.get(kind, (0, "month"))) for kind in KINDS}
 
 
 PREMIUM_NAME = "Повар"
 PLAN_TITLES = {"open": "Полный доступ", "free": "Бесплатный", "premium": PREMIUM_NAME, "anon": "Без входа"}
-KIND_TITLES = {"recipe": "блюд в день", "daymenu": "меню на день", "week": "планов на 3 дня", "missing": "замен продуктов",
-               "photo": "фото (рецепт или полка)", "label": "проверок состава"}
+KIND_TITLES = {"recipe": "Блюда", "daymenu": "Меню на день", "week": "Планы на 3 дня", "missing": "Замены продуктов",
+               "photo": "Фото (рецепт или полка)", "label": "Проверки состава", "voice": "Голосовые сообщения",
+               "foodai": "Вопросы о калорийности"}
 
 # ---------- автоматическая лестница цен ----------
 # Первые участники получают низкую цену без публичного таймера повышения: в интерфейсе только
@@ -259,8 +264,8 @@ def feature_on(uid, name: str) -> bool:
     return level == "premium" and plan_of(uid) in ("premium", "open")
 
 
-def limit(uid, kind: str) -> tuple[int, int] | None:
-    """(сколько, за сколько дней) для вида подбора или None — без ограничения (например, день плана)."""
+def limit(uid, kind: str) -> tuple[int, str] | None:
+    """(сколько, "month") для вида подбора или None — без ограничения (например, день плана)."""
     return limits_of(plan_of(uid)).get(kind)
 
 
@@ -425,7 +430,7 @@ def next_step(uid) -> dict | None:
     if not paywall_for(uid):
         return None
     if is_anon(uid):
-        return {"text": "Войдите в профиль: рецептов в день станет больше. Это бесплатно.", "action": "login"}
+        return {"text": "Войдите в профиль: рецептов в месяц станет больше. Это бесплатно.", "action": "login"}
     if plan_of(uid) == "premium":
         return None
     if trial_available(uid):
@@ -448,5 +453,5 @@ def status_text(uid) -> str:
         until = accounts.premium_until(uid)
         return f"💛 Программа «{PREMIUM_NAME}»: функции открыты до {time.strftime('%d.%m.%Y', time.localtime(until))}. Спасибо за поддержку проекта!"
     lim = limits_of("anon" if plan == "anon" else "free")
-    parts = [f"{KIND_TITLES[k]}: {n}" + (f" за {d} дн." if d > 1 else "") for k, (n, d) in lim.items() if k in KIND_TITLES]
+    parts = [f"{KIND_TITLES[k]}: {n} в месяц" for k, (n, _) in lim.items() if k in KIND_TITLES]
     return "🆓 Бесплатный план — " + "; ".join(parts) + "."

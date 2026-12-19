@@ -35,22 +35,28 @@ router = Router(name="profile")
 
 # ---------- общее: отказ по лимиту / уведомление о пробном периоде ----------
 
-def upsell_kb(uid) -> InlineKeyboardMarkup | None:
-    if not plans.can_upsell(uid):
-        return None
+def upsell_kb(uid, kind: str | None = None) -> InlineKeyboardMarkup:
+    """Клавиатура при отказе. «Книга рецептов» доступна всем (и платным, и бесплатным); для меню/плана — сразу
+    собрать из книги без ИИ и без лимита. Пробная подписка и поддержка — только если в них есть смысл."""
     b = InlineKeyboardBuilder()
-    if plans.trial_available(uid):
-        b.button(text=f"🎁 Попробовать {int(plans.cfg('TRIAL_DAYS') or 0)} дней бесплатно", callback_data="pf:trial")
-    b.button(text="💛 Поддержать проект", callback_data="pf:sub")
+    if kind == "daymenu":
+        b.button(text="📖 Собрать меню из книги", callback_data="daymenu:frombook")
+    elif kind == "week":
+        b.button(text="📖 Собрать план из книги", callback_data="weekmenu:frombook")
+    if plans.can_upsell(uid):
+        if plans.trial_available(uid):
+            b.button(text=f"🎁 Попробовать {int(plans.cfg('TRIAL_DAYS') or 0)} дней бесплатно", callback_data="pf:trial")
+        b.button(text="💛 Поддержать проект", callback_data="pf:sub")
+    b.button(text="📖 Книга рецептов", callback_data="book:open")
     b.adjust(1)
     return b.as_markup()
 
 
-async def spend_gate(callback: CallbackQuery, spent, why: str) -> bool:
+async def spend_gate(callback: CallbackQuery, spent, why: str, kind: str | None = None) -> bool:
     """После usage.bot_try_spend: False — подбор отклонён (сообщение уже показано); True — можно продолжать."""
     if not spent:
         await callback.answer()
-        await callback.message.answer(why, parse_mode=None, reply_markup=upsell_kb(callback.message.chat.id))
+        await callback.message.answer(why, parse_mode=None, reply_markup=upsell_kb(callback.message.chat.id, kind))
         return False
     if why:      # включился пробный период
         await callback.message.answer(why, parse_mode=None)

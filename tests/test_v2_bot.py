@@ -19,7 +19,9 @@ from aiogram.client.session.base import BaseSession
 from aiogram.types import Update, CallbackQuery, Message, Chat, User
 
 import config
-config.LIMITS_FREE = "recipe=3/1,daymenu=1/7,week=0/3,missing=2/1,photo=1/1"   # не зависим от .env сервера
+config.LIMITS_OPEN = "recipe=2/m,daymenu=3/m,week=3/m,missing=5/m,photo=5/m,label=3/m,voice=10/m,foodai=10/m"
+config.LIMITS_FREE = "recipe=3/m,daymenu=1/m,week=0/m,missing=2/m,photo=1/m,label=1/m,voice=8/m,foodai=8/m"   # не зависим от .env сервера
+config.LIMITS_PREMIUM = "recipe=5/m,daymenu=2/m,week=0/m,missing=10/m,photo=5/m,label=10/m,voice=20/m,foodai=50/m"
 config.PRICE_LADDER = False                                                    # ручной режим цен: тест не зависит от расписания
 config.PREMIUM_PLANS = "month=30:199:150,year=365:1990:1500"                   # цены фиксируем: тест не зависит от .env
 import usage
@@ -156,10 +158,10 @@ check("коды привязки и входа не взаимозаменяем
       and accounts.claim_login_code(accounts.new_link_code(59), 59) is None)
 
 # ---------- тарифы и лимиты ----------
-check("подписка выключена: план open, лимиты прежние", plans.plan_of(CHAT) == "open" and plans.limit(CHAT, "recipe") == (config.WEB_LIMIT_RECIPE, 1))
+check("подписка выключена: план open, лимиты месячные", plans.plan_of(CHAT) == "open" and plans.limit(CHAT, "recipe") == (2, "month"))
 U = 777000200
-ids = [usage.try_spend(U, "recipe", "bot")[0] for _ in range(config.WEB_LIMIT_RECIPE)]
-check("open: лимит рецептов как раньше", all(ids) and usage.try_spend(U, "recipe", "bot")[0] is None)
+ids = [usage.try_spend(U, "recipe", "bot")[0] for _ in range(2)]
+check("open: лимит рецептов в месяц", all(ids) and usage.try_spend(U, "recipe", "bot")[0] is None)
 usage.try_spend(CHAT, "recipe", "web")
 check("сайт и бот одного аккаунта — общий счётчик", usage.used(CHAT, "recipe") == 1)
 
@@ -167,7 +169,7 @@ config.PAYWALL_ENABLED = True
 check("подписка вкл: аккаунт без подписки — free", plans.plan_of(U) == "free" and plans.plan_of("w5") == "anon")
 U2 = 777000201
 a = [usage.try_spend(U2, "recipe", "bot") for _ in range(3)]
-check("free: 3 рецепта в день", all(x[0] for x in a) and not any(x[1] for x in a))
+check("free: 3 рецепта в месяц", all(x[0] for x in a) and not any(x[1] for x in a))
 sid, note = usage.try_spend(U2, "recipe", "bot")
 check("free: упёрся — сам включился пробный период", sid and "«Повар»" in note and "благодарность" in note and plans.plan_of(U2) == "premium", note)
 check("пробный — только один раз", accounts.start_trial(U2, 7) is None)

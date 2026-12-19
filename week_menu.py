@@ -273,6 +273,57 @@ async def _generate_day(chat_id: int, state: dict) -> dict:
     return fresh
 
 
+def from_book(chat_id: int, meal_keys: list[str], days_total: int, base_data: dict) -> dict:
+    """Собрать весь план из готовых рецептов книги сразу (все дни): без ИИ, без лимита и без пополнения книги.
+    Продукты дней считаются по текстам блюд; в каждом следующем дне — только новые продукты к докупке.
+    Поднимает ValueError, если в книге нет рецептов для какого-то приёма пищи."""
+    import book
+    from shopping import format_shopping_message, terms_from_recipe_text
+    used: set[int] = set()
+    days: dict = {}
+    history: list[str] = []
+    seen_terms: set[str] = set()
+    all_terms: list[str] = []
+    for day_number in range(1, days_total + 1):
+        day_meals: dict = {}
+        day_terms: list[str] = []
+        for meal_key in meal_keys:
+            r = book.pick(meal_key, base_data, used)
+            if not r:
+                raise ValueError("В книге пока нет рецептов для: " + day_menu.meal_label(meal_key).lower()
+                                 + ". Загляните в «Книгу рецептов» или попробуйте обычный подбор.")
+            text = r["text"] or ""
+            terms = list(r["terms"] or []) or terms_from_recipe_text(text)
+            day_meals[meal_key] = {"title": r["title"], "text": text}
+            used.add(r["id"])
+            history.append(r["title"])
+            day_terms.extend(terms)
+        # в докупку к дню попадает только то, чего ещё не было в прошлых днях (базовые продукты не дублируем)
+        extra_terms = [t for t in _merge_terms([day_terms]) if t.lower() not in seen_terms]
+        seen_terms.update(t.lower() for t in extra_terms)
+        all_terms.extend(extra_terms)
+        days[str(day_number)] = {
+            "order": list(meal_keys),
+            "meals": day_meals,
+            "shopping_message": format_shopping_message(extra_terms, chat_id),
+            "shopping_terms": extra_terms,
+        }
+    basket_text = ("🧺 Продукты на все дни (план собран из «Книги рецептов»):\n" + ", ".join(_merge_terms([all_terms]))) if all_terms else ""
+    _save(chat_id, {
+        "base_data": base_data,
+        "meal_keys": list(meal_keys),
+        "days_total": days_total,
+        "inventory": {},
+        "inventory_initial": {},
+        "basket_text": basket_text,
+        "history_titles": history,
+        "days": days,
+        "current_day": days_total + 1,
+        "progress_index": 0,
+    })
+    return {"days": days, "basket_text": basket_text}
+
+
 class _AlreadyDone(Exception):
     def __init__(self, state):
         self.state = state
