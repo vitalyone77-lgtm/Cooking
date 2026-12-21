@@ -117,8 +117,28 @@ async def main():
     check("текст и ключ переданы, версия API указана", data["message"] == text and data["access_token"] == SECRET and data["v"] == config.VK_API_VERSION)
     check("результат: номер записи", res["vk"] == 77 and not res["errors"], str(res))
     check("название запомнено, чтобы не повторять", social._history() == [title], str(social._history()))
+    item0 = social._history_items()[0]
+    check("история хранит продукты из рецепта и способ готовки",
+          item0["title"] == title and "Куриное филе" in item0["products"] and item0["method"] == "Плита", str(item0))
     await social.build_post()
     check("в следующий раз ИИ просят не повторять прошлые блюда", gen_calls[-1]["avoid_titles"] == [title])
+    check("в следующий раз ИИ просят не повторять недавние продукты и способ",
+          "Куриное филе" in gen_calls[-1].get("avoid_products", []) and "Плита" in gen_calls[-1].get("avoid_methods", []),
+          str({k: gen_calls[-1].get(k) for k in ("avoid_products", "avoid_methods")}))
+    import prompts as prompts_mod
+    pr = prompts_mod.build_user_prompt(gen_calls[-1], "q", "")
+    check("промпт: запрет повторять недавние продукты и способ",
+          "Не повторяй" in pr and "Куриное филе" in pr and "Плита" in pr, pr[:600])
+    accounts.sess_set(social.HISTORY_KEY, {"titles": ["Старый борщ"]})
+    check("старый формат истории без items читается",
+          social._history() == ["Старый борщ"] and social._history_items() == [{"title": "Старый борщ", "products": [], "method": "", "day": ""}],
+          str(social._history_items()))
+    await social.build_post()
+    check("старый формат: прошлое блюдо передаётся в avoid_titles", gen_calls[-1]["avoid_titles"] == ["Старый борщ"])
+    res = await social.publish(bot, "Блюдо с метаданными", "текст", products=["творог"], method="Духовка")
+    item1 = social._history_items()[0]
+    check("история хранит продукты и способ из publish", res["vk"] == 77 and item1["title"] == "Блюдо с метаданными"
+          and item1["products"] == ["творог"] and item1["method"] == "Духовка", str(item1))
 
     res = await social.publish(bot, "Блюдо с картинкой", text, b"PNGDATA")
     att = [c for c in vk_calls if c[0].endswith("wall.post")][-1][1].get("attachments", "")

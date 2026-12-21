@@ -189,7 +189,11 @@ def used(uid, kind: str, days: int = 1) -> int:
 
 
 def left(uid, kind: str) -> tuple[int, int, str] | None:
-    """(осталось, всего, "month") — для счётчика «осталось в этом месяце»; None — без ограничения."""
+    """(осталось, всего, "month") — для счётчика «осталось в этом месяце»; None — без ограничения.
+    У premium лимит recipe справочный (после 100 текстовых генераций включается бесплатный каскад), счётчик скрыт."""
+    import plans
+    if kind == "recipe" and plans.plan_of(uid) == "premium":
+        return None
     lim = effective_limit(uid, kind)
     if not lim:
         return None
@@ -267,6 +271,8 @@ def try_spend(uid, kind: str, src: str, ip: str | None = None) -> tuple[int | No
     anon_cap = int(plans.cfg("DAILY_GEN_CAP_ANON")) if anon else 0
     ip_cap = int(plans.cfg("WEB_IP_DAILY_GENS")) if anon else 0
     lim = effective_limit(uid, kind)
+    if premium and kind == "recipe":
+        lim = None                                   # premium: рецепты не блокируются, после 100 — дешёвый каскад
     month_why = _monthly_refusal(uid, kind)
 
     def checked(limit) -> tuple[int | None, str]:

@@ -54,10 +54,34 @@ SEASON_SUFFIX = calendar_themes.SEASON_BY_MONTH
 BASE_TAGS = "#рецепты #рецептдня #едадома #чтоприготовить #кбжу"
 
 
+SECTION_EPOCH = date(2026, 1, 1)
+_RAW_ORDER_CACHE: dict[int, list[int]] = {}
+
+
+def _raw_order(cycle: int) -> list[int]:
+    order = _RAW_ORDER_CACHE.get(cycle)
+    if order is None:
+        order = list(range(len(SECTIONS)))
+        random.Random(20260101 + cycle).shuffle(order)
+        _RAW_ORDER_CACHE[cycle] = order
+    return order
+
+
+def _cycle_order(cycle: int) -> list[int]:
+    """Перемешанный порядок разделов в цикле: без повторов внутри и на стыке с прошлым циклом."""
+    n = len(SECTIONS)
+    order = list(_raw_order(cycle))
+    if n > 2 and order[0] == _raw_order(cycle - 1)[-1]:
+        order[0], order[1] = order[1], order[0]
+    return order
+
+
 def section_for(variant: int = 0, day: "date | None" = None) -> tuple[str, str, str]:
     """Раздел на сегодня: (название, подсказка для ИИ, хештеги раздела). variant сдвигает раздел («Другой рецепт»)."""
     d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
-    return SECTIONS[(d.toordinal() + variant) % len(SECTIONS)]
+    n = len(SECTIONS)
+    cycle, pos = divmod((d - SECTION_EPOCH).days, n)
+    return SECTIONS[_cycle_order(cycle)[(pos + variant) % n]]
 
 
 def hashtags(section_tags: str) -> str:
@@ -214,39 +238,121 @@ def _history() -> list[str]:
     return (accounts.sess_get(HISTORY_KEY) or {}).get("titles", [])
 
 
-def _remember(title: str) -> None:
+def _history_items() -> list[dict]:
+    """Записи истории: {title, products, method, day}. Старый формат без items читается по titles."""
+    raw = accounts.sess_get(HISTORY_KEY) or {}
+    items = raw.get("items")
+    if isinstance(items, list):
+        out = []
+        for it in items:
+            if not isinstance(it, dict) or not it.get("title"):
+                continue
+            out.append({"title": str(it["title"]), "products": [str(p) for p in (it.get("products") or []) if str(p).strip()],
+                        "method": str(it.get("method") or ""), "day": str(it.get("day") or "")})
+        return out
+    return [{"title": str(t), "products": [], "method": "", "day": ""} for t in raw.get("titles", [])]
+
+
+def _remember(title: str, products: list[str] | None = None, method: str | None = None, day: str | None = None) -> None:
     titles = ([title] + [t for t in _history() if t != title])[:40]
-    accounts.sess_set(HISTORY_KEY, {"titles": titles})
+    items = [it for it in _history_items() if it["title"] != title]
+    entry = {"title": title, "products": [str(p).strip() for p in (products or []) if str(p).strip()][:30],
+             "method": str(method or "").strip(), "day": str(day or today())}
+    accounts.sess_set(HISTORY_KEY, {"titles": titles, "items": ([entry] + items)[:40]})
     accounts.sess_mark_forever(HISTORY_KEY)
 
 
-WEEKDAY_APPLIANCES = [(["stove"], ["Плита"]), (["multicooker"], ["Мультиварка"]),
-                      (["airfryer"], ["Аэрогриль"]), ([], [])]
-WEEKEND_APPLIANCES = [(["oven"], ["Духовка"]), (["oven"], ["Духовка"]), (["airfryer"], ["Аэрогриль"])]
-WEEKDAY_TIMES = ["15 мин", "20 мин", "30 мин"]
-WEEKEND_TIMES = ["45 мин", "60 мин", "90 мин"]
-HOLIDAY_TIMES = ["60 мин", "90 мин", "45 мин"]
+def _avoid_from_history() -> tuple[list[str], list[str]]:
+    """Недавние продукты и способы для запрета повторов в следующих рецептах (последние 5 блюд, до 12 продуктов)."""
+    recent = _history_items()[:5]
+    products: list[str] = []
+    for it in recent:
+        for p in it.get("products") or []:
+            p = str(p).strip()
+            if p and p.lower() not in {x.lower() for x in products}:
+                products.append(p)
+                if len(products) >= 12:
+                    break
+        if len(products) >= 12:
+            break
+    methods: list[str] = []
+    for it in recent:
+        m = str(it.get("method") or "").strip()
+        if m and m.lower() not in {x.lower() for x in methods}:
+            methods.append(m)
+    return products, methods
+
+
+APPLIANCES = [(["stove"], ["Плита"]), (["multicooker"], ["Мультиварка"]),
+              (["oven"], ["Духовка"]), (["airfryer"], ["Аэрогриль"]), ([], [])]
+TIMES = ["15 мин", "20 мин", "30 мин", "45 мин", "60 мин", "90 мин"]
+HOLIDAY_APPLIANCES = [(["oven"], ["Духовка"])]
+HOLIDAY_TIMES = ["45 мин", "60 мин", "90 мин"]
+# Старые имена для совместимости: теперь обычные дни берут общий набор, праздник — свой.
+WEEKDAY_APPLIANCES = WEEKEND_APPLIANCES = APPLIANCES
+WEEKDAY_TIMES = WEEKEND_TIMES = TIMES
+
+_CHOICE_ANCHOR = date(2020, 1, 1).toordinal()
+_CHOICES: dict[tuple[int, str], dict[int, str]] = {}
+
+
+def _options(day: date, kind: str) -> list:
+    holiday = calendar_themes.holiday_at(day) is not None
+    if kind == "appliance":
+        return HOLIDAY_APPLIANCES if holiday else APPLIANCES
+    return HOLIDAY_TIMES if holiday else TIMES
+
+
+def _option_key(option, kind: str) -> str:
+    return ",".join(option[0]) if kind == "appliance" else option
+
+
+def _step_choice(day: date, variant: int, kind: str, prev_key: str | None) -> str:
+    options = _options(day, kind)
+    keys = [_option_key(o, kind) for o in options]
+    choices = [k for k in keys if k != prev_key] or keys
+    return random.Random(f"{day.toordinal()}:{variant}:{kind}:recipe-day").choice(choices)
+
+
+def _daily_choice(day: date, variant: int, kind: str) -> str:
+    """Детерминированный выбор техники/времени на день: не повторяет вчерашний, если есть альтернативы."""
+    cache = _CHOICES.setdefault((variant, kind), {})
+    target = day.toordinal()
+    if target in cache:
+        return cache[target]
+    if target < _CHOICE_ANCHOR:
+        prev, start = None, target - 1
+    else:
+        known = [o for o in cache if _CHOICE_ANCHOR <= o < target]
+        if known:
+            start = max(known)
+            prev = cache[start]
+        else:
+            start, prev = _CHOICE_ANCHOR - 1, None
+    for o in range(start + 1, target + 1):
+        prev = _step_choice(date.fromordinal(o), variant, kind, prev)
+        cache[o] = prev
+    return cache[target]
 
 
 def _variety_for(day: date, variant: int, hint: str) -> dict:
-    """Техника, время и подсказка дня: будни быстрее, выходные и праздники — основательнее.
-    Индексы независимые, чтобы одна и та же пара не повторялась каждую неделю."""
+    """Техника, время и подсказка дня: обычные дни — полный набор без темы месяца, праздник — духовка и длинное время."""
     holiday = calendar_themes.holiday_at(day)
     if holiday:
-        appliances, times = [(["oven"], ["Духовка"])], HOLIDAY_TIMES
         note = "Праздник — блюдо интереснее и основательнее."
-    elif day.weekday() >= 5:
-        appliances, times = WEEKEND_APPLIANCES, WEEKEND_TIMES
-        note = "Выходной — можно посложнее."
+        theme = f" Тема: {holiday['title'].lower()} — {holiday['hint'].rstrip('.')}."
+        options = HOLIDAY_APPLIANCES
     else:
-        appliances, times = WEEKDAY_APPLIANCES, WEEKDAY_TIMES
-        note = "Будний день — быстрое блюдо."
-    appliance, labels = appliances[(day.toordinal() + variant) % len(appliances)]
-    time_value = times[(day.toordinal() // 2 + variant) % len(times)]
+        note = ("Выходной — можно посложнее." if day.weekday() >= 5
+                else "Будний день — подойдёт и несложное блюдо.")
+        theme = ""
+        options = APPLIANCES
+    time_value = _daily_choice(day, variant, "time")
+    appliance_key = _daily_choice(day, variant, "appliance")
+    appliance, labels = next((a for a in options if _option_key(a, "appliance") == appliance_key), ([], []))
     if not appliance:
         note += " Без варки — только сборка, без плиты."
-    theme = calendar_themes.theme_for(day)
-    variety = f"{hint.rstrip('.')}. Тема: {theme['title'].lower()} — {theme['hint'].rstrip('.')}. {note}"
+    variety = f"{hint.rstrip('.')}.{theme} {note}"
     return {"time": time_value, "appliance": list(appliance), "appliance_labels": list(labels),
             "variety_hint": variety}
 
@@ -257,22 +363,35 @@ async def build_post(variant: int = 0) -> tuple[str, str]:
     return d["title"], d["text"]
 
 
+_METHOD_RE = re.compile(r"🔥\s*Способ\s*:\s*([^\n|]+)")
+
+
+def _method_from_text(text: str) -> str:
+    m = _METHOD_RE.search(text or "")
+    return re.sub(r"[*_`]", "", m.group(1)).strip() if m else ""
+
+
 async def build_post_full(variant: int = 0, day: "date | None" = None) -> dict:
-    """-> {"title", "body" (рецепт без ссылок, для страницы), "text" (пост)}. RuntimeError, если ИИ не ответил."""
+    """-> {"title", "body", "text", "section", "products", "method"}. RuntimeError, если ИИ не ответил."""
     d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
     section, hint, tags = section_for(variant, d)
+    variety = _variety_for(d, variant, hint)
+    avoid_products, avoid_methods = _avoid_from_history()
     data = {"cuisine": SECTION_CUISINE.get(section, "classic"), "macro_goal": "", "preferred": "", "excluded": "",
-            "servings": 2, "portion": "normal", "avoid_titles": _history(), **_variety_for(d, variant, hint)}
+            "servings": 2, "portion": "normal", "avoid_titles": _history(),
+            "avoid_products": avoid_products, "avoid_methods": avoid_methods, **variety}
     query, results = await search_recipes(data)
     recipe = await generate_recipe(data, query, format_results_for_prompt(results))
-    recipe, _terms = extract_shopping_terms(recipe)
+    recipe, terms = extract_shopping_terms(recipe)
     if not recipe.strip() or recipe.startswith("😔"):
         raise RuntimeError("ИИ не смог составить рецепт")
     title = extract_dish_title(recipe)
-    book.add(data, title, recipe, _terms)                                # рецепт дня тоже пополняет книгу
+    method = _method_from_text(recipe) or (", ".join(variety["appliance_labels"]) or "Без готовки")
+    book.add(data, title, recipe, terms)                                # рецепт дня тоже пополняет книгу
     body = plain(recipe)
     text = f"Рецепт дня ({section})\n\n{body}\n\n{links_block()}\n\n{hashtags(tags)}"
-    return {"title": title, "body": body, "text": text[:15000], "section": section}
+    return {"title": title, "body": body, "text": text[:15000], "section": section,
+            "products": list(terms), "method": method}
 
 
 def _photo_error(data: dict) -> None:
@@ -495,8 +614,20 @@ def _recipe_page_attachment(title: str, body: str, image: bytes | None, draw_car
         return None
 
 
+def _publish_meta(body: str | None, text: str, products, method) -> tuple[list[str], str]:
+    """Продукты и способ для истории: если не переданы — разбираем из текста/тела рецепта."""
+    src = body or text or ""
+    if products is None:
+        _, found = extract_shopping_terms(src)
+        products = found
+    if method is None:
+        method = _method_from_text(src)
+    return [str(p).strip() for p in (products or []) if str(p).strip()], str(method or "").strip()
+
+
 async def publish(bot, title: str, text: str, image: bytes | None = None, body: str | None = None,
-                  section: str | None = None, style: str | None = None) -> dict:
+                  section: str | None = None, style: str | None = None,
+                  products: list[str] | None = None, method: str | None = None) -> dict:
     """Публикует везде, где настроено (с картинкой, если она есть). -> {"vk": id|None, "tg": id|None, "errors": [...]}.
     В ВК всегда идёт наша рисованная карточка (cards.py) или своя обложка из vk:covers; нейросеть для ВК не используется.
     Без VK_PHOTO_TOKEN карточка уходит страницей /r/<slug>: ВК показывает её превью из og:image. image — картинка
@@ -540,7 +671,8 @@ async def publish(bot, title: str, text: str, image: bytes | None = None, body: 
         except Exception as e:  # noqa: BLE001
             out["errors"].append(f"Telegram-канал: {type(e).__name__}")
     if out["vk"] or out["tg"]:
-        _remember(title)
+        prod, meth = _publish_meta(body, text, products, method)
+        _remember(title, prod, meth)
         accounts.sess_set(LAST_KEY, {"day": today()})
         accounts.sess_mark_forever(LAST_KEY)
     return out
@@ -659,7 +791,8 @@ async def daily_job(bot) -> None:
     try:
         d = await build_post_full()
         title, text = d["title"], d["text"]
-        res = await publish(bot, title, text, None, d["body"], d["section"])
+        res = await publish(bot, title, text, None, d["body"], d["section"],
+                            products=d.get("products"), method=d.get("method"))
     except Exception as e:  # noqa: BLE001
         logger.exception("Рецепт дня не опубликован")
         await _tell_admins(bot, f"⚠️ Рецепт дня не опубликован: {e}")

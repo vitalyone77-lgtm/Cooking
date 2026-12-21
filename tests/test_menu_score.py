@@ -1,4 +1,5 @@
 """Оценка полезности рациона A–E (меню на день / план): эвристика без ИИ и строка на экранах."""
+import datetime
 import os
 import sys
 
@@ -12,6 +13,7 @@ os.environ["USAGE_DB"] = PROJ + "/usage_ms.db"
 os.environ["ACCOUNTS_DB"] = PROJ + "/accounts_ms.db"
 
 import accounts
+import bot_diary
 import day_menu
 import menu_score
 import week_menu
@@ -67,6 +69,56 @@ week_menu._save(W, {"base_data": {}, "meal_keys": ["breakfast", "dinner"], "days
 wview = week_menu.build_status_view(W)
 check("план: строка оценки полезности на экране", bool(wview) and "Оценка полезности рациона:" in wview[0]
       and "🥗" in wview[0], (wview or [""])[0][:200])
+
+# дневник питания: та же оценка A–E в боте и на сайте
+from fastapi.testclient import TestClient
+import web_api
+
+DUI = 910010
+accounts.consent_set(DUI)
+accounts.goals_set(DUI, feats=["diary"])
+empty_view, _ = bot_diary.diary_view(DUI)
+check("дневник без записей: оценки нет", "Оценка полезности рациона" not in empty_view, empty_view[:200])
+accounts.diary_add(DUI, "Куриное филе с гречкой и овощами", 450, 35, 12, 40, "list")
+accounts.diary_add(DUI, "Овсянка с яблоком", 300, 9, 6, 50, "list")
+dsc = menu_score.score_texts(["Куриное филе с гречкой и овощами", "Овсянка с яблоком"])
+dtext, _ = bot_diary.diary_view(DUI)
+dlines = dtext.splitlines()
+bi = next((i for i, ln in enumerate(dlines) if ln.startswith("Б ")), -1)
+check("дневник: после полезных записей оценка A/B строкой после Б/Ж/У",
+      dsc["letter"] in ("A", "B") and bi >= 0 and bi + 1 < len(dlines) and dlines[bi + 1] == dsc["line"]
+      and dlines[bi + 1].startswith("🥗 Оценка полезности рациона: "), f"{dsc} / {dlines[bi:bi + 3]}")
+
+with TestClient(web_api.app) as cl:
+    dev = cl.post("/api/device").json()["device"]
+    hdr = {"X-Device": dev}
+    accounts.use_link_code(cl.post("/api/link/start", headers=hdr).json()["code"], DUI)
+    dj = cl.get("/api/diary?days=7", headers=hdr).json()
+    check("сайт: /api/diary отдаёт score с подписью", (dj.get("score") or {}).get("letter") in ("A", "B")
+          and (dj.get("score") or {}).get("line", "").startswith("🥗 Оценка полезности рациона: "), str(dj.get("score"))[:200])
+    deleted = None
+    for it in accounts.diary_day(DUI)["items"]:
+        deleted = cl.delete(f"/api/diary/{it['id']}", headers=hdr)
+    dj_empty = cl.get("/api/diary?days=7", headers=hdr).json()
+    check("дневник: DELETE возвращает score=None, после удаления записей score снова None",
+          deleted is not None and deleted.status_code == 200 and deleted.json()["diary"].get("score") is None
+          and dj_empty.get("score") is None, str(dj_empty.get("score")))
+    added = cl.post("/api/diary", json={"title": "Бургер с картофелем фри и газировкой", "kcal": 700,
+                                        "protein": 25, "fat": 35, "carb": 70}, headers=hdr)
+    accounts.diary_add(DUI, "Шоколадный торт с кремом", 500, 6, 30, 55, "manual")
+    fsc = menu_score.score_texts(["Бургер с картофелем фри и газировкой", "Шоколадный торт с кремом"])
+    fview, _ = bot_diary.diary_view(DUI)
+    dj_fast = cl.get("/api/diary?days=7", headers=hdr).json()
+    check("дневник: POST и GET отдают фастфуд-оценку D/E, бот — D/E",
+          added.status_code == 200 and (added.json()["diary"].get("score") or {}).get("letter") in ("D", "E")
+          and fsc["letter"] in ("D", "E") and fsc["line"] in fview and (dj_fast.get("score") or {}).get("letter") in ("D", "E"),
+          f"{fsc} / {dj_fast.get('score')}")
+    yd = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    yid = accounts.diary_add(DUI, "Овсянка с яблоком", 300, 9, 6, 50, "list", day=yd)
+    copied = cl.post(f"/api/diary/{yid}/copy", headers=hdr)
+    check("дневник: копирование вчерашней записи возвращает пересчитанный score",
+          copied.status_code == 200 and isinstance(copied.json()["diary"].get("score"), dict),
+          str(copied.text)[:200])
 
 print("\nИТОГ:", "ВСЁ ОК" if not fails else "ПРОВАЛЕНО: " + ", ".join(fails))
 sys.exit(1 if fails else 0)

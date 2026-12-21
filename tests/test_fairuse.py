@@ -61,6 +61,9 @@ seed(FREE, "photo", 2)
 rid, why = usage.try_spend(FREE, "photo", "web")
 check("бесплатный: после 2 фото в месяце третье отклонено", rid is None and "в этом месяце" in why, why)
 check("формат лимита — месяц", plans.limit(FREE, "recipe") == (3, "month"), str(plans.limit(FREE, "recipe")))
+check("бесплатный: счётчик recipe и строка «осталось» видны",
+      usage.left(FREE, "recipe") == (0, 3, "month") and usage.left_text(FREE, "recipe") == "Осталось в этом месяце: 0 из 3",
+      f"{usage.left(FREE, 'recipe')} / {usage.left_text(FREE, 'recipe')}")
 
 # --- счётчик месяца не смешивает прошлый месяц ---
 OLD = 510002
@@ -85,19 +88,26 @@ PAY = 520001
 accounts.grant_days(PAY, 30, "payment")
 plans.reload()
 check("аккаунт считается платящим", plans.plan_of(PAY) == "premium")
-check("платящий: полный месячный лимит", usage.effective_limit(PAY, "recipe") == (2, "month"),
-      str(usage.effective_limit(PAY, "recipe")))
+check("платящий: лимит recipe в тарифе остаётся справочным", plans.limits_of("premium")["recipe"] == (2, "month"),
+      str(plans.limits_of("premium")["recipe"]))
+config.PREMIUM_TEXT_MONTH = 100
+plans.reload()
+ai.set_cheap(False)
+passed = [usage.try_spend(PAY, "recipe", "web")[0] for _ in range(100)]
+check("платящий: 100 рецептов в месяце проходят без отказа", all(passed) and ai.CHEAP.get() is False,
+      str([p for p in passed if not p][:3]))
+rid, why = usage.try_spend(PAY, "recipe", "web")
+check("платящий: 101-й рецепт тоже проходит", bool(rid), why)
+check("после 100 текстовых генераций включается бесплатный каскад", ai.CHEAP.get() is True)
 config.PREMIUM_TEXT_MONTH = 0
 plans.reload()
+ai.set_cheap(False)
 rid, why = usage.try_spend(PAY, "recipe", "web")
-check("платящий после месячного запаса: подбор проходит", bool(rid), why)
-check("включён бесплатный каскад моделей", ai.CHEAP.get() is True)
+check("платящий: при PREMIUM_TEXT_MONTH=0 подбор проходит и сразу дешёвый каскад", bool(rid) and ai.CHEAP.get() is True, why)
+check("платящий: счётчик recipe скрыт", usage.left(PAY, "recipe") is None and usage.left_text(PAY, "recipe") == "",
+      f"{usage.left(PAY, 'recipe')} / {usage.left_text(PAY, 'recipe')}")
 rid, why = usage.try_spend(PAY, "recipe", "web")
-check("платящий: второй подбор проходит (дневного потолка нет)", bool(rid), why)
-rid, why = usage.try_spend(PAY, "recipe", "web")
-check("платящий: третий подбор упирается в месячный лимит", rid is None and "в этом месяце" in why, why)
-check("счётчик «осталось» показывает месячный лимит", usage.left(PAY, "recipe") == (0, 2, "month"),
-      str(usage.left(PAY, "recipe")))
+check("платящий: рецепты после порога не упираются в месячный лимит", bool(rid) and not why, why)
 config.GROQ_API_KEY, config.OPENROUTER_API_KEY, config.DEEPSEEK_API_KEY = "test", "test", "test"
 check("бесплатный каскад: Groq первым, DeepSeek последним",
       (lambda ch: ch[0][0] == "groq" and ch[-1][0] == "deepseek")(ai.provider_chain()),
@@ -110,6 +120,8 @@ plans.reload()
 seed(ANO, "recipe", 1)
 rid, why = usage.try_spend(ANO, "recipe", "web", ip="10.0.0.1")
 check("аноним: месячный лимит 1/месяц работает", rid is None and "в этом месяце" in why and why != usage.MONTH_TEXT, why)
+check("аноним: счётчик recipe виден", usage.left(ANO, "recipe") == (0, 1, "month") and usage.left_text(ANO, "recipe") != "",
+      f"{usage.left(ANO, 'recipe')} / {usage.left_text(ANO, 'recipe')}")
 
 print("ИТОГО: упало", len(fails))
 sys.exit(1 if fails else 0)

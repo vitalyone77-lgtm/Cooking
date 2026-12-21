@@ -20,6 +20,7 @@ config.VK_SECTION_PHOTOS = ""
 config.REMINDER_TIMEZONE = "Europe/Moscow"
 import accounts
 import calendar_themes
+import prompts
 import social
 
 fails = []
@@ -312,36 +313,54 @@ async def test_variety():
     social.extract_shopping_terms = lambda t: (t, [])
     social.extract_dish_title = lambda t: "Тест"
     social.book.add = lambda *a, **k: None
+    accounts.sess_set(social.HISTORY_KEY, {"titles": [], "items": []})
     _captured.clear()
     mon = D(2026, 12, 7)
     await social.build_post_full(day=mon)
     d = _captured[-1]
-    check("будни: время из 15/20/30", d["time"] in ("15 мин", "20 мин", "30 мин"), d["time"])
-    check("будни: техника из ротации", d["appliance"] in (["stove"], ["multicooker"], ["airfryer"], [])
-          and (d["appliance"] or "без варки" in d["variety_hint"].lower()), str(d["appliance"]))
-    check("в подсказке есть тема месяца", "Тема:" in d["variety_hint"] and "декабрь" in d["variety_hint"].lower(), d["variety_hint"])
+    check("обычный день: время из общего набора 15–90", d["time"] in social.TIMES, d["time"])
+    check("обычный день: техника из общего набора, включая сборку без готовки",
+          d["appliance"] in [a for a, _ in social.APPLIANCES], str(d["appliance"]))
+    check("обычный день: нет темы месяца и цитрусов в подсказке",
+          "Тема:" not in d["variety_hint"] and "цитрус" not in d["variety_hint"].lower(), d["variety_hint"])
+    check("обычный день: подсказка раздела остаётся", social.section_for(0, mon)[1].rstrip(".") in d["variety_hint"], d["variety_hint"])
 
     _captured.clear()
     await social.build_post_full(day=D(2026, 12, 12))
     d = _captured[-1]
-    check("выходные: духовка/аэрогриль и длинное время",
-          d["appliance"] in (["oven"], ["airfryer"]) and d["time"] in ("45 мин", "60 мин", "90 мин"),
-          f"{d['appliance']} {d['time']}")
+    check("выходной: техника и время из общего набора, без темы месяца",
+          d["appliance"] in [a for a, _ in social.APPLIANCES] and d["time"] in social.TIMES
+          and "Тема:" not in d["variety_hint"], f"{d['appliance']} {d['time']} {d['variety_hint']}")
 
     _captured.clear()
     await social.build_post_full(day=D(2026, 12, 25))
     d = _captured[-1]
     check("праздник: духовка, длинное время и новогодняя тема",
           d["appliance"] == ["oven"] and d["time"] in ("45 мин", "60 мин", "90 мин")
-          and "новогод" in d["variety_hint"].lower(), f"{d['appliance']} {d['time']} {d['variety_hint']}")
+          and "Тема:" in d["variety_hint"] and "новогод" in d["variety_hint"].lower(), f"{d['appliance']} {d['time']} {d['variety_hint']}")
 
     _captured.clear()
-    combos = set()
-    for i in range(7):
-        await social.build_post_full(day=D(2026, 12, 7 + i))
+    appliances, times = set(), set()
+    no_repeat = True
+    prev = None
+    for i in range(60):
+        day = D(2026, 11, 1) + datetime.timedelta(days=i)
+        await social.build_post_full(day=day)
         d = _captured[-1]
-        combos.add((tuple(d["appliance"]), d["time"]))
-    check("за неделю техника и время меняются", len(combos) >= 4, str(combos))
+        appliances.add(tuple(d["appliance"]))
+        times.add(d["time"])
+        if not calendar_themes.holiday_at(day) and prev is not None:
+            if d["appliance"] == prev["appliance"] or d["time"] == prev["time"]:
+                no_repeat = False
+        prev = d
+    check("за 60 дней встречаются все техники, включая сборку без готовки",
+          {tuple(a) for a, _ in social.APPLIANCES} <= appliances, str(appliances))
+    check("за 60 дней встречаются все времена, включая 15 и 90 мин", set(social.TIMES) <= times, str(times))
+    check("подряд вчерашние техника и время не повторяются (кроме вынужденной духовки в праздник)", no_repeat)
+
+    season = prompts.season_line()
+    check("сезонная строка без цитрусов и без «хорошо брать»",
+          "цитрус" not in season.lower() and "хорошо брать" not in season.lower(), season)
 
 
 async def main():

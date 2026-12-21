@@ -204,6 +204,7 @@ with TestClient(web_api.app) as cl:
           and lft["recipe"][1] == 1, str(lft)[:200])
     page = cl.get("/").text
     check("сайт: счётчик «Осталось в этом месяце» есть в странице", "Осталось в этом месяце" in page)
+    check("сайт: в странице выводится строка оценки полезности дневника", "esc(d.score.line)" in page)
     check("сайт: /oplata с 8 строками и «в месяц»", "в месяц" in cl.get("/oplata").text and "Вопросы о калорийности" in cl.get("/oplata").text)
     r = cl.post("/admin/login", json={"password": "owner-pass-1"})
     check("админка: вход владельца", r.status_code == 200)
@@ -219,6 +220,29 @@ with TestClient(web_api.app) as cl:
     check("админка: одна колонка «в месяц» и 8 видов в форме",
           " в месяц</td>" in adm and 'var kinds=["recipe","daymenu","week","missing","photo","label","voice","foodai"]' in adm
           and " в день</td>" not in adm)
+
+    # счётчик recipe: виден бесплатному и анониму, скрыт только у premium
+    FREE_UID, PREM_UID = 810040, 810041
+    dev_f = cl.post("/api/device").json()["device"]
+    hf = {"X-Device": dev_f}
+    accounts.use_link_code(cl.post("/api/link/start", headers=hf).json()["code"], FREE_UID)
+    me_f = cl.get("/api/me", headers=hf).json()
+    check("сайт: у free счётчик recipe виден", plans.plan_of(FREE_UID) == "free" and "recipe" in me_f.get("left", {})
+          and me_f["left"]["recipe"][2] == "month", str(me_f.get("left")))
+    check("free: строка счётчика recipe не пуста", usage.left_text(FREE_UID, "recipe") == "Осталось в этом месяце: 4 из 4",
+          usage.left_text(FREE_UID, "recipe"))
+    accounts.grant_days(PREM_UID, 30, "payment")
+    plans.reload()
+    dev_p = cl.post("/api/device").json()["device"]
+    hp = {"X-Device": dev_p}
+    accounts.use_link_code(cl.post("/api/link/start", headers=hp).json()["code"], PREM_UID)
+    me_p = cl.get("/api/me", headers=hp).json()
+    check("сайт: у premium счётчик recipe скрыт", plans.plan_of(PREM_UID) == "premium" and "recipe" not in me_p.get("left", {}),
+          str(me_p.get("left")))
+    check("premium: left/left_text по recipe пусты", usage.left(PREM_UID, "recipe") is None and usage.left_text(PREM_UID, "recipe") == "",
+          f"{usage.left(PREM_UID, 'recipe')} / {usage.left_text(PREM_UID, 'recipe')}")
+    check("premium: в тарифе по-прежнему справочные 100 рецептов в месяц", plans.limits_of("premium")["recipe"] == (100, "month"),
+          str(plans.limits_of("premium")["recipe"]))
 
 # ---------- 8. дневные общие потолки остаются дневными ----------
 config.DAILY_GEN_CAP = 0
