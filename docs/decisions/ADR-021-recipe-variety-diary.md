@@ -5,7 +5,7 @@
 | Статус | Принято |
 | Дата | 2026-12-21 |
 | Автор | DeepSeek V4.1 (исполнитель), план согласован владельцем |
-| Ветка / коммит | `feature/recipe-variety-diary` |
+| Ветка / коммит | `feature/recipe-variety-diary`, `754fc3f` |
 | Связанные документы | `docs/designs/recipe-variety-diary.md`, `docs/ARCHITECTURE.md` (4.17), `docs/STATE.md`, `CHANGELOG.md` |
 
 ## Контекст
