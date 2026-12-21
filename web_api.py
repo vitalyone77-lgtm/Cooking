@@ -62,6 +62,7 @@ import cards
 import charts
 import food_ai
 import foods
+import menu_score
 import partners
 import payanyway
 import payinfo
@@ -1332,7 +1333,9 @@ def _diary_payload(uid: str, days: int = 30) -> dict:
     en, g = accounts.energy_get(uid), accounts.goals_get(uid)
     target = {"kcal": g["kcal"], "title": "цель"} if g["kcal"] else {"kcal": en["tdee"], "title": "расход"} if en else None
     by_name = {f["name"]: f for f in foods.FOODS}
-    return {"days": days, "today": accounts.diary_day(uid), "target": target, "energy": en, "series": series, "stats": accounts.diary_stats(series),
+    today = accounts.diary_day(uid)
+    score = menu_score.score_texts([it["title"] for it in today["items"]])
+    return {"days": days, "today": today, "score": score, "target": target, "energy": en, "series": series, "stats": accounts.diary_stats(series),
             "shares": charts.macro_shares(series), "reference": charts.reference_text(accounts.macro_ref_get(uid)), "athlete_note": charts.ATHLETE_NOTE, "note": accounts.DIARY_NOTE,
             "weights": [w for w in accounts.weights_list(uid, days + 5) if w["day"] >= series[0]["day"]], "yesterday": accounts.diary_yesterday(uid)[:12], "weight_goal": g["weight_goal"], "goal_grams": {k: g[k] for k in ("protein", "fat", "carb")},
             "frequent": [_food_json(by_name[n]) for n in accounts.diary_frequent(uid) if n in by_name],

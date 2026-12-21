@@ -18,6 +18,7 @@ import ui
 import charts
 import food_ai
 import foods
+import menu_score
 import plans
 import usage
 from states import DiaryForm
@@ -58,6 +59,10 @@ def diary_view(uid: int, note: str = "") -> tuple[str, InlineKeyboardMarkup]:
     else:
         lines.append("Расход не задан: нажмите «🧮 Расход», чтобы посчитать примерно.")
     lines.append(f"Б {day['protein']:g} г · Ж {day['fat']:g} г · У {day['carb']:g} г")
+    if day["items"]:
+        score = menu_score.score_texts([it["title"] for it in day["items"]])
+        if score:
+            lines.append(score["line"])
     lines.append("")
     if day["items"]:
         for i, it in enumerate(day["items"][:12], 1):

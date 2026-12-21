@@ -83,10 +83,16 @@ LINK_ERR = {"error": {"error_code": 100, "error_msg": "One of the parameters spe
 
 
 async def main():
-    days = [datetime.date(2026, 11, 1) + datetime.timedelta(days=i) for i in range(22)]
-    names = [social.section_for(0, d)[0] for d in days]
-    check("разделы чередуются: за 11 дней встречаются все", set(names[:11]) == {x[0] for x in social.SECTIONS} and len(social.SECTIONS) == 11, str(names))
-    check("«Другой рецепт» сдвигает раздел", social.section_for(1, days[0])[0] != social.section_for(0, days[0])[0])
+    n = len(social.SECTIONS)
+    start = social.SECTION_EPOCH + datetime.timedelta(days=n * 3)     # граница цикла
+    window = [social.section_for(0, start + datetime.timedelta(days=i))[0] for i in range(-2, n + 2)]
+    cycle = window[2:2 + n]
+    check("разделы: за полный цикл все 11 по разу", n == 11 and len(set(cycle)) == n and set(cycle) == {x[0] for x in social.SECTIONS}, str(cycle))
+    check("разделы: соседние дни не повторяются, включая стык циклов", all(a != b for a, b in zip(window, window[1:])), str(window))
+    epoch_window = [social.section_for(0, social.SECTION_EPOCH + datetime.timedelta(days=i))[0] for i in range(-2, 3)]
+    check("разделы: стык циклов на границе эпохи тоже без повторов", all(a != b for a, b in zip(epoch_window, epoch_window[1:])), str(epoch_window))
+    check("разделы: порядок в цикле не жёсткая последовательность", cycle != [x[0] for x in social.SECTIONS], str(cycle))
+    check("«Другой рецепт» сдвигает раздел", social.section_for(1, start)[0] != social.section_for(0, start)[0])
     ok = True
     for _, _, tags in social.SECTIONS:
         ok = ok and "#ужин" not in tags if tags != social.SECTIONS[2][2] else ok

@@ -1738,6 +1738,7 @@ select{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--lin
     h+='<h2 style="margin-top:16px">Сегодня</h2><p class="dy-hero"><b>'+dyN(t.kcal)+'</b> ккал'+(tg?' из ≈'+dyN(tg.kcal)+' <span class="sub">('+esc(tg.title)+')</span>':'')+'</p>';
     if(tg)h+='<div class="dy-bar" role="img" aria-label="Съедено '+Math.round(t.kcal/tg.kcal*100)+'%"><i style="width:'+Math.min(100,Math.round(t.kcal/tg.kcal*100))+'%"></i></div>';
     h+='<p class="sub" style="margin:0">'+[["Б","protein"],["Ж","fat"],["У","carb"]].map(function(m){var gg=(d.goal_grams||{})[m[1]];return m[0]+' '+Math.round(t[m[1]])+(gg?' из '+gg:'')+' г';}).join(" · ")+(tg?'':' · <button class="chip mini" data-tab-go="settings">Задать цель</button>')+'</p>';
+    if(d.score)h+='<p class="sub" style="margin:4px 0 0">'+esc(d.score.line)+'</p>';
     h+='<form data-dy-form="1" class="row" style="margin-top:12px"><input type="text" id="dy-q" maxlength="60" placeholder="Что съели? «2 яйца», борщ или «пицца 450»" aria-label="Что съели"><button class="btn" style="width:auto;margin:0">Найти</button></form><div id="dy-res" class="dy-res"></div>';
     DY.foods={};(d.frequent||[]).forEach(function(f){DY.foods[f.id]=f;});
     if((d.frequent||[]).length)h+='<div class="chips tight">'+d.frequent.map(function(f){return '<button class="chip mini" data-dy-food="'+esc(f.id)+'">⭐ '+esc(f.name)+'</button>';}).join("")+'</div>';

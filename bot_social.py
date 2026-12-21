@@ -77,7 +77,8 @@ async def _draft(bot, chat_id: int, variant: int = 0) -> None:
     except Exception as e:  # noqa: BLE001
         await bot.send_message(chat_id, f"😔 Не получилось составить рецепт: {e}", parse_mode=None)
         return
-    draft = {"title": d["title"], "text": d["text"], "body": d["body"], "variant": variant, "section": d["section"]}
+    draft = {"title": d["title"], "text": d["text"], "body": d["body"], "variant": variant, "section": d["section"],
+             "products": d.get("products") or [], "method": d.get("method") or ""}
     accounts.sess_set(f"soc:draft:{chat_id}", draft)
     auto = bool(config.SOCIAL_IMAGES)
     await bot.send_message(chat_id, f"Черновик ({_where()}):\n\n{d['text'][:3500]}", parse_mode=None,
@@ -549,7 +550,8 @@ async def _publish(callback: CallbackQuery, with_image: bool) -> None:
     await callback.message.edit_reply_markup()
     accounts.sess_set(f"soc:draft:{chat_id}", {})          # второе нажатие ничего не опубликует
     _images.pop(chat_id, None)
-    res = await social.publish(callback.bot, draft["title"], draft["text"], img, draft.get("body"), draft.get("section"))
+    res = await social.publish(callback.bot, draft["title"], draft["text"], img, draft.get("body"), draft.get("section"),
+                               products=draft.get("products"), method=draft.get("method"))
     lines = []
     if res["vk"]:
         lines.append(f"✅ ВКонтакте: запись №{res['vk']} опубликована")
