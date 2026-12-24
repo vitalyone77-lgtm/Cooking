@@ -1,11 +1,10 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 24.12.2026. Ветка `feature/vk-cover-dish-scenes` (от `main`): сцены карточек «Рецепт дня» ВК
-> по категориям блюд для всех стилей (ADR-022, ревью Kimi K3.1 — см. запись ниже). `main`, последний коммит `754fc3f`
-> (разнообразие «Рецепта дня», premium-рецепты без месячного лимита, оценка дневника A–E; ревью
-> Kimi K3.1 — approve). Прод выложен на `28d625c` (merge `feature/recipe-variety-diary`); коммит
-> одних документов после выкладки сдвигает HEAD, но не прод. Коммиты одних документов после релиза
-> сдвигают HEAD, но не версию на проде.
+> На 24.12.2026. `main`, последний коммит `7790525` (сцены карточек «Рецепт дня» ВК по категориям блюд
+> для всех стилей; ADR-022, ревью Kimi K3.1 — `approve with nits`). Прод выложен на `16644b7`
+> (merge `feature/vk-cover-dish-scenes`); сброшен только `vk:covers["holiday_post_ny"]` (бэкап прежних
+> id — `/root/backups/vk_covers_before_holiday_post_ny_2026-12-24.json`, `holiday_newyear` 7 не тронут).
+> Коммит одних документов после выкладки сдвигает HEAD, но не прод.
 
 ---
 
@@ -94,10 +93,14 @@
 - **Документы.** `docs/designs/vk-cover-dish-scenes.md`,
   `docs/decisions/ADR-022-vk-cover-dish-scenes.md`, `docs/ARCHITECTURE.md` (4.12, 4.15, 4.18),
   `docs/STATE.md`, `CHANGELOG.md`.
-- **Выкладка.** Ветка `feature/vk-cover-dish-scenes`; коммит/merge/push/деплой и сброс
-  `vk:covers["holiday_post_ny"]` на проде (только этот ключ, прежние id — в лог/бэкап; `holiday_newyear`
-  7 не трогать) — после подтверждения владельца. Ожидается: `next_needed_cover()` → `holiday_post_ny`
-  («лёгкий суп»), прогресс 7/229.
+- **Ветка и выкладка.** `feature/vk-cover-dish-scenes` от `main` (`6a895fa`), коммит `7790525`,
+  merge `--no-ff` в `main` — `16644b7`, пуш в `origin/main`. Деплой на прод (`16644b7`): службы
+  `Cooking` и `cooking-web` active, `/api/health` 200. Сброс в `vk:covers` только ключа
+  `holiday_post_ny` (прежние 5 id `457239069, 457239073..457239076` — в бэкапе
+  `/root/backups/vk_covers_before_holiday_post_ny_2026-12-24.json`; `holiday_newyear` 7, `pending`
+  и `quota` не тронуты). Smoke: `progress()` — 7/229, `next_needed_cover()` → `holiday_post_ny`,
+  «После Нового года: лёгкий суп 1/5». Старые 5 фото владелец удаляет из альбома сам и присылает
+  боту 5 новых ссылок.
 
 ### Что вошло 21.12.2026 (разнообразие «Рецепта дня», premium-рецепты без лимита, оценка дневника A–E)
 
