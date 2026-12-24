@@ -598,14 +598,52 @@ NEWYEAR_VARIANTS = (("салат", "салат"), ("горяч", "горячее
                     ("гарнир", "гарнир"), ("десерт", "десерт"), ("сладк", "десерт"),
                     ("напит", "напиток"), ("закус", "закуска"))
 
+_SECTION_DISH_CODES = {
+    "zavtrak": "завтрак", "obed": "обед", "uzhin": "ужин", "perekus": "перекус",
+    "desert": "десерт", "supy": "суп", "kbzhu": "полезное", "zabeg": "забег",
+    "massa": "масса", "balans": "баланс", "ayurveda": "аюрведа", "funkcii": "возможности",
+}
 
-def _newyear_variant(variant: str) -> str:
-    """Ярлык блюда -> код сцены; неизвестный ярлык — общая праздничная сцена."""
-    v = (variant or "").strip().lower()
-    for needle, code in NEWYEAR_VARIANTS:
+# Длинные фразы — раньше коротких слов: «блинный пирог» — пирог, а не блины.
+_DISH_RULES = (
+    ("блинный пирог", "пирог"), ("мясное горячее", "мясо"), ("легкое горячее", "горячее"),
+    ("овощи на мангале", "овощи"), ("легкий суп", "суп"), ("теплый салат", "салат"),
+    ("весенний салат", "салат"), ("творожная пасха", "пасха"), ("фруктовое", "фрукты"),
+    ("крупяное", "крупы"), ("овощное", "овощи"), ("набор массы", "масса"),
+    ("подготовка к забегу", "забег"), ("сбалансированное", "баланс"),
+    ("по кбжу", "полезное"), ("кбжу", "полезное"), ("возможност", "возможности"),
+    ("функци", "возможности"),
+    # Суп — главное слово в названии вроде «Овощной суп» или «Куриный суп с крупой»,
+    # поэтому раньше ингредиентов («овощ», «круп», «мяс», «рыб»).
+    ("суп", "суп"),
+    ("гриль", "гриль"), ("блин", "блины"), ("оладь", "оладьи"), ("сырник", "сырники"),
+    ("начинк", "начинки"), ("выпечк", "выпечка"), ("пирог", "пирог"), ("кулич", "кулич"),
+    ("пасх", "пасха"), ("крашенк", "крашенки"), ("закуск", "закуска"), ("салат", "салат"),
+    ("горяч", "горячее"), ("рыб", "рыба"), ("гарнир", "гарнир"), ("десерт", "десерт"),
+    ("сладк", "десерт"), ("напит", "напиток"), ("овощ", "овощи"), ("круп", "крупы"),
+    ("фрукт", "фрукты"), ("мяс", "мясо"), ("завтрак", "завтрак"),
+    ("обед", "обед"), ("ужин", "ужин"), ("перекус", "перекус"), ("полезн", "полезное"),
+    ("забег", "забег"), ("масс", "масса"), ("баланс", "баланс"), ("аюрвед", "аюрведа"),
+)
+
+
+def dish_code(variant: str) -> str:
+    """Код раздела/ярлык блюда -> канонический код сцены; неизвестное — пустая строка."""
+    v = (variant or "").strip().lower().replace("ё", "е")
+    if not v:
+        return ""
+    if v in _SECTION_DISH_CODES:
+        return _SECTION_DISH_CODES[v]
+    for needle, code in _DISH_RULES:
         if needle in v:
             return code
     return ""
+
+
+def _newyear_variant(variant: str) -> str:
+    """Ярлык блюда -> код сцены; неизвестный ярлык — общая праздничная сцена."""
+    code = dish_code(variant)
+    return code if code in ("закуска", "салат", "горячее", "рыба", "гарнир", "десерт", "напиток") else ""
 
 
 def _newyear_dish(d, cx, base, r, code, pal, accent, back):
@@ -635,6 +673,255 @@ def _newyear_dish(d, cx, base, r, code, pal, accent, back):
                   fill=_mix(pal["accent"], BG, 0.34))
         _candle(d, cx + r * 0.02, base + r * 0.02, r * 1.02, r * 0.19, "#FFF6E5", "#F2C14E",
                 "#F7D9A0", back)
+
+
+def _dish(d, cx, base, r, code, pal, accent):
+    """Центральное блюдо/предмет сцены по коду категории (общий декор стиля остаётся снаружи)."""
+    if code == "закуска":
+        _appetizer(d, cx - r * 0.10, base, r, pal, accent)
+    elif code == "салат":
+        _bowl(d, cx, base - r * 0.34, r * 0.60, pal)
+        _tomato(d, cx - r * 0.46, base - r * 0.30, r * 0.12, pal["accent"])
+        _cucumber(d, cx + r * 0.46, base - r * 0.28, r * 0.26, r * 0.07, math.radians(-18),
+                  "#6E9A4E", "#4F7A3A")
+        _herb(d, cx + r * 0.06, base - r * 0.42, r * 0.32, math.radians(-78), pal["accent"])
+    elif code == "горячее":
+        _pot(d, cx - r * 0.06, base, r, pal)
+    elif code == "рыба":
+        _plate(d, cx - r * 0.14, base, r, pal, 0.90)
+        _fish(d, cx - r * 0.10, base, r, pal)
+    elif code == "гарнир":
+        _garnish(d, cx - r * 0.04, base, r, pal)
+    elif code == "десерт":
+        _cake(d, cx - r * 0.04, base, r, pal)
+    elif code == "напиток":
+        _drink(d, cx - r * 0.04, base, r, pal, accent)
+    elif code == "суп":
+        _bowl(d, cx, base - r * 0.36, r * 0.64, pal)
+        _spoon(d, cx + r * 0.52, base - r * 0.32, r * 0.58, math.radians(-68), "#C9882A")
+        d.rounded_rectangle((cx - r * 1.00, base - r * 0.22, cx - r * 0.50, base + r * 0.02), radius=10,
+                            fill="#E0B57A", outline="#B98C63", width=3)
+        d.line([(cx - r * 0.94, base - r * 0.10), (cx - r * 0.56, base - r * 0.10)], fill="#C9882A", width=3)
+        _herb(d, cx - r * 0.74, base - r * 0.26, r * 0.30, math.radians(-78), pal["accent"])
+    elif code == "овощи":
+        _plate(d, cx, base, r, pal, 0.94)
+        _tomato(d, cx - r * 0.34, base - r * 0.16, r * 0.22, pal["accent"])
+        _cucumber(d, cx + r * 0.10, base - r * 0.10, r * 0.66, r * 0.12, math.radians(-12),
+                  "#6E9A4E", "#4F7A3A")
+        _tomato(d, cx + r * 0.44, base - r * 0.04, r * 0.15, pal["accent"])
+        _herb(d, cx - r * 0.08, base - r * 0.24, r * 0.38, math.radians(-74), pal["accent"])
+        _leaf(d, cx - r * 0.60, base - r * 0.20, r * 0.32, r * 0.09, math.radians(22), "#6E9A4E")
+    elif code == "крупы":
+        _bowl(d, cx, base - r * 0.36, r * 0.60, pal)
+        _spoon(d, cx - r * 0.48, base - r * 0.34, r * 0.56, math.radians(-112), "#C9882A")
+        for dx, dy, color in ((-0.26, -0.44, "#B84F72"), (-0.06, -0.50, "#D64545"), (0.18, -0.44, "#B84F72")):
+            _berry(d, cx + r * dx, base + r * dy, r * 0.06, color)
+        d.rounded_rectangle((cx - r * 0.10, base - r * 0.54, cx + r * 0.10, base - r * 0.48), radius=4, fill="#FFF3C4")
+    elif code == "фрукты":
+        _plate(d, cx, base, r, pal, 0.94)
+        _apple(d, cx - r * 0.34, base - r * 0.22, r * 0.24, "#C94C4C", "#8E2F2F", pal["accent"])
+        _mandarin(d, cx + r * 0.24, base - r * 0.20, r * 0.20, "#E08A3C", pal["accent"])
+        _apple(d, cx + r * 0.44, base - r * 0.02, r * 0.14, "#D9822B", "#8E5A2F", pal["accent"])
+        for dx in (-0.58, -0.46, 0.02):
+            _berry(d, cx + r * dx, base - r * 0.04, r * 0.07, "#B84F72")
+        _leaf(d, cx + r * 0.02, base - r * 0.56, r * 0.34, r * 0.085, math.radians(-40), pal["accent"])
+    elif code == "мясо":
+        _plate(d, cx, base, r, pal, 0.92)
+        d.ellipse((cx - r * 0.42, base - r * 0.42, cx + r * 0.38, base - r * 0.02), fill="#8E4B3A",
+                  outline="#5E2F24", width=4)
+        d.ellipse((cx - r * 0.32, base - r * 0.34, cx + r * 0.26, base - r * 0.10), fill="#A85A46")
+        for k in (-0.22, -0.02, 0.18):
+            d.line([(cx + r * k - r * 0.10, base - r * 0.38), (cx + r * k + r * 0.14, base - r * 0.08)],
+                   fill="#5E2F24", width=4)
+        _tomato(d, cx + r * 0.52, base - r * 0.02, r * 0.15, pal["accent"])
+        _herb(d, cx - r * 0.32, base - r * 0.44, r * 0.34, math.radians(-58), pal["accent"])
+    elif code == "пирог":
+        _plate(d, cx, base, r, pal, 0.95)
+        d.ellipse((cx - r * 0.44, base - r * 0.46, cx + r * 0.44, base - r * 0.02), fill="#E0B57A",
+                  outline="#B98C63", width=4)
+        d.ellipse((cx - r * 0.34, base - r * 0.38, cx + r * 0.34, base - r * 0.10), fill="#C98E4C")
+        for k in (-0.20, 0.0, 0.20):
+            d.line([(cx + r * k, base - r * 0.38), (cx + r * k * 0.35, base - r * 0.10)], fill="#E8B04B", width=5)
+            d.line([(cx - r * 0.28, base - r * 0.24 + r * k * 0.30), (cx + r * 0.28, base - r * 0.24 - r * k * 0.30)],
+                   fill="#E8B04B", width=5)
+        _berry(d, cx, base - r * 0.50, r * 0.08, "#B84F72")
+    elif code == "выпечка":
+        _plate(d, cx, base, r, pal, 0.95)
+        for dx, dy, ang, color in ((-0.34, -0.14, -22, "#E0B57A"), (0.10, -0.22, 8, "#D9A05B"),
+                                   (0.38, -0.04, 24, "#E8B04B")):
+            x, y = cx + r * dx, base + r * dy
+            d.ellipse((x - r * 0.25, y - r * 0.16, x + r * 0.25, y + r * 0.16), fill=color,
+                      outline="#B98C63", width=3)
+            for t in (-0.12, 0.0, 0.12):
+                d.line([(x + r * t, y - r * 0.12), (x + r * t - r * 0.04, y + r * 0.12)], fill="#B98C63", width=2)
+        _berry(d, cx - r * 0.12, base - r * 0.36, r * 0.065, "#B84F72")
+        _herb(d, cx + r * 0.46, base - r * 0.30, r * 0.24, math.radians(-68), pal["accent"])
+    elif code == "блины":
+        _plate(d, cx, base, r, pal, 0.96)
+        _pancakes(d, cx, base - r * 0.50, r * 0.62, "#E8B04B", "#FFF3C4")
+        _berry(d, cx + r * 0.34, base - r * 0.06, r * 0.07, "#B84F72")
+        _herb(d, cx - r * 0.40, base - r * 0.22, r * 0.28, math.radians(-70), pal["accent"])
+    elif code == "оладьи":
+        _plate(d, cx, base, r, pal, 0.95)
+        for dx, dy, rr in ((-0.34, -0.12, 0.22), (0.06, -0.18, 0.24), (0.38, -0.02, 0.18)):
+            x, y = cx + r * dx, base + r * dy
+            d.ellipse((x - r * rr, y - r * rr * 0.62, x + r * rr, y + r * rr * 0.62), fill="#E8B04B",
+                      outline="#C9882A", width=3)
+            d.ellipse((x - r * rr * 0.45, y - r * rr * 0.34, x + r * rr * 0.10, y + r * rr * 0.02), fill="#F6D58A")
+        d.ellipse((cx - r * 0.16, base - r * 0.46, cx + r * 0.04, base - r * 0.28), fill="#FFFDF5",
+                  outline="#EADCC8", width=2)
+        _berry(d, cx + r * 0.16, base - r * 0.44, r * 0.065, "#B84F72")
+    elif code == "сырники":
+        _plate(d, cx, base, r, pal, 0.95)
+        for dx, dy, rr in ((-0.34, -0.12, 0.22), (0.06, -0.18, 0.24), (0.38, -0.02, 0.20)):
+            x, y = cx + r * dx, base + r * dy
+            d.ellipse((x - r * rr, y - r * rr * 0.62, x + r * rr, y + r * rr * 0.62), fill="#F2D79A",
+                      outline="#D9A05B", width=3)
+            d.ellipse((x - r * rr * 0.55, y - r * rr * 0.34, x + r * rr * 0.22, y + r * rr * 0.02), fill="#FFF3D6")
+        d.ellipse((cx - r * 0.12, base - r * 0.48, cx + r * 0.10, base - r * 0.32), fill="#FFFDF5",
+                  outline="#EADCC8", width=2)
+        _berry(d, cx + r * 0.22, base - r * 0.46, r * 0.06, "#B84F72")
+    elif code == "начинки":
+        _plate(d, cx, base, r, pal, 0.96)
+        for dx, dy, fill in ((-0.38, -0.14, "#FFF6E5"), (0.02, -0.26, "#B84F72"), (0.38, -0.10, "#C9882A")):
+            x, y = cx + r * dx, base + r * dy
+            d.ellipse((x - r * 0.24, y - r * 0.14, x + r * 0.24, y + r * 0.14), fill="#EADCC8",
+                      outline="#B98C63", width=3)
+            d.ellipse((x - r * 0.18, y - r * 0.10, x + r * 0.18, y + r * 0.06), fill=fill)
+        for dx in (-0.14, 0.0, 0.14):
+            d.ellipse((cx + r * dx + r * 0.30, base - r * 0.52, cx + r * dx + r * 0.36, base - r * 0.46),
+                      fill="#8E5A2F")
+        _herb(d, cx - r * 0.48, base - r * 0.38, r * 0.30, math.radians(-62), pal["accent"])
+    elif code == "кулич":
+        _plate(d, cx, base, r, pal, 0.92)
+        _kulich(d, cx, base - r * 0.06, r * 0.66, r * 0.98, "#D9A05B", "#FFF6E5", accent)
+        _berry(d, cx + r * 0.44, base - r * 0.06, r * 0.075, "#B84F72")
+        _berry(d, cx - r * 0.44, base - r * 0.06, r * 0.065, "#D64545")
+    elif code == "пасха":
+        _plate(d, cx, base, r, pal, 0.92)
+        d.polygon([(cx - r * 0.34, base - r * 0.04), (cx + r * 0.34, base - r * 0.04),
+                   (cx + r * 0.20, base - r * 0.84), (cx - r * 0.20, base - r * 0.84)],
+                  fill="#FFF6E5", outline="#D9C7A8", width=4)
+        d.ellipse((cx - r * 0.22, base - r * 0.96, cx + r * 0.22, base - r * 0.70), fill="#FFFFFF",
+                  outline="#EADCC8", width=3)
+        for dx in (-0.12, 0.02, 0.15):
+            _berry(d, cx + r * dx, base - r * 0.46, r * 0.055, "#B84F72")
+        d.line([(cx - r * 0.22, base - r * 0.28), (cx + r * 0.22, base - r * 0.28)], fill="#D9A05B", width=4)
+        _herb(d, cx + r * 0.42, base - r * 0.36, r * 0.28, math.radians(-72), pal["accent"])
+    elif code == "крашенки":
+        _plate(d, cx, base, r, pal, 0.96)
+        for dx, color, dark in ((-0.36, "#B84F72", "#8E3A57"), (0.0, "#6E9A4E", "#4F7A3A"),
+                                (0.36, "#D9822B", "#8E5A2F"), (-0.17, "#7A5A9A", "#5C4078"),
+                                (0.19, "#C94C4C", "#8E2F2F")):
+            _egg(d, cx + r * dx, base - r * 0.22, r * 0.16, r * 0.22, color, "#FFF6E5", dark)
+        _herb(d, cx - r * 0.52, base - r * 0.34, r * 0.30, math.radians(-74), pal["accent"])
+    elif code == "гриль":
+        _grill(d, cx, base - r * 0.20, r * 1.04, r * 0.50, "#3B4942", accent)
+        _skewer(d, cx, base - r * 0.56, r * 1.20, "#C96B4A", pal["accent"], "#F2C14E")
+        _smoke(d, cx - r * 0.24, base - r * 0.74, r * 0.42, _mix(pal["accent"], BG, 0.45))
+        _herb(d, cx + r * 0.46, base - r * 0.16, r * 0.26, math.radians(-64), pal["accent"])
+    elif code == "завтрак":
+        _plate(d, cx, base, r, pal, 0.95)
+        d.rounded_rectangle((cx - r * 0.50, base - r * 0.30, cx - r * 0.02, base + r * 0.02), radius=12,
+                            fill="#E0B57A", outline="#B98C63", width=3)
+        d.rounded_rectangle((cx - r * 0.42, base - r * 0.24, cx - r * 0.10, base - r * 0.04), radius=8,
+                            fill="#F6D58A")
+        d.ellipse((cx + r * 0.04, base - r * 0.38, cx + r * 0.68, base - r * 0.02), fill="#FFFDF5",
+                  outline="#EADCC8", width=3)
+        d.ellipse((cx + r * 0.26, base - r * 0.30, cx + r * 0.48, base - r * 0.12), fill="#F2C14E")
+        _tomato(d, cx + r * 0.56, base - r * 0.02, r * 0.13, pal["accent"])
+        _herb(d, cx - r * 0.10, base - r * 0.40, r * 0.28, math.radians(-68), pal["accent"])
+    elif code == "обед":
+        _plate(d, cx, base, r, pal, 0.95)
+        d.ellipse((cx - r * 0.48, base - r * 0.36, cx - r * 0.02, base - r * 0.02), fill="#E8C98A",
+                  outline="#C9882A", width=3)
+        d.ellipse((cx + r * 0.02, base - r * 0.42, cx + r * 0.48, base - r * 0.06), fill="#8E4B3A",
+                  outline="#5E2F24", width=3)
+        d.ellipse((cx + r * 0.10, base - r * 0.34, cx + r * 0.34, base - r * 0.18), fill="#A85A46")
+        for k in (-0.16, 0.0, 0.16):
+            _berry(d, cx - r * 0.26 + r * k, base - r * 0.18, r * 0.04, "#B84F72")
+        _tomato(d, cx + r * 0.52, base - r * 0.02, r * 0.14, pal["accent"])
+        _herb(d, cx - r * 0.02, base - r * 0.46, r * 0.30, math.radians(-58), pal["accent"])
+    elif code == "ужин":
+        _plate(d, cx, base, r, pal, 0.95)
+        for dx, dy, rr, color, dark in ((-0.34, -0.18, 0.20, "#E08A3C", "#A8542B"),
+                                        (0.04, -0.22, 0.22, "#E8C98A", "#C9882A"),
+                                        (0.36, -0.08, 0.18, "#6E9A4E", "#4F7A3A"),
+                                        (-0.02, -0.02, 0.17, "#D64545", "#8E2F2F")):
+            d.rounded_rectangle((cx + r * dx - r * rr, base + r * dy - r * rr * 0.55,
+                                 cx + r * dx + r * rr, base + r * dy + r * rr * 0.55),
+                                radius=10, fill=color, outline=dark, width=3)
+        _herb(d, cx + r * 0.06, base - r * 0.48, r * 0.32, math.radians(-78), pal["accent"])
+    elif code == "перекус":
+        _plate(d, cx, base, r, pal, 0.95)
+        d.polygon([(cx - r * 0.54, base - r * 0.08), (cx - r * 0.14, base - r * 0.44),
+                   (cx - r * 0.04, base - r * 0.04)], fill="#F2C14E", outline="#D79A2B")
+        for dx, dy in ((-0.38, -0.22), (-0.22, -0.30), (-0.24, -0.12)):
+            d.ellipse((cx + r * dx - r * 0.04, base + r * dy - r * 0.04,
+                       cx + r * dx + r * 0.04, base + r * dy + r * 0.04), fill="#D79A2B")
+        for dx, dy in ((0.06, -0.10), (0.20, -0.18), (0.28, -0.04), (0.12, -0.02)):
+            d.ellipse((cx + r * dx - r * 0.055, base + r * dy - r * 0.045,
+                       cx + r * dx + r * 0.055, base + r * dy + r * 0.045), fill="#B07A45",
+                      outline="#8A5A2E", width=2)
+        _apple(d, cx + r * 0.10, base - r * 0.34, r * 0.15, "#C94C4C", "#8E2F2F", pal["accent"])
+        _herb(d, cx + r * 0.48, base - r * 0.22, r * 0.26, math.radians(-70), pal["accent"])
+    elif code == "полезное":
+        _bowl(d, cx, base - r * 0.36, r * 0.62, pal)
+        _egg(d, cx + r * 0.34, base - r * 0.44, r * 0.15, r * 0.18, "#FFFDF5", "#FFF6E5", "#EADCC8")
+        d.ellipse((cx + r * 0.30, base - r * 0.44, cx + r * 0.38, base - r * 0.36), fill="#F2C14E")
+        _leaf(d, cx - r * 0.28, base - r * 0.50, r * 0.28, r * 0.09, math.radians(30), "#6E9A4E")
+        _berry(d, cx - r * 0.06, base - r * 0.50, r * 0.06, "#D64545")
+    elif code == "забег":
+        _bowl(d, cx + r * 0.24, base - r * 0.44, r * 0.46, pal)
+        d.rounded_rectangle((cx - r * 0.56, base - r * 0.80, cx - r * 0.30, base - r * 0.02), radius=12,
+                            fill="#BFE3F2", outline="#5C93A8", width=3)
+        d.rounded_rectangle((cx - r * 0.52, base - r * 1.00, cx - r * 0.34, base - r * 0.78), radius=6,
+                            fill="#5C93A8")
+        d.arc((cx - r * 0.24, base - r * 0.48, cx + r * 0.56, base + r * 0.10), 200, 340,
+              fill="#F2C14E", width=24)
+        _berry(d, cx + r * 0.28, base - r * 0.52, r * 0.06, "#B84F72")
+        _leaf(d, cx + r * 0.50, base - r * 0.28, r * 0.28, r * 0.08, math.radians(-30), pal["accent"])
+    elif code == "масса":
+        _plate(d, cx, base, r, pal, 0.95)
+        _egg(d, cx - r * 0.34, base - r * 0.22, r * 0.16, r * 0.21, "#F2D79A", "#FFFFFF", "#C9882A")
+        _egg(d, cx - r * 0.02, base - r * 0.26, r * 0.15, r * 0.20, "#F2D79A", "#FFFFFF", "#C9882A")
+        d.ellipse((cx + r * 0.14, base - r * 0.38, cx + r * 0.62, base - r * 0.06), fill="#8E4B3A",
+                  outline="#5E2F24", width=3)
+        d.ellipse((cx + r * 0.24, base - r * 0.30, cx + r * 0.48, base - r * 0.16), fill="#A85A46")
+        _tomato(d, cx + r * 0.48, base - r * 0.02, r * 0.15, pal["accent"])
+        _herb(d, cx - r * 0.20, base - r * 0.46, r * 0.30, math.radians(-64), pal["accent"])
+    elif code == "баланс":
+        _plate(d, cx, base, r, pal, 0.95)
+        box = (cx - r * 0.46, base - r * 0.50, cx + r * 0.46, base + r * 0.02)
+        d.pieslice(box, 180, 300, fill="#E8C98A", outline="#C9882A", width=2)
+        d.pieslice(box, 300, 60, fill="#6E9A4E", outline="#4F7A3A", width=2)
+        d.pieslice(box, 60, 180, fill="#C96B4A", outline="#8E4B3A", width=2)
+        d.ellipse((cx - r * 0.10, base - r * 0.34, cx + r * 0.10, base - r * 0.16), fill="#FFFCF7",
+                  outline="#EADCC8", width=2)
+        _herb(d, cx + r * 0.46, base - r * 0.40, r * 0.26, math.radians(-70), pal["accent"])
+    elif code == "аюрведа":
+        _plate(d, cx, base, r, pal, 0.95)
+        for dx, dy, color in ((-0.36, -0.12, "#E8A33A"), (0.02, -0.24, "#C94C4C"), (0.36, -0.06, "#8E4B3A")):
+            x, y = cx + r * dx, base + r * dy
+            d.ellipse((x - r * 0.22, y - r * 0.13, x + r * 0.22, y + r * 0.13), fill="#EADCC8",
+                      outline="#B98C63", width=3)
+            d.ellipse((x - r * 0.15, y - r * 0.08, x + r * 0.15, y + r * 0.05), fill=color)
+        _candle(d, cx + r * 0.72, base - r * 0.02, r * 0.54, r * 0.15, "#FFF6E5", "#F2C14E", "#F7D9A0",
+                _mix(pal["circle"], BG, 0.78))
+        _herb(d, cx - r * 0.48, base - r * 0.34, r * 0.26, math.radians(-70), pal["accent"])
+    elif code == "возможности":
+        _plate(d, cx, base, r, pal, 0.92)
+        _capsule(d, cx, base - r * 0.58, r * 0.96, r * 0.17, 0, "#D9A05B", "#B98C63")
+        for dx in (-0.57, 0.57):
+            _capsule(d, cx + r * dx, base - r * 0.58, r * 0.18, r * 0.10, 0, "#B98C63", "#8A5A2E")
+        d.rounded_rectangle((cx - r * 0.42, base - r * 0.30, cx - r * 0.12, base - r * 0.02), radius=8,
+                            fill="#EADCC8", outline="#B98C63", width=3)
+        d.rounded_rectangle((cx - r * 0.42, base - r * 0.44, cx - r * 0.12, base - r * 0.30), radius=5,
+                            fill="#C96B4A")
+        _spoon(d, cx + r * 0.36, base - r * 0.32, r * 0.52, math.radians(-62), "#C9882A")
+        _herb(d, cx + r * 0.06, base - r * 0.30, r * 0.28, math.radians(-72), pal["accent"])
+    else:
+        _bowl(d, cx, base - r * 0.36, r * 0.62, pal)
 
 
 def _accents(d, cx, cy, r, style, pal, accent_ink):
@@ -690,8 +977,8 @@ def _wash(d, w, h, pal, fill):
 def _scene(d, w, h, cx, cy, r, style, pal, variant: str = ""):
     """Открытая сезонная сцена: предметы стоят на столе и выходят за цветную заливку.
 
-    variant — ярлык блюда (салат, горячее, рыба…): у праздничного набора под него
-    подбирается своё центральное блюдо, остальные стили его игнорируют.
+    variant — код раздела или ярлык блюда (салат, суп, завтрак…): у каждого стиля
+    своя сезонная/праздничная основа, а центральный герой меняется по категории.
     """
     back = _mix(pal["circle"], BG, 0.78)
     _wash(d, w, h, pal, back)
@@ -700,68 +987,105 @@ def _scene(d, w, h, cx, cy, r, style, pal, variant: str = ""):
     board_y = cy + r * 0.62
     _board(d, cx, board_y, r, pal)
     base = board_y - r * 0.04
+    code = dish_code(variant)
 
     if style == "default":
-        _bowl(d, cx, cy - r * 0.04, r, pal)
-        _tomato(d, cx - r * 0.86, base - r * 0.02, r * 0.17, pal["accent"])
-        _tomato(d, cx + r * 0.92, base - r * 0.06, r * 0.12, pal["accent"])
-        _herb(d, cx - r * 0.54, base + r * 0.02, r * 0.24, math.radians(-72), pal["accent"])
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _bowl(d, cx, cy - r * 0.04, r, pal)
+            _tomato(d, cx - r * 0.86, base - r * 0.02, r * 0.17, pal["accent"])
+            _tomato(d, cx + r * 0.92, base - r * 0.06, r * 0.12, pal["accent"])
+            _herb(d, cx - r * 0.54, base + r * 0.02, r * 0.24, math.radians(-72), pal["accent"])
     elif style == "winter":
         _pine(d, cx - r * 1.02, cy - r * 0.72, r * 0.82, math.radians(38), accent)
         _pine(d, cx + r * 1.02, cy - r * 0.58, r * 0.66, math.radians(142), accent)
-        _mug(d, cx, cy + r * 0.58, r * 0.90, r * 0.82, "#FFFDF9", "#7A4B2A", accent,
-             _mix(pal["accent"], BG, 0.45))
-        for dx in (-0.17, 0.01, 0.19):
-            d.rounded_rectangle((cx + r * dx - r * 0.060, cy - r * 0.30,
-                                 cx + r * dx + r * 0.060, cy - r * 0.23), radius=6,
-                                fill="#FFF9EF", outline="#EADCC8", width=1)
-        _cinnamon(d, cx - r * 0.62, base - r * 0.02, r * 0.40, math.radians(-10), "#B07A45", "#8A5A2E")
-        _cookie(d, cx + r * 0.58, base - r * 0.08, r * 0.13, "#D9A05B", "#8A5A2E")
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _mug(d, cx, cy + r * 0.58, r * 0.90, r * 0.82, "#FFFDF9", "#7A4B2A", accent,
+                 _mix(pal["accent"], BG, 0.45))
+            for dx in (-0.17, 0.01, 0.19):
+                d.rounded_rectangle((cx + r * dx - r * 0.060, cy - r * 0.30,
+                                     cx + r * dx + r * 0.060, cy - r * 0.23), radius=6,
+                                    fill="#FFF9EF", outline="#EADCC8", width=1)
+            _cinnamon(d, cx - r * 0.62, base - r * 0.02, r * 0.40, math.radians(-10), "#B07A45", "#8A5A2E")
+            _cookie(d, cx + r * 0.58, base - r * 0.08, r * 0.13, "#D9A05B", "#8A5A2E")
     elif style == "newyear":
         _pine(d, cx - r * 1.04, cy - r * 0.86, r * 0.94, math.radians(36), accent)
         _pine(d, cx + r * 1.02, cy - r * 0.80, r * 0.86, math.radians(144), accent)
         _gift(d, cx + r * 0.76, base, r * 0.42, r * 0.40, "#B84F5C", "#F2C14E")
-        code = _newyear_variant(variant)
-        if code:
+        old = _newyear_variant(variant)
+        if old or code:
             _mandarin(d, cx - r * 0.98, base - r * 0.02, r * 0.15, "#E08A3C", pal["accent"])
         else:
             _mandarin(d, cx - r * 0.82, base - r * 0.10, r * 0.17, "#E08A3C", pal["accent"])
             _mandarin(d, cx - r * 0.55, base + r * 0.02, r * 0.13, "#E8963F", pal["accent"])
-        _newyear_dish(d, cx, base, r, code, pal, accent, back)
+        if old:
+            _newyear_dish(d, cx, base, r, old, pal, accent, back)
+        elif code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _newyear_dish(d, cx, base, r, "", pal, accent, back)
     elif style in ("spring", "mar8"):
-        _vase(d, cx, base + r * 0.02, r * 0.56, r * 0.60, "#F5EFE4", accent)
         flowers = (("#E08AA6", -0.20, 0.92), ("#D9822B", 0.16, 1.04), ("#B84F72", -0.02, 0.74))
         if style == "mar8":
             flowers = (("#D06A92", -0.24, 1.00), ("#E08AA6", 0.0, 1.08), ("#F2C14E", 0.24, 0.94))
-        for color, dx, h in flowers:
-            _tulip(d, cx + r * dx, base - r * 0.50, r * h, color, pal["accent"])
-        _herb(d, cx - r * 0.38, base - r * 0.54, r * 0.44, math.radians(-108), pal["accent"])
-        _herb(d, cx + r * 0.38, base - r * 0.54, r * 0.40, math.radians(-72), pal["accent"])
-
+        if code:
+            vx = cx - r * 1.02
+            _vase(d, vx, base + r * 0.02, r * 0.40, r * 0.48, "#F5EFE4", accent)
+            for color, dx, h in flowers:
+                _tulip(d, vx + r * dx * 0.62, base - r * 0.42, r * h * 0.76, color, pal["accent"])
+            _herb(d, vx - r * 0.24, base - r * 0.44, r * 0.34, math.radians(-108), pal["accent"])
+            _herb(d, vx + r * 0.24, base - r * 0.44, r * 0.30, math.radians(-72), pal["accent"])
+            _dish(d, cx + r * 0.12, base, r * 0.94, code, pal, accent)
+        else:
+            _vase(d, cx, base + r * 0.02, r * 0.56, r * 0.60, "#F5EFE4", accent)
+            for color, dx, h in flowers:
+                _tulip(d, cx + r * dx, base - r * 0.50, r * h, color, pal["accent"])
+            _herb(d, cx - r * 0.38, base - r * 0.54, r * 0.44, math.radians(-108), pal["accent"])
+            _herb(d, cx + r * 0.38, base - r * 0.54, r * 0.40, math.radians(-72), pal["accent"])
     elif style == "summer":
         _sun(d, cx + r * 0.76, cy - r * 0.78, r * 0.20, "#F2C14E")
-        _glass(d, cx - r * 0.10, base + r * 0.02, r * 0.54, r * 1.02, "#F0B94B", accent, "#D9EDF5")
-        _lemon(d, cx - r * 0.82, base - r * 0.08, r * 0.24, "#F2C14E")
-        for dx, dy in ((0.62, -0.02), (0.78, 0.02), (0.70, 0.10)):
-            _berry(d, cx + r * dx, base + r * dy, r * 0.075, "#B84F72")
-        _herb(d, cx + r * 0.58, base - r * 0.12, r * 0.30, math.radians(-105), pal["accent"])
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+            _lemon(d, cx - r * 0.86, base - r * 0.08, r * 0.19, "#F2C14E")
+            _herb(d, cx + r * 0.66, base - r * 0.10, r * 0.28, math.radians(-105), pal["accent"])
+        else:
+            _glass(d, cx - r * 0.10, base + r * 0.02, r * 0.54, r * 1.02, "#F0B94B", accent, "#D9EDF5")
+            _lemon(d, cx - r * 0.82, base - r * 0.08, r * 0.24, "#F2C14E")
+            for dx, dy in ((0.62, -0.02), (0.78, 0.02), (0.70, 0.10)):
+                _berry(d, cx + r * dx, base + r * dy, r * 0.075, "#B84F72")
+            _herb(d, cx + r * 0.58, base - r * 0.12, r * 0.30, math.radians(-105), pal["accent"])
     elif style == "autumn":
-        _pumpkin(d, cx, cy + r * 0.10, r * 0.50, "#E08A3C", "#A8542B", pal["accent"])
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _pumpkin(d, cx, cy + r * 0.10, r * 0.50, "#E08A3C", "#A8542B", pal["accent"])
         _apple(d, cx - r * 0.76, base - r * 0.14, r * 0.20, "#C94C4C", "#8E2F2F", pal["accent"])
         _apple(d, cx + r * 0.64, base - r * 0.10, r * 0.17, "#D9822B", "#8E5A2F", pal["accent"])
         _leaf(d, cx - r * 0.92, cy - r * 0.58, r * 0.34, r * 0.09, math.radians(35), "#C96B4A")
         _leaf(d, cx + r * 0.92, cy - r * 0.46, r * 0.30, r * 0.08, math.radians(150), "#D9822B")
     elif style == "maslenitsa":
         _sun(d, cx, cy - r * 0.68, r * 0.27, "#F2C14E")
-        _pancakes(d, cx, cy + r * 0.10, r * 0.70, "#E8B04B", "#FFF3C4")
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _pancakes(d, cx, cy + r * 0.10, r * 0.70, "#E8B04B", "#FFF3C4")
     elif style == "easter":
         _willow(d, cx + r * 0.90, cy - r * 0.66, r * 0.82, math.radians(118), "#8A6A4A", "#D9C7A8")
-        _kulich(d, cx - r * 0.10, base + r * 0.02, r * 0.58, r * 0.90, "#D9A05B", "#FFF6E5", accent)
-        _egg(d, cx - r * 0.76, base - r * 0.10, r * 0.18, r * 0.24, "#B84F72", "#F7D9E3", "#8E3A57")
-        _egg(d, cx + r * 0.58, base - r * 0.06, r * 0.17, r * 0.23, "#6E9A4E", "#E3F0DC", "#4F7A3A")
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _kulich(d, cx - r * 0.10, base + r * 0.02, r * 0.58, r * 0.90, "#D9A05B", "#FFF6E5", accent)
+            _egg(d, cx - r * 0.76, base - r * 0.10, r * 0.18, r * 0.24, "#B84F72", "#F7D9E3", "#8E3A57")
+            _egg(d, cx + r * 0.58, base - r * 0.06, r * 0.17, r * 0.23, "#6E9A4E", "#E3F0DC", "#4F7A3A")
     elif style == "may":
         _sun(d, cx + r * 0.74, cy - r * 0.70, r * 0.18, "#F2C14E")
-        _skewer(d, cx, base - r * 0.17, r * 1.12, "#C96B4A", pal["accent"])
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _skewer(d, cx, base - r * 0.17, r * 1.12, "#C96B4A", pal["accent"])
         _lemon(d, cx - r * 0.84, base - r * 0.10, r * 0.17, "#F2C14E")
         for dx, dy in ((0.55, -0.02), (0.70, 0.04)):
             _berry(d, cx + r * dx, base + r * dy, r * 0.06, "#B84F72")
@@ -769,7 +1093,10 @@ def _scene(d, w, h, cx, cy, r, style, pal, variant: str = ""):
         _leaf(d, cx - r * 0.92, cy - r * 0.50, r * 0.32, r * 0.085, math.radians(35), pal["accent"])
         _leaf(d, cx + r * 0.92, cy - r * 0.38, r * 0.28, r * 0.075, math.radians(150), pal["accent"])
     else:
-        _bowl(d, cx, cy - r * 0.04, r, pal)
+        if code:
+            _dish(d, cx, base, r, code, pal, accent)
+        else:
+            _bowl(d, cx, cy - r * 0.04, r, pal)
 
     _accents(d, cx, cy, r, style, pal, accent)
 
@@ -854,7 +1181,7 @@ def post_card(title: str, subtitle: str = "", *, style: str = "default", size: t
               badge: str = "Кухонный помощник", variant: str = "") -> bytes:
     """Универсальная рисованная карточка: заголовок, подзаголовок, сезонная сцена, подпись.
 
-    variant — блюдо для праздничного набора (салат, горячее, рыба…); пустой — общая сцена стиля.
+    variant — код раздела или ярлык блюда (салат, горячее, рыба, суп…); пустой — общая сцена стиля.
     """
     w, h = size
     pal = _palette(style)
@@ -871,15 +1198,17 @@ def post_card(title: str, subtitle: str = "", *, style: str = "default", size: t
 
 
 def make_card(title: str, recipe_text: str, size: tuple[int, int] = (1200, 630),
-              style: str = "default", subtitle: str = "", badge: str = "Рецепт дня") -> bytes:
-    """PNG с карточкой рецепта. По умолчанию 1200×630: такой размер ВКонтакте и мессенджеры показывают под ссылкой без обрезки."""
+              style: str = "default", subtitle: str = "", badge: str = "Рецепт дня",
+              variant: str = "") -> bytes:
+    """PNG с карточкой рецепта. По умолчанию 1200×630: такой размер ВКонтакте и мессенджеры показывают под ссылкой без обрезки.
+    variant — категория блюда/раздела для сцены; пустой — прежняя общая сцена стиля."""
     w, h = size
     pal = _palette(style)
     d = parse(title, recipe_text)
     img = _background(w, h, pal)
     draw = ImageDraw.Draw(img)
     r = 255 if h >= 840 else 205 if h >= 700 else 185
-    _scene(draw, w, h, w - 325, h // 2 + (24 if h >= 700 else 0), r, style, pal)
+    _scene(draw, w, h, w - 325, h // 2 + (24 if h >= 700 else 0), r, style, pal, variant)
     _frame(draw, w, h, pal)
     y = _header(draw, d["title"], subtitle, badge, w, h, pal, valign="top")
 

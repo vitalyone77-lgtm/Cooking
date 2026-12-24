@@ -492,9 +492,9 @@ def style_for(day: date) -> str:
 
 
 def _slot(slot: str, title: str, prompt: str, scene: str, index: int = 0, target: int = 1,
-          style: str = "default") -> dict:
+          style: str = "default", variant: str = "") -> dict:
     return {"slot": slot, "index": index, "done": len(slot_ids(slot)), "target": target,
-            "title": title, "style": style,
+            "title": title, "style": style, "variant": variant,
             "badge": title,
             "prompt": f"{prompt.rstrip(' .')}. {COVER_RULE_RU}.",
             "scene": f"{scene.rstrip(' ,.')}; {COVER_RULE_EN}",
@@ -518,6 +518,7 @@ def _season_slots(season: str) -> list[dict]:
             "prompt": f"{SEASONS[season]['cover_prompt']}. {SECTION_PROMPTS[code]}",
             "scene": f"{SEASONS[season]['scene']}, {SECTION_SCENES[code]}",
             "style": SEASONS[season].get("style") or season,
+            "variant": code,
         })
     return out
 
@@ -531,6 +532,7 @@ def _month_slots(month: str) -> list[dict]:
             "prompt": f"{MONTHS[month]['cover_prompt']}. {SECTION_PROMPTS[code]}",
             "scene": f"{MONTHS[month]['scene']}, {SECTION_SCENES[code]}",
             "style": MONTHS[month].get("style") or SEASONS[SEASON_BY_MONTH[int(month[1:])]]["style"],
+            "variant": code,
         })
     return out
 
@@ -551,7 +553,7 @@ def next_needed_cover(day: date | None = None) -> dict | None:
             card = h["days"][len(ids)]
             return _slot(item["key"], f"{h['title']}: {card['label']}", card["prompt"],
                          card["scene"], index=len(ids), target=len(h["days"]),
-                         style=h.get("style") or "default")
+                         style=h.get("style") or "default", variant=card["label"])
 
     for season in (current, following):
         for item in _season_slots(season):

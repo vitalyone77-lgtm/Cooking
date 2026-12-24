@@ -58,7 +58,8 @@ def _where() -> str:
 
 async def _send_image(bot, chat_id: int, draft: dict) -> None:
     wait = await bot.send_message(chat_id, "⏳ Делаю карточку…", parse_mode=None)
-    img = await social.build_image(draft["title"], draft.get("body") or draft["text"])
+    img = await social.build_image(draft["title"], draft.get("body") or draft["text"],
+                                   variant=draft.get("section") or "")
     await wait.delete()
     if not img:
         await bot.send_message(chat_id, "😔 Картинка не получилась. Опубликовать без неё или попробовать ещё раз?",
@@ -120,7 +121,7 @@ async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
     try:
         img = cards.post_card(slot["title"], "", style=slot.get("style") or "default",
                               size=(1200, 900), badge=calendar_themes.cover_badge(slot),
-                              variant=calendar_themes.cover_badge(slot))
+                              variant=slot.get("variant") or calendar_themes.cover_badge(slot))
     except Exception:  # noqa: BLE001
         logger.exception("Обложка ВК не нарисовалась")
         return False
