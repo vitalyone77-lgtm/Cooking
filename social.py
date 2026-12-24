@@ -429,10 +429,13 @@ async def vk_photo_attachment(image: bytes) -> str:
         raise RuntimeError(f"Картинка не загрузилась в ВКонтакте ({type(e).__name__})") from None
 
 
-async def build_image(title: str, text: str, style: str | None = None) -> bytes | None:
-    """Фирменная рисованная карточка для ВКонтакте (cards.py). Нейросеть для ВК не используется."""
+async def build_image(title: str, text: str, style: str | None = None,
+                     variant: str | None = None) -> bytes | None:
+    """Фирменная рисованная карточка для ВКонтакте (cards.py). Нейросеть для ВК не используется.
+    variant — раздел/категория блюда (если не задан: сначала заголовок, потом текст рецепта)."""
     try:
-        return cards.make_card(title, text, style=style or post_style())
+        dish = variant or cards.dish_code(title) or cards.dish_code(text)
+        return cards.make_card(title, text, style=style or post_style(), variant=dish)
     except Exception:  # noqa: BLE001
         logger.warning("ВК: карточка не нарисовалась")
         return None
@@ -643,7 +646,7 @@ async def publish(bot, title: str, text: str, image: bytes | None = None, body: 
         card = None
         if not attachment:
             try:
-                card = cards.make_card(title, body or text, style=style)
+                card = cards.make_card(title, body or text, style=style, variant=section or "")
             except Exception:  # noqa: BLE001
                 logger.warning("ВК: карточка не нарисовалась, беру присланную картинку")
                 card = None

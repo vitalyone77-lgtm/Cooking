@@ -150,6 +150,7 @@ async def test_queue():
     slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
     check("праздник в пределах 21 дня первым", slot and slot["slot"] == "holiday_newyear"
           and slot["target"] == 7 and slot["index"] == 0, str(slot))
+    check("у праздничного слота есть вариант блюда", slot and slot.get("variant") == "закуска", str(slot))
     check("промпт слота запрещает одно блюдо крупным планом",
           slot and "без одного конкретного готового блюда" in slot["prompt"], str(slot and slot["prompt"]))
     check("ярлык на карточке без технического счётчика",
@@ -168,6 +169,7 @@ async def test_queue():
     fill(["holiday_newyear"], 7)
     slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
     check("после праздника — текущий сезон, первый раздел", slot and slot["slot"] == "zavtrak_winter", str(slot))
+    check("у сезонного слота вариант — код раздела", slot and slot.get("variant") == "zavtrak", str(slot))
 
     fill([f"{c}_winter" for c in calendar_themes.SECTION_CODES])
     slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
@@ -176,6 +178,7 @@ async def test_queue():
     fill([f"{c}_spring" for c in calendar_themes.SECTION_CODES])
     slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
     check("после сезонов — месяцы текущего сезона", slot and slot["slot"] == "zavtrak_m12", str(slot))
+    check("у месячного слота вариант — код раздела", slot and slot.get("variant") == "zavtrak", str(slot))
 
     fill([f"{c}_{m}" for m in ("m12", "m01", "m02") for c in calendar_themes.SECTION_CODES])
     slot = calendar_themes.next_needed_cover(D(2026, 12, 7))
@@ -206,6 +209,16 @@ async def test_queue():
             data[f"{c}_{m}"] = {"ids": ["1"]}
     covers(data)
     check("все слоты заполнены — очередь молчит", calendar_themes.next_needed_cover(D(2026, 12, 7)) is None)
+
+    reset()
+    covers({**{k: {"ids": [str(i + 1) for i in range(len(h["days"]))]}
+               for k, h in calendar_themes.HOLIDAYS.items() if k != "holiday_post_ny"},
+            **{f"{c}_{s}": {"ids": ["1"]} for s in calendar_themes.SEASONS for c in calendar_themes.SECTION_CODES},
+            **{f"{c}_{m}": {"ids": ["1"]} for m in calendar_themes.MONTHS for c in calendar_themes.SECTION_CODES}})
+    slot = calendar_themes.next_needed_cover(D(2026, 12, 24))
+    check("очищенный «После Нового года» снова первый в очереди и с вариантом блюда",
+          slot and slot["slot"] == "holiday_post_ny" and slot.get("variant") == "лёгкий суп"
+          and slot["label"] == "После Нового года: лёгкий суп 1/5", str(slot))
 
     reset()
     p = calendar_themes.progress(D(2026, 12, 7))

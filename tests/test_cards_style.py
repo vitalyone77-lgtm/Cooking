@@ -68,6 +68,11 @@ check("стили дают разные картинки", len({h[0] for h in re
       str({k: v[0] for k, v in rendered.items()}))
 check("размер карточки не влияет на выбор стиля (одинаковый стиль — та же сцена)",
       all(len(v) == 2 for v in rendered.values()))
+for style in cards.PALETTES:
+    plain = cards.post_card("Куриная грудка с овощами", "Рецепт на каждый день", style=style, size=(1200, 630))
+    with_dish = cards.post_card("Куриная грудка с овощами", "Рецепт на каждый день", style=style,
+                                size=(1200, 630), variant="суп")
+    check(f"{style}: карточка с категорией блюда отличается от общей", plain != with_dish)
 
 # ---------- карточка рецепта ----------
 check("ярлык, повторяющий заголовок, не рисуется",
@@ -82,6 +87,9 @@ check("карточка рецепта понимает размер 1200×900",
 check("длинный заголовок не ломает карточку",
       png_size(cards.make_card("Очень длинный заголовок " * 8, RECIPE, style="summer")) == (1200, 630))
 check("карточка функции рисуется в сезонном стиле", cards.feature_card("Проверка состава", style="mar8")[:4] == b"\x89PNG")
+check("карточка рецепта с категорией блюда отличается от общей",
+      cards.make_card("Куриная грудка", RECIPE, style="winter", variant="салат")
+      != cards.make_card("Куриная грудка", RECIPE, style="winter"))
 
 # ---------- стиль по дате ----------
 cases = {
@@ -140,6 +148,61 @@ async def test_build_image():
         images.make_dish_image = orig
     check("build_image рисует карточку и не зовёт нейросеть",
           img[:4] == b"\x89PNG" and not calls, f"{img[:4]} {calls}")
+
+    # категория для сцены: сначала заголовок, текст — только запасной путь, явный variant важнее
+    seen = []
+    orig_make_card = cards.make_card
+
+    def spy_make_card(title, text, *a, **k):
+        seen.append((title, k.get("variant")))
+        return orig_make_card(title, text, *a, **k)
+
+    cards.make_card = spy_make_card
+    try:
+        await social.build_image("Грибной суп", RECIPE)
+        await social.build_image("Куриная грудка без категории", "Овощной салат на гарнир")
+        await social.build_image("Грибной суп", RECIPE, variant="обед")
+    finally:
+        cards.make_card = orig_make_card
+    check("build_image: заголовок важнее текста, явный variant важнее заголовка",
+          [v for _, v in seen] == ["суп", "салат", "обед"], str(seen))
+    soup = await social.build_image("Грибной суп", RECIPE)
+    salad = await social.build_image("Овощной салат", RECIPE)
+    check("build_image различает категорию блюда в сцене",
+          soup[:4] == b"\x89PNG" and salad[:4] == b"\x89PNG" and soup != salad)
+
+    # публикация в ВК передаёт раздел в вариант рисованной карточки
+    published = {}
+    orig_custom = social.custom_cover
+    orig_make_card = cards.make_card
+    orig_cfg_vk, orig_cfg_tg = social.configured_vk, social.configured_tg
+    orig_post_vk, orig_page = social.post_vk, social._recipe_page_attachment
+
+    async def no_cover(section):
+        return None
+
+    async def fake_post_vk(text, attachment, fallback_attachment=None):
+        return 91
+
+    def fake_make_card(title, text, *a, **k):
+        published["variant"] = k.get("variant")
+        return b"\x89PNGFAKE"
+
+    social.custom_cover = no_cover
+    social.configured_vk = lambda: True
+    social.configured_tg = lambda: False
+    social.post_vk = fake_post_vk
+    social._recipe_page_attachment = lambda title, text, image: "https://x.test/r/1"
+    cards.make_card = fake_make_card
+    try:
+        res = await social.publish(None, "Куриный суп", "Текст", section="по КБЖУ")
+    finally:
+        social.custom_cover = orig_custom
+        social.configured_vk, social.configured_tg = orig_cfg_vk, orig_cfg_tg
+        social.post_vk, social._recipe_page_attachment = orig_post_vk, orig_page
+        cards.make_card = orig_make_card
+    check("social.publish передаёт раздел в вариант карточки",
+          published.get("variant") == "по КБЖУ" and res["vk"] == 91, f"{published} {res}")
 
     day_style = social.post_style(D(2026, 12, 25))
     check("post_style на Новый год — newyear", day_style == "newyear", day_style)

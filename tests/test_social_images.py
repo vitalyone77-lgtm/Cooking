@@ -451,7 +451,7 @@ async def main():
     config.TG_CHANNEL_ID = ""
 
     # --- расписание ---
-    async def fake_build_image(title, text):
+    async def fake_build_image(title, text, *a, **k):
         return b"AUTOIMG"
     social.build_image = fake_build_image
     config.VK_PHOTO_TOKEN = "vk1.a.USER"
@@ -490,7 +490,7 @@ async def main():
           len(posts()) == n + 1 and not posts()[-1][1].get("attachments", "").startswith("photo-")
           and posts()[-1][1].get("attachments", "").startswith("https://menu.test/r/"), str(posts()[-1][1]))
 
-    async def no_image(title, text):
+    async def no_image(title, text, *a, **k):
         return None
     social.build_image = no_image
     await botmod.dp.feed_update(b, msg(A, "/postvk"))
@@ -535,7 +535,7 @@ async def main():
     check("ссылка: без картинки карточка рисуется сама и приложена ссылка на страницу", len(posts()) == n + 1 and posts()[-1][1].get("attachments", "").startswith("https://menu.test/r/"), str(posts()[-1][1].get("attachments")))
 
     # --- автоматическая картинка в черновике ---
-    async def real_build_image(title, text):
+    async def real_build_image(title, text, *a, **k):
         return await images.make_dish_image(title, text)
     social.build_image = real_build_image
     config.VK_PHOTO_TOKEN = "vk1.a.USER"
