@@ -1,14 +1,10 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 26.12.2026. `main`, последний коммит `7790525` (сцены карточек «Рецепт дня» ВК по категориям блюд
-> для всех стилей; ADR-022, ревью Kimi K3.1 — `approve with nits`). Прод выложен на `16644b7`
-> (merge `feature/vk-cover-dish-scenes`); сброшен только `vk:covers["holiday_post_ny"]` (бэкап прежних
-> id — `/root/backups/vk_covers_before_holiday_post_ny_2026-12-24.json`, `holiday_newyear` 7 не тронут).
-> Коммит одних документов после выкладки сдвигает HEAD, но не прод.
->
-> Ветка `fix/vk-recipe-cover-match` (от `main`): «Рецепт дня» ВК в праздник берёт раздел и подсказку
-> из заготовленной карточки дня (`calendar_themes.holiday_card`, `social.HOLIDAY_BRIEFS`), карточка
-> слота — по номеру дня окна; ADR-023, см. запись ниже.
+> На 26.12.2026. `main`, последний коммит `273d3fc` («Рецепт дня» ВК в праздник берёт раздел и
+> подсказку из заготовленной карточки дня; ADR-023, ревью Kimi K3.1 — `approve with nits`).
+> Прод выложен на `ad402ff` (merge `fix/vk-recipe-cover-match`); `vk:covers` не менялся
+> (`holiday_newyear` 7, `pending` и `quota` прежние). Коммит одних документов после выкладки
+> сдвигает HEAD, но не прод.
 
 ---
 
@@ -139,8 +135,13 @@
   `docs/ARCHITECTURE.md` (4.12, 4.19), `docs/STATE.md`, `CHANGELOG.md`.
 - **Ревью Kimi K3.1.** `approve with nits`: блокеров и should-fix нет; нит — лишняя секция
   «Goldfish-аудит» в дизайн-доке (удалена, замечания перенесены в «Решения»).
-- **Ветка.** `fix/vk-recipe-cover-match` от `main` (`54a356e`); коммит/merge/выкладка — после
-  подтверждения владельца, см. `CHANGELOG.md`.
+- **Ветка и выкладка.** `fix/vk-recipe-cover-match` от `main` (`54a356e`), коммит `273d3fc`,
+  merge `--no-ff` в `main` — `ad402ff`, пуш в `origin/main`. Деплой на прод (`ad402ff`): бэкап
+  `/root/backups/predeploy/2026-12-26`, службы `Cooking` и `cooking-web` active, `/api/health` 200.
+  Smoke: `holiday_card(26.12)` → «горячее» (`holiday_newyear`, index 2), `section_for(0, 26.12)` →
+  «горячее», `HOLIDAY_BRIEFS` — 28 ярлыков; `vk:covers` не тронут. После деплоя: первый полный
+  прогон дал FAIL 1 (`test_speed`, флак таймингов под 4 потоками), отдельно `test_speed` — OK;
+  повторный полный прогон `check.ps1 -SkipUi -SkipLoad` (83 файла) — OK 77, SKIP 6, FAIL 0 (03:36).
 
 ### Что вошло 21.12.2026 (разнообразие «Рецепта дня», premium-рецепты без лимита, оценка дневника A–E)
 
