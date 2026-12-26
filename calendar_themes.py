@@ -445,6 +445,19 @@ def holiday_at(day: date) -> dict | None:
     return None
 
 
+def holiday_card(day: date) -> dict | None:
+    """Запланированная карточка праздника на этот день: ярлык, индекс в окне и ключ праздника.
+    Порядок карточек — порядок `HOLIDAYS[key]["days"]`; вне праздничного окна — None."""
+    holiday = holiday_at(day)
+    if not holiday:
+        return None
+    index = (day - holiday["start_date"]).days
+    days = holiday["days"]
+    if index < 0 or index >= len(days):
+        return None
+    return {**days[index], "key": holiday["key"], "index": index, "title": holiday["title"]}
+
+
 def holiday_candidates(day: date, horizon: int = 21) -> list[dict]:
     """Активные и начинающиеся в пределах horizon дней праздники, ближние первыми."""
     out = []

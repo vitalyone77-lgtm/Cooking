@@ -20,6 +20,7 @@ config.VK_SECTION_PHOTOS = ""
 config.REMINDER_TIMEZONE = "Europe/Moscow"
 import accounts
 import calendar_themes
+import cards
 import prompts
 import social
 
@@ -353,6 +354,15 @@ async def test_variety():
           and "Тема:" in d["variety_hint"] and "новогод" in d["variety_hint"].lower(), f"{d['appliance']} {d['time']} {d['variety_hint']}")
 
     _captured.clear()
+    await social.build_post_full(day=D(2026, 12, 26))
+    d = _captured[-1]
+    sec26 = social.section_for(0, D(2026, 12, 26))
+    check("праздник: раздел и подсказка — по карточке дня (26.12 — горячее)",
+          sec26[0] == "горячее" and sec26[1].rstrip(".") in d["variety_hint"]
+          and cards.dish_code(sec26[0]) == cards.dish_code("горячее"),
+          f"{sec26} {d['variety_hint']}")
+
+    _captured.clear()
     appliances, times = set(), set()
     no_repeat = True
     prev = None
@@ -374,6 +384,67 @@ async def test_variety():
     season = prompts.season_line()
     check("сезонная строка без цитрусов и без «хорошо брать»",
           "цитрус" not in season.lower() and "хорошо брать" not in season.lower(), season)
+
+
+# ---------- рецепт дня согласован с заготовленной карточкой ----------
+check("24.12 — карточка «закуска», 25.12 — «салат», 26.12 — «горячее»",
+      calendar_themes.holiday_card(D(2026, 12, 24))["label"] == "закуска"
+      and calendar_themes.holiday_card(D(2026, 12, 25))["label"] == "салат"
+      and calendar_themes.holiday_card(D(2026, 12, 26))["label"] == "горячее",
+      str([calendar_themes.holiday_card(D(2026, 12, 24 + i)) for i in range(3)]))
+check("30.12 — седьмая карточка «напиток»",
+      calendar_themes.holiday_card(D(2026, 12, 30))["label"] == "напиток"
+      and calendar_themes.holiday_card(D(2026, 12, 30))["index"] == 6,
+      str(calendar_themes.holiday_card(D(2026, 12, 30))))
+check("вне праздника карточки дня нет", calendar_themes.holiday_card(D(2026, 12, 31)) is None
+      and calendar_themes.holiday_card(D(2027, 1, 1)) is None)
+check("у каждого ярлыка карточки есть рецептное описание",
+      all(day["label"] in social.HOLIDAY_BRIEFS
+          for h in calendar_themes.HOLIDAYS.values() for day in h["days"]),
+      str([day["label"] for h in calendar_themes.HOLIDAYS.values() for day in h["days"]
+           if day["label"] not in social.HOLIDAY_BRIEFS]))
+for key, h in calendar_themes.HOLIDAYS.items():
+    start, _ = calendar_themes.holiday_window(key, 2026)
+    days = [start + datetime.timedelta(days=i) for i in range(len(h["days"]))]
+    bad = []
+    active = 0
+    for i, day in enumerate(days):
+        holiday = calendar_themes.holiday_at(day)
+        if not holiday or holiday["key"] != key:
+            continue                     # окно пересекается с более приоритетным праздником
+        active += 1
+        card = calendar_themes.holiday_card(day)
+        sec0, sec1 = social.section_for(0, day), social.section_for(1, day)
+        want = social.HOLIDAY_BRIEFS[card["label"]]
+        if (card["label"] != h["days"][i]["label"] or sec0 != want or sec1 != want
+                or cards.dish_code(sec0[0]) != cards.dish_code(card["label"])):
+            bad.append((i, card["label"], sec0[0], sec1[0]))
+    check(f"{key}: активные дни окна — рецепт по карточке дня, «другой рецепт» не меняет категорию",
+          active and not bad, f"{active} {bad}")
+
+# Та же карточка, что выбрана для публикации, означает ту же категорию блюда.
+newyear_ids = ["731", "732", "733", "734", "735", "736", "737"]
+covers({"holiday_newyear": {"ids": newyear_ids}})
+for i, day in enumerate([D(2026, 12, 24) + datetime.timedelta(days=k) for k in range(7)]):
+    sec = social.section_for(0, day)[0]
+    check(f"Новый год, день {i + 1}: обложка и рецепт — одна категория",
+          social.pick_custom_cover(sec, 5, day) == f"photo-5_{newyear_ids[i]}"
+          and cards.dish_code(sec) == cards.dish_code(calendar_themes.holiday_card(day)["label"]),
+          f"{sec} {calendar_themes.holiday_card(day)}")
+
+# Сезонные слоты: карточка раздела выбирается по тому же разделу, что и рецепт.
+season_codes = {code: str(8100 + i) for i, code in enumerate(calendar_themes.SECTION_CODES)}
+covers({f"{code}_winter": {"ids": [pid]} for code, pid in season_codes.items()})
+season_bad = []
+for day in (D(2026, 12, 7), D(2026, 12, 8), D(2027, 1, 15), D(2027, 2, 10)):
+    sec = social.section_for(0, day)[0]
+    code = social.SECTION_PHOTO.get(sec, sec)
+    want = f"photo-5_{season_codes.get(code, '')}"
+    if social.pick_custom_cover(sec, 5, day) != want or cards.dish_code(sec) == "":
+        season_bad.append((day.isoformat(), sec, code, social.pick_custom_cover(sec, 5, day), want))
+check("зимние слоты: обложка соответствует разделу рецепта",
+      not season_bad, str(season_bad))
+reset()
 
 
 async def main():
