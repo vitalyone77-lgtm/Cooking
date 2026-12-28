@@ -1,10 +1,12 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 26.12.2026. `main`, последний коммит `273d3fc` («Рецепт дня» ВК в праздник берёт раздел и
+> На 28.12.2026. `main`, последний коммит `273d3fc` («Рецепт дня» ВК в праздник берёт раздел и
 > подсказку из заготовленной карточки дня; ADR-023, ревью Kimi K3.1 — `approve with nits`).
 > Прод выложен на `ad402ff` (merge `fix/vk-recipe-cover-match`); `vk:covers` не менялся
 > (`holiday_newyear` 7, `pending` и `quota` прежние). Коммит одних документов после выкладки
-> сдвигает HEAD, но не прод.
+> сдвигает HEAD, но не прод. В работе ветка `feature/vk-cover-groups` от `1795e72` (обложки ВК
+> «период × тип блюда» в улучшенном Pillow-стиле, ADR-024): код и доки готовы, полный прогон
+> `check.ps1 -SkipUi -SkipLoad` (84 файла) — OK 78, SKIP 6, FAIL 0 (03:40), ждёт ревью и коммита.
 
 ---
 
@@ -23,7 +25,7 @@
 **Проверки:**
 
 - 76 production-модулей (`*.py` в корне и `stores/`) компилируются без синтаксических ошибок.
-- **83 теста** в `tests/`; **77** подключены к `tests/run_all.sh`, **6** — нет (UI-тесты
+- **84 теста** в `tests/`; **78** подключены к `tests/run_all.sh`, **6** — нет (UI-тесты
   `test_ui1`, `test_ui2`, `test_ui_missing`, `test_ui_offline`, `test_ui_timers` без `cdp`/`pymupdf`
   дают SKIP; `test_load` запускается отдельно). Финальный полный прогон 19.12.2026
   (`check.ps1 -SkipUi -SkipLoad`, ветка `feature/ideas-dec`, после правок ревью, 83 файла): **OK 77,
@@ -142,6 +144,57 @@
   «горячее», `HOLIDAY_BRIEFS` — 28 ярлыков; `vk:covers` не тронут. После деплоя: первый полный
   прогон дал FAIL 1 (`test_speed`, флак таймингов под 4 потоками), отдельно `test_speed` — OK;
   повторный полный прогон `check.ps1 -SkipUi -SkipLoad` (83 файла) — OK 77, SKIP 6, FAIL 0 (03:36).
+
+### Что вошло 28.12.2026 (обложки ВК «период × тип блюда» в улучшенном Pillow-стиле)
+
+- **Что было.** `bot_social._send_cover` рисовал обложку `/covers` через `cards.post_card(...,
+  size=(1200, 900))`: старый «книжный» стиль с заголовком-слотом («Обед, зима») и сезонной
+  сценой справа, тип блюда не был главным, размер не совпадал с обложкой ВК 1200×630. В очереди
+  `/covers` было 7 праздничных окон (229 слотов), старорусских праздников не было.
+- **Что стало.** Новый модуль `cover_art.py`: `group_card(type_title, period, *, style="default",
+  period_code="", variant="", size=(1200, 630), badge="РЕЦЕПТ ДНЯ") -> bytes` (PNG 1200×630,
+  рендер 2× + LANCZOS). Слева бейдж «РЕЦЕПТ ДНЯ», крупный тип блюда (`_fit_title`: кегль 112→42,
+  до 2 строк, проверка ширины каждой строки, fallback до 18 с «…»), акцентная черта, период,
+  подвал «Кухонный помощник · menu.ymayaka.ru»; справа скруглённая плитка с тенью, градиентом
+  (`TILE_GRADIENTS`, 17 кодов), свечением, детерминированным бумажным зерном
+  (`random.Random(7).randbytes` → `ImageChops.add`, без numpy), орнаментом периода (`_pattern_*`;
+  для Масленицы и Рождества — авторские `_decor_maslenitsa`/`_decor_rozhestvo`) и многослойным
+  героем по `cards.dish_code(type_title or variant)` (`_HEROES`, 37 героев, fallback «горячее»).
+  Полупрозрачные элементы рисуются на отдельных RGBA-слоях и композитятся (`_layer`, `_Pen`,
+  `_soft_ellipse`, `_glow`). Палитры — `cards.PALETTES`, акценты — `COVER_ACCENTS` для
+  `maslenitsa`/`rozhestvo`, для остальных `cards._readable(pal["accent"])` и
+  `_mix(pal["circle"], BG, 0.42)`; месяц берёт сезонный градиент через `MONTH_SEASON`.
+  В `calendar_themes.py` добавлены `TYPE_LABELS` (12 типов), `PERIOD_TITLES` (12 периодов), 5
+  новых праздников по одной карточке: `holiday_rozhestvo` (07.01, «Сочиво»), `holiday_kreschenie`
+  (19.01, «Кутья»), `holiday_troitsa` (Пасха+49, «Зелёные щи»), `holiday_kupala` (07.07, «Ягодный
+  пирог»), `holiday_pokrov` (14.10, «Осенний пирог»), и `cover_group(slot)` →
+  `{type, period, period_code, style, variant}`; `progress().total` — 234. В `cards.py` — 5
+  палитр (`rozhestvo`, `kreschenie`, `troitsa`, `kupala`, `pokrov`) с уникальными `circle`,
+  правила `_DISH_RULES` и сцены `_dish` для новых ярлыков; `social.HOLIDAY_BRIEFS` — 33 ярлыка.
+  `bot_social._send_cover` вызывает `calendar_themes.cover_group(slot)` и
+  `cover_art.group_card(spec["type"], spec["period"], style=spec["style"],
+  period_code=spec["period_code"], variant=spec["variant"])`; старый `cards.post_card` из
+  `_send_cover` убран. Ручной процесс (`pending`, `save_cover_link`, `vk:covers`) не менялся;
+  `cards.post_card`/`make_card` для рецептов, постов и промо не менялись.
+- **Тесты.** Новый `tests/test_recipe_card_groups.py` (89 проверок: контракт `group_card`: PNG
+  1200×630, >20 КБ, >200 цветов, детерминизм байт-в-байт, 12 типов и 12 разных плиток-героев при
+  одном периоде, все 12 праздников + 4 сезона + 12 месяцев через `cover_group` + `group_card`,
+  сравнение правых плиток при одинаковом тексте, fallback неизвестного типа/варианта на
+  «горячее», регрессии `_fit_title` (многоточие при усечении до 2 строк всегда; длинное
+  слово без пробелов укорачивается с «…»), длинные
+  заголовки с проверкой `gap_clear` — тёмные пиксели заголовка не заходят на плитку, 5 новых
+  праздников, `cover_group`, палитры, `_send_cover` через шпион `cover_art.group_card` и запрет
+  `cards.post_card`, сохранность старых `post_card`/`make_card`). Обновлены
+  `test_calendar_themes` (07.01 → `holiday_rozhestvo`, `total == 234`, даты skip-теста 21/28.01.2027,
+  т. к. 10.01 попадало в окно Крещения), `tests/run_all.sh` (+файл). Целевой прогон 5 файлов
+  (`recipe_card_groups`, `calendar_themes`, `cards_style`, `cover_variants`, `promo_cards`) — OK 5/5.
+  Визуально сверены утверждённые прототипы `improved/01_maslenitsa_bliny.png`,
+  `improved/02_rozhestvo_sochivo.png`, контактные листы 12 типов, 16 периодов, 5 праздников и
+  длинных заголовков. Полный прогон `check.ps1 -SkipUi -SkipLoad` (84 файла): OK 78, SKIP 6,
+  FAIL 0; `check_drift.py` — расхождений нет.
+- **Документы.** `docs/designs/vk-recipe-day-card-groups.md`,
+  `docs/decisions/ADR-024-vk-cover-groups.md`, `docs/ARCHITECTURE.md` (4.12, 4.19, 4.20),
+  `docs/STATE.md`, `CHANGELOG.md`.
 
 ### Что вошло 21.12.2026 (разнообразие «Рецепта дня», premium-рецепты без лимита, оценка дневника A–E)
 
