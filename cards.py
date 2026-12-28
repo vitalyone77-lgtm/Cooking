@@ -28,6 +28,11 @@ PALETTES = {
     "maslenitsa":  {"circle": "#FBE7C6", "accent": "#D79A2B", "soft": "#FFF6E5", "extra": "#C96B4A"},
     "easter":      {"circle": "#EDE4F4", "accent": "#7A5A9A", "soft": "#F7D9E3", "extra": "#6E9A4E"},
     "may":         {"circle": "#E6EFDA", "accent": "#4F7A3A", "soft": "#D9822B", "extra": "#C96B4A"},
+    "rozhestvo":   {"circle": "#E4E8F6", "accent": "#3E4E8A", "soft": "#F7E7C4", "extra": "#D79A2B"},
+    "kreschenie":  {"circle": "#D6E9F2", "accent": "#2F5D7A", "soft": "#FFFFFF", "extra": "#5C93A8"},
+    "troitsa":     {"circle": "#DFF0D8", "accent": "#3F7A3A", "soft": "#F7EFD9", "extra": "#7A9A4E"},
+    "kupala":      {"circle": "#E2EEDB", "accent": "#9A4A2B", "soft": "#FBE3C4", "extra": "#4F7A3A"},
+    "pokrov":      {"circle": "#EFE2D6", "accent": "#6B4A7A", "soft": "#DCE8F3", "extra": "#D79A2B"},
 }
 
 _FONTS = [
@@ -606,6 +611,8 @@ _SECTION_DISH_CODES = {
 
 # Длинные фразы — раньше коротких слов: «блинный пирог» — пирог, а не блины.
 _DISH_RULES = (
+    ("ягодный пирог", "ягодный пирог"), ("осенний пирог", "осенний пирог"),
+    ("зеленые щи", "щи"), ("сочиво", "сочиво"), ("кутья", "кутья"),
     ("блинный пирог", "пирог"), ("мясное горячее", "мясо"), ("легкое горячее", "горячее"),
     ("овощи на мангале", "овощи"), ("легкий суп", "суп"), ("теплый салат", "салат"),
     ("весенний салат", "салат"), ("творожная пасха", "пасха"), ("фруктовое", "фрукты"),
@@ -920,6 +927,42 @@ def _dish(d, cx, base, r, code, pal, accent):
                             fill="#C96B4A")
         _spoon(d, cx + r * 0.36, base - r * 0.32, r * 0.52, math.radians(-62), "#C9882A")
         _herb(d, cx + r * 0.06, base - r * 0.30, r * 0.28, math.radians(-72), pal["accent"])
+    elif code == "сочиво":
+        _bowl(d, cx, base - r * 0.36, r * 0.62, pal)
+        _spoon(d, cx + r * 0.50, base - r * 0.34, r * 0.54, math.radians(-64), "#B9824F")
+        for dx, dy, col in ((-0.26, -0.46, "#E7C88C"), (-0.06, -0.52, "#C99A5E"),
+                            (0.18, -0.46, "#D98A3C"), (0.34, -0.38, "#E0BD7A")):
+            d.ellipse((cx + r * dx - r * 0.07, base + r * dy - r * 0.05,
+                       cx + r * dx + r * 0.07, base + r * dy + r * 0.05), fill=col, outline="#A95F22", width=2)
+    elif code == "кутья":
+        _bowl(d, cx, base - r * 0.36, r * 0.62, pal)
+        for dx, dy, col in ((-0.24, -0.46, "#D9B36F"), (0.0, -0.52, "#B98B4E"),
+                            (0.22, -0.44, "#E7C88C"), (0.08, -0.36, "#5D3A57")):
+            d.ellipse((cx + r * dx - r * 0.07, base + r * dy - r * 0.05,
+                       cx + r * dx + r * 0.07, base + r * dy + r * 0.05), fill=col, outline="#6B4A2A", width=2)
+    elif code == "щи":
+        _bowl(d, cx, base - r * 0.36, r * 0.62, pal)
+        _spoon(d, cx - r * 0.52, base - r * 0.34, r * 0.56, math.radians(-112), "#C9882A")
+        _egg(d, cx + r * 0.28, base - r * 0.48, r * 0.15, r * 0.18, "#FFFDF5", "#FFF6E5", "#EADCC8")
+        d.ellipse((cx + r * 0.24, base - r * 0.48, cx + r * 0.32, base - r * 0.40), fill="#F2C14E")
+        _herb(d, cx - r * 0.16, base - r * 0.50, r * 0.28, math.radians(-72), "#4F7A3A")
+    elif code == "ягодный пирог":
+        _plate(d, cx, base, r, pal, 0.94)
+        d.ellipse((cx - r * 0.46, base - r * 0.48, cx + r * 0.46, base - r * 0.02), fill="#E0B57A",
+                  outline="#B98C63", width=4)
+        d.ellipse((cx - r * 0.36, base - r * 0.40, cx + r * 0.36, base - r * 0.10), fill="#B84F72")
+        for dx in (-0.20, 0.0, 0.20):
+            _berry(d, cx + r * dx, base - r * 0.26, r * 0.07, "#D64545")
+        _leaf(d, cx, base - r * 0.48, r * 0.30, r * 0.08, math.radians(-30), "#4F7A3A")
+    elif code == "осенний пирог":
+        _plate(d, cx, base, r, pal, 0.94)
+        d.ellipse((cx - r * 0.46, base - r * 0.48, cx + r * 0.46, base - r * 0.02), fill="#D9A05B",
+                  outline="#9B6B34", width=4)
+        d.ellipse((cx - r * 0.36, base - r * 0.40, cx + r * 0.36, base - r * 0.10), fill="#E8B04B")
+        for k in (-0.22, 0.0, 0.22):
+            d.line([(cx + r * k, base - r * 0.40), (cx + r * k * 0.35, base - r * 0.10)], fill="#C98E4C", width=5)
+        _apple(d, cx - r * 0.54, base - r * 0.12, r * 0.13, "#C94C4C", "#8E2F2F", pal["accent"])
+        _leaf(d, cx + r * 0.36, base - r * 0.52, r * 0.28, r * 0.08, math.radians(-40), "#C96B4A")
     else:
         _bowl(d, cx, base - r * 0.36, r * 0.62, pal)
 

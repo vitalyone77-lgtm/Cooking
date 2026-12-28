@@ -69,7 +69,7 @@ check("30 декабря — ещё Новый год", calendar_themes.theme_fo
 check("31 декабря — декабрь, не праздник", calendar_themes.theme_for(D(2026, 12, 31))["key"] == "m12")
 check("1 января — январь, не после НГ", calendar_themes.theme_for(D(2027, 1, 1))["key"] == "m01")
 check("3 января — после Нового года", calendar_themes.theme_for(D(2027, 1, 3))["key"] == "holiday_post_ny")
-check("7 января — январь", calendar_themes.theme_for(D(2027, 1, 7))["key"] == "m01")
+check("7 января — Рождество", calendar_themes.theme_for(D(2027, 1, 7))["key"] == "holiday_rozhestvo")
 check("20 февраля — 23 февраля", calendar_themes.theme_for(D(2027, 2, 20))["key"] == "holiday_feb23")
 check("24 февраля — февраль", calendar_themes.theme_for(D(2027, 2, 24))["key"] == "m02")
 check("5 марта — 8 Марта", calendar_themes.theme_for(D(2027, 3, 5))["key"] == "holiday_mar8")
@@ -196,10 +196,10 @@ async def test_queue():
           calendar_themes.next_needed_cover(D(2027, 1, 30))["slot"] == "holiday_feb23")
 
     reset()
-    calendar_themes.skip_slot("zavtrak_winter", D(2027, 1, 10))
+    calendar_themes.skip_slot("zavtrak_winter", D(2027, 1, 21))
     check("пропуск скрывает слот на 7 дней",
-          calendar_themes.next_needed_cover(D(2027, 1, 10))["slot"] == "obed_winter"
-          and calendar_themes.next_needed_cover(D(2027, 1, 17))["slot"] == "zavtrak_winter")
+          calendar_themes.next_needed_cover(D(2027, 1, 21))["slot"] == "obed_winter"
+          and calendar_themes.next_needed_cover(D(2027, 1, 28))["slot"] == "zavtrak_winter")
 
     data = {k: {"ids": [str(i + 1) for i in range(len(h["days"]))]} for k, h in calendar_themes.HOLIDAYS.items()}
     for s in calendar_themes.SEASONS:
@@ -223,7 +223,7 @@ async def test_queue():
 
     reset()
     p = calendar_themes.progress(D(2026, 12, 7))
-    check("прогресс: 229 целей", p["total"] == 229 and p["done"] == 0, str(p))
+    check("прогресс: 234 цели (229 старых + 5 старорусских праздников)", p["total"] == 234 and p["done"] == 0, str(p))
     calendar_themes.save_cover("zavtrak_winter", "777")
     p = calendar_themes.progress(D(2026, 12, 7))
     check("прогресс растёт", p["done"] == 1, str(p))

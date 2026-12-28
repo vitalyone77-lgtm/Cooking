@@ -30,6 +30,22 @@ SECTION_LABELS = {
     "massa": "Набор массы", "balans": "Сбалансированное", "ayurveda": "Аюрведа",
     "funkcii": "Возможности",
 }
+# Крупный тип блюда на карточке-обложке /covers (короче и понятнее названий разделов).
+TYPE_LABELS = {
+    "zavtrak": "Завтрак", "obed": "Обед", "uzhin": "Ужин", "perekus": "Перекус",
+    "desert": "Десерт", "supy": "Суп", "kbzhu": "КБЖУ", "zabeg": "Для забега",
+    "massa": "Набор массы", "balans": "Сбалансированное", "ayurveda": "Аюрведа",
+    "funkcii": "Возможности",
+}
+# Период на карточке-обложке /covers: праздник → сезон → месяц.
+PERIOD_TITLES = {
+    "holiday_maslenitsa": "Масленица", "holiday_easter": "Пасха",
+    "holiday_newyear": "Новый год", "holiday_post_ny": "После Нового года",
+    "holiday_feb23": "23 февраля", "holiday_mar8": "8 Марта", "holiday_may": "Майские",
+    "holiday_rozhestvo": "Рождество", "holiday_kreschenie": "Крещение",
+    "holiday_troitsa": "Троица", "holiday_kupala": "Иван Купала",
+    "holiday_pokrov": "Покров",
+}
 COVER_RULE_RU = "без одного конкретного готового блюда крупным планом: атмосферная сервировка, ингредиенты и посуда"
 COVER_RULE_EN = ("wide atmospheric culinary still life, no single finished dish in the center, "
                  "no close-up plate, no specific recipe, no text, no people, no hands")
@@ -291,6 +307,62 @@ HOLIDAYS = {
              "scene": "picnic dessert table setting with berries, shared pastry and a linen cloth"},
         ],
     },
+    # Старорусские праздники: по одной тематической карточке в день праздника.
+    "holiday_rozhestvo": {
+        "title": "Рождество", "short": "Рождество",
+        "start": (1, 7), "end": (1, 7), "style": "rozhestvo",
+        "hint": "рождественское сочиво и тихий праздничный стол",
+        "cover_prompt": "рождественская сервировка: сочиво в керамической чаше, свеча, еловые ветви и звёзды",
+        "scene": "Christmas table setting with sochivo in a ceramic bowl, a candle, pine branches and stars",
+        "days": [
+            {"label": "сочиво", "prompt": "рождественская сервировка с сочивом: пшеница, мёд, орехи, изюм и свеча",
+             "scene": "Christmas table setting with sochivo, wheat, honey, nuts, raisins and a candle"},
+        ],
+    },
+    "holiday_kreschenie": {
+        "title": "Крещение", "short": "Крещение",
+        "start": (1, 19), "end": (1, 19), "style": "kreschenie",
+        "hint": "крещенская кутья, мёд, орехи и морозная сервировка",
+        "cover_prompt": "крещенская сервировка: кутья в миске, мёд, орехи, вода и морозные узоры",
+        "scene": "Epiphany table setting with kutya in a bowl, honey, nuts, water and frost patterns",
+        "days": [
+            {"label": "кутья", "prompt": "крещенская сервировка с кутьёй: крупа, мёд, мак, орехи и изюм",
+             "scene": "Epiphany table setting with kutya, grains, honey, poppy seeds, nuts and raisins"},
+        ],
+    },
+    "holiday_troitsa": {
+        "title": "Троица", "short": "Троица",
+        "start_days": 49, "end_days": 49, "style": "troitsa",
+        "hint": "зелёные щи, первая зелень и берёзовые ветви",
+        "cover_prompt": "троицкая сервировка: зелёные щи, свежая зелень, берёзовые ветви и светлая керамика",
+        "scene": "Trinity table setting with green shchi, fresh herbs, birch branches and light ceramics",
+        "days": [
+            {"label": "зелёные щи", "prompt": "троицкая сервировка с зелёными щами: щавель, шпинат, яйцо и зелень",
+             "scene": "Trinity table setting with green shchi, sorrel, spinach, egg and herbs"},
+        ],
+    },
+    "holiday_kupala": {
+        "title": "Иван Купала", "short": "Иван Купала",
+        "start": (7, 7), "end": (7, 7), "style": "kupala",
+        "hint": "ягодный пирог, летние ягоды, травы и огоньки",
+        "cover_prompt": "купальская сервировка: ягодный пирог, земляника, черника, папоротник и огоньки",
+        "scene": "Ivan Kupala table setting with a berry pie, strawberries, blueberries, fern and lights",
+        "days": [
+            {"label": "ягодный пирог", "prompt": "купальская сервировка с ягодным пирогом: земляника, черника, малина и мята",
+             "scene": "Ivan Kupala table setting with a berry pie, strawberries, blueberries, raspberries and mint"},
+        ],
+    },
+    "holiday_pokrov": {
+        "title": "Покров", "short": "Покров",
+        "start": (10, 14), "end": (10, 14), "style": "pokrov",
+        "hint": "осенний пирог, яблоки, тыква и тёплый плед",
+        "cover_prompt": "покровская сервировка: осенний пирог, яблоки, тыква, специи и тёплая керамика",
+        "scene": "Pokrov table setting with an autumn pie, apples, pumpkin, spices and warm ceramics",
+        "days": [
+            {"label": "осенний пирог", "prompt": "покровская сервировка с осенним пирогом: яблоки, груши, тыква и мёд",
+             "scene": "Pokrov table setting with an autumn pie, apples, pears, pumpkin and honey"},
+        ],
+    },
 }
 
 
@@ -429,7 +501,7 @@ def _orthodox_easter(year: int) -> date:
 
 
 def holiday_window(key: str, year: int) -> tuple[date, date]:
-    """Окно праздника. У Масленицы и Пасхи даты плавающие — считаем от православной Пасхи."""
+    """Окно праздника. У Масленицы, Пасхи и Троицы даты плавающие — считаем от православной Пасхи."""
     h = HOLIDAYS[key]
     if "start_days" in h:
         easter = _orthodox_easter(year)
@@ -520,6 +592,44 @@ def cover_badge(slot: dict) -> str:
     if not badge:
         badge = re.sub(r"\s+\d+\s*/\s*\d+$", "", slot.get("label") or "").strip()
     return badge or "Кухонный помощник"
+
+
+def cover_group(slot: dict) -> dict:
+    """Слот /covers → группа «период × тип блюда» для карточки-обложки.
+
+    Возвращает type (крупный тип блюда), period (праздник/сезон/месяц),
+    period_code (код орнамента плитки), style (палитра) и variant (ярлык/код раздела).
+    """
+    slot_id = str(slot.get("slot") or "")
+    variant = str(slot.get("variant") or "").strip()
+    style = slot.get("style") or "default"
+    title = str(slot.get("title") or "")
+    if slot_id in HOLIDAYS or slot_id.startswith("holiday_"):
+        h = HOLIDAYS.get(slot_id)
+        if h:
+            style = h.get("style") or style
+            period = PERIOD_TITLES.get(slot_id) or h.get("short") or h.get("title") or ""
+            period_code = slot_id[len("holiday_"):]
+        else:
+            period = PERIOD_TITLES.get(slot_id) or title.split(":", 1)[0].strip()
+            period_code = slot_id[len("holiday_"):] if slot_id.startswith("holiday_") else ""
+        type_label = variant[:1].upper() + variant[1:] if variant else (title or "Рецепт дня")
+    elif variant in SECTION_CODES:
+        code = slot_id.rsplit("_", 1)[-1] if "_" in slot_id else style
+        if code in SEASONS:
+            period, period_code = SEASONS[code]["title"], code
+        elif code in MONTHS:
+            period, period_code = MONTHS[code]["title"], code
+        else:
+            period, period_code = SEASONS.get(style, {}).get("title", style), code
+        type_label = TYPE_LABELS[variant]
+    else:
+        head, sep, tail = title.partition(",")
+        type_label = (head if sep else title).strip() or variant or "Рецепт дня"
+        period = (tail.strip() if sep else SEASONS.get(style, {}).get("title", style)).capitalize()
+        period_code = style
+    return {"type": type_label, "period": period, "period_code": period_code,
+            "style": style, "variant": variant}
 
 
 def _season_slots(season: str) -> list[dict]:

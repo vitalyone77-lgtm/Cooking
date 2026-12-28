@@ -17,6 +17,7 @@ import analytics
 import calendar_themes
 import cards
 import config
+import cover_art
 import feature_posts
 import httpx
 import partners
@@ -119,9 +120,9 @@ def _cover_caption(slot: dict) -> str:
 
 async def _send_cover(bot, chat_id: int, slot: dict) -> bool:
     try:
-        img = cards.post_card(slot["title"], "", style=slot.get("style") or "default",
-                              size=(1200, 900), badge=calendar_themes.cover_badge(slot),
-                              variant=slot.get("variant") or calendar_themes.cover_badge(slot))
+        spec = calendar_themes.cover_group(slot)
+        img = cover_art.group_card(spec["type"], spec["period"], style=spec["style"],
+                                   period_code=spec["period_code"], variant=spec["variant"])
     except Exception:  # noqa: BLE001
         logger.exception("Обложка ВК не нарисовалась")
         return False
