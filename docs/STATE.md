@@ -1,12 +1,9 @@
 ﻿# Текущее состояние проекта «Кухонный помощник» (Cooking)
 
-> На 28.12.2026. `main`, последний коммит `273d3fc` («Рецепт дня» ВК в праздник берёт раздел и
-> подсказку из заготовленной карточки дня; ADR-023, ревью Kimi K3.1 — `approve with nits`).
-> Прод выложен на `ad402ff` (merge `fix/vk-recipe-cover-match`); `vk:covers` не менялся
-> (`holiday_newyear` 7, `pending` и `quota` прежние). Коммит одних документов после выкладки
-> сдвигает HEAD, но не прод. В работе ветка `feature/vk-cover-groups` от `1795e72` (обложки ВК
-> «период × тип блюда» в улучшенном Pillow-стиле, ADR-024): код и доки готовы, полный прогон
-> `check.ps1 -SkipUi -SkipLoad` (84 файла) — OK 78, SKIP 6, FAIL 0 (03:40), ждёт ревью и коммита.
+> На 28.12.2026. `main`, последний коммит `925eb9a` (merge `feature/vk-cover-groups`: обложки ВК
+> «период × тип блюда» в улучшенном Pillow-стиле; ADR-024, ревью Kimi K3.1 — `approve`).
+> Прод выложен на `925eb9a`; `vk:covers` не менялся (`holiday_newyear` 7). Коммит одних
+> документов после выкладки сдвигает HEAD, но не прод.
 
 ---
 
@@ -192,9 +189,16 @@
   `improved/02_rozhestvo_sochivo.png`, контактные листы 12 типов, 16 периодов, 5 праздников и
   длинных заголовков. Полный прогон `check.ps1 -SkipUi -SkipLoad` (84 файла): OK 78, SKIP 6,
   FAIL 0; `check_drift.py` — расхождений нет.
+- **Ревью Kimi K3.1.** Два круга `changes required` (усиление тестов плиток/fallback, все праздники/сезоны/месяцы через `cover_group` + `group_card`; контракт `/covers` в `ARCHITECTURE.md`; `_fit_title`: многоточие при усечении и для длинного слова без пробелов; docstring `holiday_window`), исправлено; финальный вердикт — `approve`.
 - **Документы.** `docs/designs/vk-recipe-day-card-groups.md`,
   `docs/decisions/ADR-024-vk-cover-groups.md`, `docs/ARCHITECTURE.md` (4.12, 4.19, 4.20),
   `docs/STATE.md`, `CHANGELOG.md`.
+- **Ветка и выкладка.** `feature/vk-cover-groups` от `main` (`1795e72`), коммит `d02cef0`,
+  merge `--no-ff` в `main` — `925eb9a`, пуш в `origin/main`. Деплой на прод (`925eb9a`):
+  бэкап `/root/backups/predeploy/2026-12-28`, службы `Cooking` и `cooking-web` active,
+  `/api/health` 200. Smoke прода: `progress()` — 9/234, 12 праздников,
+  `next_needed_cover()` → `holiday_post_ny` («Овощное» / «После Нового года»), `cover_group` +
+  `cover_art.group_card` → PNG 1200×630 (430 КБ).
 
 ### Что вошло 21.12.2026 (разнообразие «Рецепта дня», premium-рецепты без лимита, оценка дневника A–E)
 
