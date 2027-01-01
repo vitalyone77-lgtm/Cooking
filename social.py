@@ -208,8 +208,9 @@ async def pick_cover(section: str | None, gid: int, day: date | None = None) -> 
     holiday = calendar_themes.holiday_at(d)
     if holiday:
         ids = calendar_themes.slot_ids(holiday["key"])
-        if ids:
-            return _cover_from_ids(gid, ids, (d - holiday["start_date"]).days)
+        index = (d - holiday["start_date"]).days
+        if 0 <= index < len(ids):
+            return _cover_from_ids(gid, ids, index)
 
     month = calendar_themes.month_key(d)
     season = calendar_themes.season_key(d)
@@ -374,8 +375,13 @@ _CHOICE_ANCHOR = date(2020, 1, 1).toordinal()
 _CHOICES: dict[tuple[int, str], dict[int, str]] = {}
 
 
+def _is_feast(holiday: dict | None) -> bool:
+    """Праздничный стол с плотным горячим (не «После Нового года» — там лёгкое меню)."""
+    return bool(holiday) and holiday.get("key") != "holiday_post_ny"
+
+
 def _options(day: date, kind: str) -> list:
-    holiday = calendar_themes.holiday_at(day) is not None
+    holiday = _is_feast(calendar_themes.holiday_at(day))
     if kind == "appliance":
         return HOLIDAY_APPLIANCES if holiday else APPLIANCES
     return HOLIDAY_TIMES if holiday else TIMES
@@ -414,12 +420,17 @@ def _daily_choice(day: date, variant: int, kind: str) -> str:
 
 
 def _variety_for(day: date, variant: int, hint: str) -> dict:
-    """Техника, время и подсказка дня: обычные дни — полный набор без темы месяца, праздник — духовка и длинное время."""
+    """Техника, время и подсказка дня: обычные дни — полный набор без темы месяца,
+    праздничный стол — духовка и длинное время; «После Нового года» — лёгкое меню без этого."""
     holiday = calendar_themes.holiday_at(day)
-    if holiday:
+    if _is_feast(holiday):
         note = "Праздник — блюдо интереснее и основательнее."
         theme = f" Тема: {holiday['title'].lower()} — {holiday['hint'].rstrip('.')}."
         options = HOLIDAY_APPLIANCES
+    elif holiday:
+        note = "После праздников — блюдо лёгкое и простое, без тяжести."
+        theme = f" Тема: {holiday['title'].lower()} — {holiday['hint'].rstrip('.')}."
+        options = APPLIANCES
     else:
         note = ("Выходной — можно посложнее." if day.weekday() >= 5
                 else "Будний день — подойдёт и несложное блюдо.")
@@ -545,8 +556,9 @@ def pick_custom_cover(section: str | None, gid: int, day: date | None = None) ->
     holiday = calendar_themes.holiday_at(d)
     if holiday:
         ids = calendar_themes.custom_ids(holiday["key"])
-        if ids:
-            return _cover_from_ids(gid, ids, (d - holiday["start_date"]).days)
+        index = (d - holiday["start_date"]).days
+        if 0 <= index < len(ids):
+            return _cover_from_ids(gid, ids, index)
     month = calendar_themes.month_key(d)
     season = calendar_themes.season_key(d)
     keys = [f"{code}_{month}" if code else "", month,

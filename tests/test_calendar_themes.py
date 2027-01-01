@@ -67,7 +67,11 @@ check("у месяцев и сезонов есть стиль карточки"
 check("24 декабря — Новый год", calendar_themes.theme_for(D(2026, 12, 24))["key"] == "holiday_newyear")
 check("30 декабря — ещё Новый год", calendar_themes.theme_for(D(2026, 12, 30))["key"] == "holiday_newyear")
 check("31 декабря — декабрь, не праздник", calendar_themes.theme_for(D(2026, 12, 31))["key"] == "m12")
-check("1 января — январь, не после НГ", calendar_themes.theme_for(D(2027, 1, 1))["key"] == "m01")
+check("После Нового года 2027 — с 1 по 5 января",
+      calendar_themes.holiday_window("holiday_post_ny", 2027) == (D(2027, 1, 1), D(2027, 1, 5)))
+check("1 января — уже после Нового года", calendar_themes.theme_for(D(2027, 1, 1))["key"] == "holiday_post_ny")
+check("5 января — ещё после Нового года", calendar_themes.theme_for(D(2027, 1, 5))["key"] == "holiday_post_ny")
+check("6 января — январь, не после НГ", calendar_themes.theme_for(D(2027, 1, 6))["key"] == "m01")
 check("3 января — после Нового года", calendar_themes.theme_for(D(2027, 1, 3))["key"] == "holiday_post_ny")
 check("7 января — Рождество", calendar_themes.theme_for(D(2027, 1, 7))["key"] == "holiday_rozhestvo")
 check("20 февраля — 23 февраля", calendar_themes.theme_for(D(2027, 2, 20))["key"] == "holiday_feb23")
@@ -111,6 +115,10 @@ async def test_pick():
     covers({"holiday_newyear": {"ids": ["101", "102"]}})
     got = [await social.pick_cover("обед", 5, D(2026, 12, 24 + i)) for i in (0, 1)]
     check("праздник важнее месяца, карточки по дням окна", got == ["photo-5_101", "photo-5_102"], str(got))
+
+    covers({"holiday_newyear": {"ids": ["101", "102"]}, "obed_m12": {"ids": ["201"]}})
+    check("неполный праздничный набор не повторяет первую карточку",
+          await social.pick_cover("обед", 5, D(2026, 12, 26)) == "photo-5_201")
 
     covers({"obed_m12": {"ids": ["201"]}, "obed_winter": {"ids": ["301"]}, "obed": {"ids": ["401"]}})
     check("месяц важнее сезона и базы",
@@ -362,6 +370,19 @@ async def test_variety():
           and cards.dish_code(sec26[0]) == cards.dish_code("горячее"),
           f"{sec26} {d['variety_hint']}")
 
+    post_ny_bad = []
+    for i in range(5):
+        day = D(2027, 1, 1 + i)
+        _captured.clear()
+        await social.build_post_full(day=day)
+        d = _captured[-1]
+        sec = social.section_for(0, day)
+        if (sec[1].rstrip(".") not in d["variety_hint"] or "основательнее" in d["variety_hint"]
+                or d["appliance"] not in [a for a, _ in social.APPLIANCES] or d["time"] not in social.TIMES):
+            post_ny_bad.append((day.isoformat(), sec[0], d["appliance"], d["time"], d["variety_hint"]))
+    check("После Нового года: подсказка и техника лёгкие, без «основательнее» и обязательной духовки",
+          not post_ny_bad, str(post_ny_bad))
+
     _captured.clear()
     appliances, times = set(), set()
     no_repeat = True
@@ -397,7 +418,15 @@ check("30.12 — седьмая карточка «напиток»",
       and calendar_themes.holiday_card(D(2026, 12, 30))["index"] == 6,
       str(calendar_themes.holiday_card(D(2026, 12, 30))))
 check("вне праздника карточки дня нет", calendar_themes.holiday_card(D(2026, 12, 31)) is None
-      and calendar_themes.holiday_card(D(2027, 1, 1)) is None)
+      and calendar_themes.holiday_card(D(2027, 1, 6)) is None)
+check("1 января — первая карточка «После Нового года» (лёгкий суп)",
+      calendar_themes.holiday_card(D(2027, 1, 1))["label"] == "лёгкий суп"
+      and calendar_themes.holiday_card(D(2027, 1, 1))["index"] == 0,
+      str(calendar_themes.holiday_card(D(2027, 1, 1))))
+check("5 января — последняя карточка «После Нового года» (фруктовое)",
+      calendar_themes.holiday_card(D(2027, 1, 5))["label"] == "фруктовое"
+      and calendar_themes.holiday_card(D(2027, 1, 5))["index"] == 4,
+      str(calendar_themes.holiday_card(D(2027, 1, 5))))
 check("у каждого ярлыка карточки есть рецептное описание",
       all(day["label"] in social.HOLIDAY_BRIEFS
           for h in calendar_themes.HOLIDAYS.values() for day in h["days"]),
@@ -431,6 +460,24 @@ for i, day in enumerate([D(2026, 12, 24) + datetime.timedelta(days=k) for k in r
           social.pick_custom_cover(sec, 5, day) == f"photo-5_{newyear_ids[i]}"
           and cards.dish_code(sec) == cards.dish_code(calendar_themes.holiday_card(day)["label"]),
           f"{sec} {calendar_themes.holiday_card(day)}")
+
+# «После Нового года»: с 1 января идут уже подготовленные 5 карточек по порядку ярлыков.
+post_ny_ids = ["741", "742", "743", "744", "745"]
+covers({"holiday_post_ny": {"ids": post_ny_ids}})
+for i, day in enumerate([D(2027, 1, 1) + datetime.timedelta(days=k) for k in range(5)]):
+    sec = social.section_for(0, day)[0]
+    card = calendar_themes.holiday_card(day)
+    check(f"После Нового года, день {i + 1}: подготовленная обложка и раздел — одна категория",
+          card["label"] == calendar_themes.HOLIDAYS["holiday_post_ny"]["days"][i]["label"]
+          and social.pick_custom_cover(sec, 5, day) == f"photo-5_{post_ny_ids[i]}"
+          and cards.dish_code(sec) == cards.dish_code(card["label"]),
+          f"{day} {sec} {card}")
+
+covers({"holiday_post_ny": {"ids": ["901", "902"]}})
+check("После Нового года: неполный набор — 1 января первая карточка",
+      social.pick_custom_cover("лёгкий суп", 5, D(2027, 1, 1)) == "photo-5_901")
+check("После Нового года: неполный набор — 3 января без повтора первой карточки",
+      social.pick_custom_cover("овощное", 5, D(2027, 1, 3)) is None)
 
 # Сезонные слоты: карточка раздела выбирается по тому же разделу, что и рецепт.
 season_codes = {code: str(8100 + i) for i, code in enumerate(calendar_themes.SECTION_CODES)}
