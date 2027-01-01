@@ -33,6 +33,9 @@
    `massa`, `balans`, `ayurveda`, `funkcii`). Праздники — 25 карточек по длине окон,
    месяцы — 144, сезоны — 48; всего 217 слотов.
 
+   > Уточнение 01.01.2027: окно `holiday_post_ny` перенесено с 2–6.01 на 1–5.01, чтобы
+   > пять уже подготовленных карточек шли с 1 января (см. `CHANGELOG.md`).
+
 2. **Приоритет `social.pick_cover(section, gid, day)`:** активный праздник →
    `<code>_m12` → `m12` → `<code>_winter` → `winter` → старая заглушка раздела
    (`vk:covers[code]` или `VK_SECTION_PHOTOS`) → `first_section_photo` → `function_photo`.
