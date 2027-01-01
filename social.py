@@ -367,6 +367,10 @@ APPLIANCES = [(["stove"], ["Плита"]), (["multicooker"], ["Мультива�
 TIMES = ["15 мин", "20 мин", "30 мин", "45 мин", "60 мин", "90 мин"]
 HOLIDAY_APPLIANCES = [(["oven"], ["Духовка"])]
 HOLIDAY_TIMES = ["45 мин", "60 мин", "90 мин"]
+# «После Нового года» — лёгкое меню: без обязательной духовки и без аэрогриля (он плохо
+# сочетается с супом, салатом и фруктовым блюдом), но с обычным временем и сборкой без готовки.
+POST_NY_APPLIANCES = [(["stove"], ["Плита"]), (["multicooker"], ["Мультиварка"]),
+                      (["oven"], ["Духовка"]), ([], [])]
 # Старые имена для совместимости: теперь обычные дни берут общий набор, праздник — свой.
 WEEKDAY_APPLIANCES = WEEKEND_APPLIANCES = APPLIANCES
 WEEKDAY_TIMES = WEEKEND_TIMES = TIMES
@@ -381,10 +385,12 @@ def _is_feast(holiday: dict | None) -> bool:
 
 
 def _options(day: date, kind: str) -> list:
-    holiday = _is_feast(calendar_themes.holiday_at(day))
+    h = calendar_themes.holiday_at(day)
     if kind == "appliance":
-        return HOLIDAY_APPLIANCES if holiday else APPLIANCES
-    return HOLIDAY_TIMES if holiday else TIMES
+        if _is_feast(h):
+            return HOLIDAY_APPLIANCES
+        return POST_NY_APPLIANCES if h else APPLIANCES
+    return HOLIDAY_TIMES if _is_feast(h) else TIMES
 
 
 def _option_key(option, kind: str) -> str:
@@ -430,7 +436,7 @@ def _variety_for(day: date, variant: int, hint: str) -> dict:
     elif holiday:
         note = "После праздников — блюдо лёгкое и простое, без тяжести."
         theme = f" Тема: {holiday['title'].lower()} — {holiday['hint'].rstrip('.')}."
-        options = APPLIANCES
+        options = POST_NY_APPLIANCES
     else:
         note = ("Выходной — можно посложнее." if day.weekday() >= 5
                 else "Будний день — подойдёт и несложное блюдо.")
@@ -465,10 +471,12 @@ async def build_post_full(variant: int = 0, day: "date | None" = None) -> dict:
     d = day or datetime.now(ZoneInfo(config.REMINDER_TIMEZONE)).date()
     section, hint, tags = section_for(variant, d)
     variety = _variety_for(d, variant, hint)
+    card = calendar_themes.holiday_card(d)
     avoid_products, avoid_methods = _avoid_from_history()
     data = {"cuisine": SECTION_CUISINE.get(section, "classic"), "macro_goal": "", "preferred": "", "excluded": "",
             "servings": 2, "portion": "normal", "avoid_titles": _history(),
-            "avoid_products": avoid_products, "avoid_methods": avoid_methods, **variety}
+            "avoid_products": avoid_products, "avoid_methods": avoid_methods,
+            "required_dish": card["label"] if card else "", **variety}
     query, results = await search_recipes(data)
     recipe = await generate_recipe(data, query, format_results_for_prompt(results))
     recipe, terms = extract_shopping_terms(recipe)

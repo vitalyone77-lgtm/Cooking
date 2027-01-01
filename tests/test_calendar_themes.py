@@ -360,6 +360,12 @@ async def test_variety():
     check("праздник: духовка, длинное время и новогодняя тема",
           d["appliance"] == ["oven"] and d["time"] in ("45 мин", "60 мин", "90 мин")
           and "Тема:" in d["variety_hint"] and "новогод" in d["variety_hint"].lower(), f"{d['appliance']} {d['time']} {d['variety_hint']}")
+    card25 = calendar_themes.holiday_card(D(2026, 12, 25))["label"]
+    check("праздник: тип блюда из карточки дня обязателен для ИИ",
+          d.get("required_dish") == card25
+          and f"Тип блюда (обязательно): {card25}" in prompts.build_user_prompt(d, "q", "r")
+          and "иначе выбери другой тип блюда" not in prompts.build_user_prompt(d, "q", "r"),
+          f"{d.get('required_dish')} {card25}")
 
     _captured.clear()
     await social.build_post_full(day=D(2026, 12, 26))
@@ -377,11 +383,24 @@ async def test_variety():
         await social.build_post_full(day=day)
         d = _captured[-1]
         sec = social.section_for(0, day)
+        prompt = prompts.build_user_prompt(d, "q", "r") if d else ""
         if (sec[1].rstrip(".") not in d["variety_hint"] or "основательнее" in d["variety_hint"]
-                or d["appliance"] not in [a for a, _ in social.APPLIANCES] or d["time"] not in social.TIMES):
-            post_ny_bad.append((day.isoformat(), sec[0], d["appliance"], d["time"], d["variety_hint"]))
-    check("После Нового года: подсказка и техника лёгкие, без «основательнее» и обязательной духовки",
+                or d["appliance"] not in [a for a, _ in social.POST_NY_APPLIANCES]
+                or d["time"] not in social.TIMES
+                or d.get("required_dish") != sec[0]
+                or f"Тип блюда (обязательно): {sec[0]}" not in prompt
+                or "иначе выбери другой тип блюда" in prompt):
+            post_ny_bad.append((day.isoformat(), sec[0], d["appliance"], d["time"],
+                                d["variety_hint"], d.get("required_dish")))
+    check("После Нового года: подсказка и техника лёгкие, тип блюда из карточки обязателен",
           not post_ny_bad, str(post_ny_bad))
+    _captured.clear()
+    await social.build_post_full(day=mon)
+    d = _captured[-1]
+    prompt = prompts.build_user_prompt(d, "q", "r")
+    check("обычный день: мягкая подсказка и без обязательного типа блюда",
+          not d.get("required_dish") and "Для разнообразия желательно" in prompt
+          and "Тип блюда (обязательно)" not in prompt, str(d.get("required_dish")))
 
     _captured.clear()
     appliances, times = set(), set()
