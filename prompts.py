@@ -501,9 +501,16 @@ def build_user_prompt(data: dict, search_query: str, search_results_text: str) -
     if avoid_methods:
         variety_lines += ("- Не повторяй недавние способы готовки (выбери другой способ приготовления): "
                           + ", ".join(avoid_methods) + "\n")
+    required_dish = str(data.get("required_dish") or "").strip()
+    if required_dish:
+        variety_lines += (f"- Тип блюда (обязательно): {required_dish}. Название и рецепт должны быть именно этим "
+                          "типом блюда, не заменяй другим.\n")
     if data.get("variety_hint"):
-        variety_lines += (f"- Для разнообразия желательно: {data['variety_hint']} — но только если это не противоречит "
-                          "правилам кухни, исключениям, времени и технике; иначе выбери другой тип блюда.\n")
+        if required_dish:
+            variety_lines += f"- Пожелание к блюду: {data['variety_hint']}\n"
+        else:
+            variety_lines += (f"- Для разнообразия желательно: {data['variety_hint']} — но только если это не противоречит "
+                              "правилам кухни, исключениям, времени и технике; иначе выбери другой тип блюда.\n")
 
     return f"""Запрос пользователя на подбор рецепта:
 
