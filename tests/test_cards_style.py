@@ -122,7 +122,7 @@ check("своя обложка из vk:covers важнее рисованной"
       str(social.pick_custom_cover("обед", 5, D(2027, 2, 7))))
 covers({"holiday_newyear": {"ids": ["101"]}})
 check("праздничная своя обложка важнее месячной",
-      social.pick_custom_cover("обед", 5, D(2026, 12, 25)) == "photo-5_101")
+      social.pick_custom_cover("обед", 5, D(2026, 12, 24)) == "photo-5_101")
 covers({"m12": {"ids": ["401"]}})
 check("своя месячная обложка берётся, когда слот раздела пуст",
       social.pick_custom_cover("обед", 5, D(2026, 12, 7)) == "photo-5_401")

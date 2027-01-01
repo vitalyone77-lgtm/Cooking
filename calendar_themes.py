@@ -237,7 +237,7 @@ HOLIDAYS = {
     },
     "holiday_post_ny": {
         "title": "После Нового года", "short": "после НГ",
-        "start": (1, 2), "end": (1, 6), "style": "winter",
+        "start": (1, 1), "end": (1, 5), "style": "winter",
         "hint": "лёгкое меню после праздников: разгрузочные супы и тёплые салаты",
         "cover_prompt": "светлая сервировка после праздников: свежие овощи, зелень, вода с цитрусом и простая керамика",
         "scene": "light post-holiday table setting with fresh vegetables, greens, citrus water and simple ceramics",
